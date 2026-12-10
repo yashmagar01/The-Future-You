@@ -122,6 +122,16 @@ export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroMod
                 <p className="text-sm text-muted-foreground mt-1 leading-relaxed">{level.prompt}</p>
               </div>
 
+              {level.game.howToPlay && (
+                <div className="rounded-2xl bg-violet-500/5 border border-violet-200/60 p-4">
+                  <p className="text-sm font-semibold text-foreground/90">How to play:</p>
+                  <p className="text-sm text-muted-foreground mt-1 leading-relaxed">{level.game.howToPlay}</p>
+                  {level.game.challenges && level.game.challenges.length > 0 && (
+                    <p className="mt-2 text-xs font-semibold text-violet-700">This level has {level.game.challenges.length} sub-missions — complete them to score higher.</p>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-2 justify-center">
                 <Badge variant="outline">{level.category}</Badge>
                 <Badge variant="outline">Difficulty {level.difficulty}/10</Badge>

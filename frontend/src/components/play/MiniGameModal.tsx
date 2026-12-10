@@ -77,6 +77,8 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [coveredChallenges, setCoveredChallenges] = useState<number[]>([]);
+  const [voiceDetected, setVoiceDetected] = useState(false);
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -85,6 +87,11 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
   const timerRef = useRef<number | null>(null);
   const startedAtRef = useRef(0);
   const finalSecondsRef = useRef(0);
+  const voiceSecondsRef = useRef(0);
+  const voiceMeterRanRef = useRef(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const rafRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const submittedRef = useRef(false);
 
@@ -104,8 +111,21 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     }
   }, []);
 
+  const stopVoiceMeter = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    analyserRef.current = null;
+  }, []);
+
   const cleanupMedia = useCallback(() => {
     clearTimer();
+    stopVoiceMeter();
     try {
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         recorderRef.current.stop();
@@ -116,7 +136,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     recorderRef.current = null;
     stopTracks();
     if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
-  }, [clearTimer, stopTracks]);
+  }, [clearTimer, stopTracks, stopVoiceMeter]);
 
   // Reset everything whenever a new level opens.
   useEffect(() => {
@@ -128,6 +148,10 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     setMechanicScore(null);
     setRecPhase('idle');
     setSeconds(0);
+    setVoiceSeconds(0);
+    voiceSecondsRef.current = 0;
+    voiceMeterRanRef.current = false;
+    setVoiceDetected(false);
     setMediaError(null);
     setSubmitting(false);
     setCoveredChallenges([]);
@@ -208,6 +232,51 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
   );
   const maxSeconds = targetSeconds + 5;
 
+  const startVoiceMeter = (stream: MediaStream) => {
+    try {
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      voiceMeterRanRef.current = true;
+      const ctx = new Ctx();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      audioCtxRef.current = ctx;
+      analyserRef.current = analyser;
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      let last = performance.now();
+      const tick = () => {
+        const a = analyserRef.current;
+        if (!a) return;
+        a.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        const speaking = rms > 0.02;
+        setVoiceDetected(speaking);
+        const now = performance.now();
+        const dt = (now - last) / 1000;
+        last = now;
+        if (speaking) {
+          voiceSecondsRef.current = Math.min(maxSeconds, voiceSecondsRef.current + dt);
+          // update UI at ~5Hz
+          setVoiceSeconds((prev) => {
+            const next = voiceSecondsRef.current;
+            return Math.abs(next - prev) >= 0.2 ? next : prev;
+          });
+        }
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    } catch {
+      /* voice meter unavailable - scoring will fall back to duration */
+    }
+  };
+
   const startRecording = async () => {
     if (!game) return;
     setMediaError(null);
@@ -237,11 +306,13 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
         const url = URL.createObjectURL(blob);
         finalSecondsRef.current = Math.max(0, Math.min(maxSeconds, (Date.now() - startedAtRef.current) / 1000));
         stopTracks();
+        stopVoiceMeter();
         if (!mountedRef.current) {
           URL.revokeObjectURL(url);
           return;
         }
         setSeconds(finalSecondsRef.current);
+        setVoiceSeconds(voiceSecondsRef.current);
         setPlaybackUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return url;
@@ -252,7 +323,12 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       recorderRef.current = recorder;
       startedAtRef.current = Date.now();
       setSeconds(0);
+      setVoiceSeconds(0);
+      voiceSecondsRef.current = 0;
+      voiceMeterRanRef.current = false;
+      setVoiceDetected(false);
       setRecPhase('recording');
+      startVoiceMeter(stream);
 
       clearTimer();
       timerRef.current = window.setInterval(() => {
@@ -305,10 +381,14 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     if (!level) {
       return { total: 0, parts: [] };
     }
+    const rawSeconds = finalSecondsRef.current || seconds;
+    // For speaking levels, only count seconds where voice was actually detected.
+    // For video-only/non-mic captures or uploaded takes (no meter), fall back to duration.
+    const speakingSeconds = (game?.needsMic && voiceMeterRanRef.current) ? voiceSecondsRef.current : rawSeconds;
     return buildScoreBreakdown({
       level,
       warmup: mechanicScore ?? 0,
-      seconds: opts?.skipSpeaking ? 0 : finalSecondsRef.current || seconds,
+      seconds: opts?.skipSpeaking ? 0 : speakingSeconds,
       covered: opts?.skipSpeaking ? 0 : coveredChallenges.length,
     });
   };
@@ -352,7 +432,8 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
 
   const handleGameFinish = (score: number) => {
     if (!level || !game) return;
-    if (!game.needsMic) {
+    const needsCapture = game.needsMic || game.camera === 'record';
+    if (!needsCapture) {
       const accuracy = buildScoreBreakdown({ level, warmup: score, seconds: 0, covered: 0 });
       submitScore(accuracy.total, accuracy);
       return;
@@ -372,16 +453,16 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
   const guide = getLevelGuide(level);
   const breakdown = calculateBreakdown();
   const liveScore = breakdown.total;
-  const hasSpeakRound = !!game?.needsMic;
+  const hasSpeakRound = !!game?.needsMic || game?.camera === 'record';
   const stepNumber = stage === 'intro' ? 1 : stage === 'game' ? 2 : 3;
   const stepLabel =
     stage === 'intro'
       ? 'Your plan'
       : stage === 'game'
         ? 'Warm-up game'
-        : hasSpeakRound
+        : game?.needsMic
           ? 'Speak & score'
-          : 'Your score';
+          : 'Record & score';
 
   return (
     <Dialog
@@ -520,8 +601,8 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
               <p className="mt-1 text-sm text-muted-foreground">{game.prompt ?? level.task.instruction}</p>
               <p className="mt-2 text-xs font-semibold text-emerald-700">
                 {game.needsMic
-                  ? `Speak for up to ${formatTaskDuration(targetSeconds)}. If you stop early, your score is lower — pauses are fine.`
-                  : 'You will get your score as soon as the game ends.'}
+                  ? `Speak for up to ${formatTaskDuration(targetSeconds)}. Speaking points count only when your voice is detected — stay quiet and you won't get them.`
+                  : `Record for up to ${formatTaskDuration(targetSeconds)}. Your take is saved for you to review.`}
               </p>
             </div>
 
@@ -534,7 +615,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
               <div className="rounded-2xl border bg-card p-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                    Tick each challenge after you say it
+                    Sub-missions — do each one, then tick it
                   </p>
                   <span className="text-[11px] font-bold text-emerald-600">
                     {coveredChallenges.length}/{game.challenges.length} · {Math.round((coveredChallenges.length / game.challenges.length) * 20)}/20 pts
@@ -574,7 +655,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
                   })}
                 </ul>
                 <p className="mt-2 text-[10px] text-muted-foreground">
-                  Tap each one as you say it. You can also tick it after — what matters is that you covered it.
+                  Each sub-mission you complete adds to your score. Do it for real — that's how confidence builds.
                 </p>
               </div>
             )}
@@ -626,6 +707,23 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
                   </span>
                   <span>{seconds.toFixed(1)}s / {targetSeconds}s</span>
                 </div>
+                {game.needsMic ? (
+                  <div className={cn('flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold', voiceDetected ? 'bg-emerald-500/10 text-emerald-700' : 'bg-amber-500/10 text-amber-700')}>
+                    <span className="flex items-center gap-1.5">
+                      <Mic className={cn('h-3.5 w-3.5', voiceDetected ? 'text-emerald-600' : 'text-amber-600')} />
+                      {voiceDetected ? 'Voice detected — keep going!' : "I can't hear you — speak louder"}
+                    </span>
+                    <span>Speaking: {Math.floor(voiceSeconds)}s</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold bg-violet-500/10 text-violet-700">
+                    <span className="flex items-center gap-1.5">
+                      <Camera className="h-3.5 w-3.5 text-violet-600" />
+                      Recording your take — keep going!
+                    </span>
+                    <span>{Math.floor(seconds)}s</span>
+                  </div>
+                )}
                 <Progress value={Math.min(100, (seconds / targetSeconds) * 100)} className="h-2" />
                 <div className="flex items-end justify-center gap-1 h-10">
                   {Array.from({ length: 16 }).map((_, i) => (
@@ -661,6 +759,11 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
                     </p>
                     <span className="text-lg font-extrabold text-emerald-600">{liveScore}/100</span>
                   </div>
+                  {game.needsMic && voiceMeterRanRef.current && (
+                    <p className={cn('mt-1 text-[10px] font-semibold', voiceSecondsRef.current >= 3 ? 'text-emerald-600' : 'text-amber-600')}>
+                      Voice detected: {Math.floor(voiceSecondsRef.current)}s of speaking (only this counts toward speaking points).
+                    </p>
+                  )}
                   <ul className="mt-1.5 space-y-1">
                     {breakdown.parts.map((part) => (
                       <li key={part.label} className="flex items-start justify-between gap-3 text-xs">
@@ -686,6 +789,10 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
                       });
                       setRecPhase('idle');
                       setSeconds(0);
+                      setVoiceSeconds(0);
+                      voiceSecondsRef.current = 0;
+                      voiceMeterRanRef.current = false;
+                      setVoiceDetected(false);
                     }}
                   >
                     <RotateCcw className="h-4 w-4 mr-1.5" /> Redo
@@ -699,7 +806,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
                   </Button>
                 </div>
                 <p className="text-center text-xs text-muted-foreground">
-                  Pass is {level.unlockAfterScore}+ · tip: tick more challenges or speak longer to raise your score.
+                  Pass is {level.unlockAfterScore}+ - do the sub-missions and {game.needsMic ? 'speak clearly' : 'record your take'} to raise your score.
                 </p>
               </div>
             ) : (
@@ -717,7 +824,9 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
                     ))}
                   </div>
                   <p className="mt-1 text-[10px] text-muted-foreground">
-                    Recording for the full {formatTaskDuration(targetSeconds)} adds the speaking points.
+                    {game.needsMic
+                      ? `Speak clearly for up to ${formatTaskDuration(targetSeconds)}. Only time when your voice is detected counts.`
+                      : `Record for up to ${formatTaskDuration(targetSeconds)} to earn the full time points.`}
                   </p>
                 </div>
 

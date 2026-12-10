@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   PLAY_LEVELS,
@@ -67,9 +67,9 @@ interface PlayContextValue {
 
 const PlayContext = createContext<PlayContextValue | undefined>(undefined);
 
-// v2: the ladder changed to Anjali's 12-level sequence, so old v1 progress
+// v3: ladder expanded to 18 unified Learn+Play levels, so old v1/v2 progress
 // (from the previous 10-level ladder) must not be reused.
-const STORAGE_KEY = 'tfu_play_progress_v2';
+const STORAGE_KEY = 'tfu_play_progress_v3';
 const XP_STORAGE_KEY = 'tfu_play_xp_v1';
 const BADGES_STORAGE_KEY = 'tfu_play_badges_v1';
 const BADGE_DATES_KEY = 'tfu_play_badge_dates_v1';
@@ -485,3 +485,4 @@ export const usePlay = (): PlayContextValue => {
   if (!ctx) throw new Error('usePlay must be used within a PlayProvider');
   return ctx;
 };
+

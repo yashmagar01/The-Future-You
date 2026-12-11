@@ -223,12 +223,13 @@ export default function Play() {
                 Level {playerLevel.level} of 10 · {playerLevel.currentRank.title}
               </div>
 
-              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
-                Build Real Confidence, <span className="text-emerald-300 underline decoration-emerald-400/60 underline-offset-4">Level by Level.</span>
+              <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight leading-tight">
+                A calmer way to build confidence.
+                <span className="block text-emerald-300">One small win at a time.</span>
               </h1>
 
               <p className="text-emerald-100/75 text-sm md:text-base leading-relaxed max-w-lg">
-                Short confidence workouts. Speak, get an honest score, and know exactly what to do next.
+                Short, guided practice for real moments. Speak, see your honest score, and know exactly what to do next.
               </p>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -252,7 +253,7 @@ export default function Play() {
 
               <div className="flex items-center justify-between text-xs text-emerald-200">
 
-                <span className="font-semibold uppercase tracking-wide">Next Rank Progress</span>
+                <span className="font-semibold uppercase tracking-wide">Your progress</span>
 
                 <span className="font-mono font-bold text-white">{playerLevel.progressPercent}%</span>
 
@@ -443,107 +444,13 @@ export default function Play() {
 
           <TabsContent value="quest" className="space-y-4 animate-fade-in">
 
-            <div className="text-center max-w-lg mx-auto mb-6">
-
-              <h2 className="text-2xl font-bold">18-Level Confidence Quest</h2>
-
-              <p className="text-sm text-muted-foreground mt-1">
-
-                Every level trains one confidence skill — starting conversations, holding your ground,
-
-                thinking on your feet. Each is a different game, and Mochi tells you exactly what to do
-
-                before you start. Clear the benchmark to unlock the next challenge.
-
+            <div className="max-w-2xl mx-auto mb-8 text-center">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-600/80 mb-2">Your confidence path</p>
+              <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">One level at a time.</h2>
+              <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
+                Each level practices a real-life moment. Mochi guides you, you respond, and you get an honest score before moving on.
               </p>
-
             </div>
-
-            <LevelPath onSelectLevel={setActiveLevel} />
-
-
-
-            {/* Community Leaderboard — compare with other speakers */}
-
-            <Card className="mt-8">
-
-              <CardHeader>
-
-                <CardTitle className="flex items-center gap-2 text-lg">
-
-                  <Trophy className="h-5 w-5 text-amber-500" /> Community Leaderboard
-
-                </CardTitle>
-
-                <CardDescription>
-
-                  How you stack against other members on Level {currentLevel.level}: {currentLevel.game.label}
-
-                </CardDescription>
-
-              </CardHeader>
-
-              <CardContent>
-
-                {leaderboardLoading ? (
-
-                  <p className="text-sm text-muted-foreground py-4 text-center">Loading leaderboard…</p>
-
-                ) : leaderboard.length === 0 ? (
-
-                  <p className="text-sm text-muted-foreground py-4 text-center">
-
-                    No scores yet — be the first to clear this level and claim the top spot! 🚀
-
-                  </p>
-
-                ) : (
-
-                  <div className="space-y-2">
-
-                    {leaderboard.slice(0, 5).map((entry, idx) => {
-
-                      const isMe = user?.id && entry.user_id === user.id;
-
-                      return (
-
-                        <div
-
-                          key={`${entry.user_id}-${idx}`}
-
-                          className={`flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-medium border ${
-
-                            isMe ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-muted/50 border-border/60'
-
-                          }`}
-
-                        >
-
-                          <div className="flex items-center gap-3">
-
-                            <span className={`font-bold w-6 ${idx < 3 ? 'text-amber-500' : 'text-muted-foreground'}`}>
-
-                              {idx + 1}
-
-                            </span>
-
-                            <span className={isMe ? 'font-bold text-foreground' : 'text-foreground/90'}>
-
-                              {isMe ? 'You' : entry.user_id.slice(0, 8)}
-
-                            </span>
-
-                          </div>
-
-                          <div className="flex items-center gap-3">
-
-                            {entry.stars > 0 && <Badge variant="outline" className="text-amber-600 border-amber-500/40">⭐ {entry.stars}</Badge>}
-
-                            <span className="font-bold">{entry.score}</span>
-
-                          </div>
-
-                        </div>
 
                       );
 

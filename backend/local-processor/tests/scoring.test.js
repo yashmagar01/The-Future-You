@@ -15,6 +15,8 @@ const {
   cleanupExpiredStorageVideos,
   getWorkerId,
   normalizeStorageObjectPath,
+  shutdown,
+  setActiveJobIdForTest,
   setSupabaseClient,
 } = serverModule;
 
@@ -432,5 +434,80 @@ describe('Worker queue atomic claiming, lease renewal, ownership guards & retent
     const lostCount = [firstClaim, secondClaim].filter((r) => r.lostRace).length;
     expect(claimedCount).toBe(1);
     expect(lostCount).toBe(1);
+  });
+
+  it('prevents duplicate feedback rows via onConflict upsert and releases active job on graceful shutdown', async () => {
+    const myWorkerId = getWorkerId();
+    const state = {
+      recordings: [
+        {
+          id: 'rec-dup',
+          status: 'processing',
+          processing_worker_id: myWorkerId,
+          processing_lease_until: '2099-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'rec-shutdown',
+          status: 'processing',
+          processing_worker_id: myWorkerId,
+          processing_lease_until: '2099-01-01T00:00:00.000Z',
+        },
+      ],
+      feedback: [
+        { recording_id: 'rec-dup', overall_score: 70 },
+      ],
+    };
+
+    const fakeClient = {
+      from: (table) => {
+        const filters = [];
+        let op = 'select';
+        let payload = null;
+        let conflictCol = null;
+        const match = (row) => filters.every(([c, v]) => row[c] === v);
+        const chain = {
+          select: () => chain,
+          update: (p) => { op = 'update'; payload = p; return chain; },
+          upsert: (p, opts) => { op = 'upsert'; payload = p; conflictCol = opts?.onConflict; return chain; },
+          eq: (c, v) => { filters.push([c, v]); return chain; },
+          maybeSingle: async () => {
+            const matched = state[table].filter(match);
+            if (op === 'update') matched.forEach((r) => Object.assign(r, payload));
+            return { data: matched[0] || null, error: null };
+          },
+          then: (resolve) => {
+            if (op === 'upsert') {
+              const existing = conflictCol
+                ? state[table].find((r) => r[conflictCol] === payload[conflictCol])
+                : null;
+              if (existing) Object.assign(existing, payload);
+              else state[table].push(payload);
+              resolve({ data: [payload], error: null });
+              return;
+            }
+            const matched = state[table].filter(match);
+            if (op === 'update') matched.forEach((r) => Object.assign(r, payload));
+            resolve({ data: matched, error: null });
+          },
+        };
+        return chain;
+      },
+    };
+    setSupabaseClient(fakeClient);
+
+    const writeRes = await completeRecordingWithOwnership('rec-dup', {
+      recording_id: 'rec-dup',
+      overall_score: 88,
+    });
+    expect(writeRes).toEqual({ completed: true, stale: false });
+    expect(state.feedback).toHaveLength(1);
+    expect(state.feedback[0].overall_score).toBe(88);
+
+    setActiveJobIdForTest('rec-shutdown');
+    await shutdown('SIGTERM');
+    setActiveJobIdForTest(null);
+    expect(state.recordings[1].status).toBe('uploaded');
+    expect(state.recordings[1].processing_worker_id).toBeNull();
+    expect(state.recordings[1].processing_lease_until).toBeNull();
   });
 });

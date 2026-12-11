@@ -1980,4 +1980,7 @@ module.exports = {
   finalizeRecordingFailure,
   cleanupExpiredStorageVideos,
   normalizeStorageObjectPath,
+  processRecording,
+  shutdown,
+  setActiveJobIdForTest: (id) => { activeJobId = id; },
 };

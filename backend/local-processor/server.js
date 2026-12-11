@@ -157,7 +157,6 @@ for (const dir of [tmpDir, uploadsDir, dataDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 }
-const playScoresFile = path.join(dataDir, 'play-scores.json');
 
 // External process configuration (Python/FFmpeg are only needed by the background queue).
 const pythonCommand = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
@@ -1110,36 +1109,46 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-// --- PLAY LEADERBOARD & SCORECARDS API ---
-let activePlayScoresFile = playScoresFile;
+// --- PLAY LEADERBOARD & SCORECARDS API (Supabase source of truth) ---
+const PLAY_SCORES_SELECT_FULL = 'id, user_id, level_id, level_number, score, stars, xp, display_name, created_at, updated_at';
+const PLAY_SCORES_SELECT_BASE = 'id, user_id, level_id, level_number, score, stars, xp, created_at, updated_at';
 
-function loadPlayStore() {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(activePlayScoresFile, 'utf8'));
-    if (!parsed || typeof parsed !== 'object') throw new Error('invalid store');
-    if (!parsed.scores || typeof parsed.scores !== 'object') parsed.scores = {};
-    return parsed;
-  } catch {
-    return { scores: {} };
-  }
+function sanitizeLeaderboardDisplayName(rawName) {
+  if (typeof rawName !== 'string') return '';
+  const cleaned = rawName.trim().slice(0, 40);
+  // Never store or expose email-like strings on community leaderboards.
+  if (!cleaned || cleaned.includes('@')) return '';
+  return cleaned;
 }
 
-function savePlayStore(store) {
-  try {
-    fs.mkdirSync(path.dirname(activePlayScoresFile), { recursive: true });
-    fs.writeFileSync(activePlayScoresFile, JSON.stringify(store, null, 2));
-  } catch (error) {
-    console.error('[PLAY STORE WRITE ERROR]:', error);
+function isMissingColumnError(error, columnName) {
+  if (!error) return false;
+  const msg = `${error.message || ''} ${error.details || ''} ${error.hint || ''}`;
+  return error.code === 'PGRST204' || error.code === '42703' || msg.includes(columnName);
+}
+
+async function fetchPlayScoreRowsForLevel(levelId, userIdFilter = null) {
+  const buildQuery = (columns) => {
+    let q = supabase.from('play_scores').select(columns).eq('level_id', levelId);
+    if (userIdFilter) q = q.eq('user_id', userIdFilter);
+    return q.order('score', { ascending: false });
+  };
+
+  let res = await buildQuery(PLAY_SCORES_SELECT_FULL);
+  if (res.error && isMissingColumnError(res.error, 'display_name')) {
+    res = await buildQuery(PLAY_SCORES_SELECT_BASE);
   }
+  return res;
 }
 
 app.post('/api/play/score', async (req, res) => {
   try {
     const { userId, levelId, levelNumber, score, stars = 0, xp = 0, displayName } = req.body || {};
 
-    if (!levelId) {
+    if (!levelId || typeof levelId !== 'string' || !levelId.trim()) {
       return res.status(400).json({ error: 'levelId is required' });
     }
+    const cleanLevelId = levelId.trim();
 
     const authedUserId = resolveUserId(req, res, userId);
     if (!authedUserId) return;
@@ -1149,47 +1158,109 @@ app.post('/api/play/score', async (req, res) => {
     const safeXp = Math.max(0, Math.round(Number(xp) || 0));
     const safeLevelNum = Number.isFinite(Number(levelNumber))
       ? Number(levelNumber)
-      : Number(String(levelId).match(/\d+/)?.[0] || 0);
-    const cleanName =
-      typeof displayName === 'string' && displayName.trim()
-        ? displayName.trim().slice(0, 40)
-        : undefined;
+      : Number(cleanLevelId.match(/\d+/)?.[0] || 0);
+    const cleanName = sanitizeLeaderboardDisplayName(displayName);
+    const nowIso = new Date().toISOString();
 
-    const store = loadPlayStore();
-    const bucket = (store.scores[levelId] ||= {});
-    const prev = bucket[authedUserId];
-
-    if (!prev || safeScore >= prev.score) {
-      bucket[authedUserId] = {
-        userId: authedUserId,
-        name: cleanName || prev?.name || 'You',
-        score: safeScore,
-        stars: safeStars,
-        xp: safeXp,
-        recordedAt: new Date().toISOString(),
-      };
-    } else if (cleanName && prev.name !== cleanName) {
-      prev.name = cleanName;
+    const { data: existingRows, error: lookupError } = await fetchPlayScoreRowsForLevel(cleanLevelId, authedUserId);
+    if (lookupError) {
+      console.error('[PLAY SCORE LOOKUP ERROR]:', lookupError.message);
+      return res.status(500).json({ error: 'Failed to load existing play score' });
     }
-    savePlayStore(store);
 
-    try {
-      const { error } = await supabase.from('play_scores').insert({
+    const bestExisting = Array.isArray(existingRows) && existingRows.length > 0
+      ? [...existingRows].sort((a, b) => Number(b.score ?? 0) - Number(a.score ?? 0))[0]
+      : null;
+
+    let persistedRow = bestExisting;
+
+    if (!bestExisting) {
+      const insertPayload = {
         user_id: authedUserId,
-        level_id: levelId,
+        level_id: cleanLevelId,
         level_number: safeLevelNum,
         score: safeScore,
         stars: safeStars,
         xp: safeXp,
-      });
-      if (error && error.code !== 'PGRST205') {
-        console.error('[PLAY SCORE MIRROR]:', error.message);
+        updated_at: nowIso,
+        ...(cleanName ? { display_name: cleanName } : {}),
+      };
+      let { data: inserted, error: insertError } = await supabase
+        .from('play_scores')
+        .insert(insertPayload)
+        .select()
+        .single();
+
+      if (insertError && isMissingColumnError(insertError, 'display_name')) {
+        const { display_name: _ignored, ...basePayload } = insertPayload;
+        ({ data: inserted, error: insertError } = await supabase
+          .from('play_scores')
+          .insert(basePayload)
+          .select()
+          .single());
       }
-    } catch {
-      // Remote mirror is optional; local leaderboard remains available.
+      if (insertError) {
+        console.error('[PLAY SCORE INSERT ERROR]:', insertError.message);
+        return res.status(500).json({ error: 'Failed to persist play score' });
+      }
+      persistedRow = inserted || insertPayload;
+    } else if (safeScore >= Number(bestExisting.score ?? 0)) {
+      const updatePayload = {
+        level_number: safeLevelNum,
+        score: safeScore,
+        stars: safeStars,
+        xp: safeXp,
+        updated_at: nowIso,
+        ...(cleanName ? { display_name: cleanName } : {}),
+      };
+      const applyUpdate = async (payload) => {
+        let q = supabase.from('play_scores').update(payload);
+        if (bestExisting.id) {
+          q = q.eq('id', bestExisting.id);
+        } else {
+          q = q.eq('user_id', authedUserId).eq('level_id', cleanLevelId);
+        }
+        return q.select().single();
+      };
+
+      let { data: updated, error: updateError } = await applyUpdate(updatePayload);
+      if (updateError && isMissingColumnError(updateError, 'display_name')) {
+        const { display_name: _ignored, ...basePayload } = updatePayload;
+        ({ data: updated, error: updateError } = await applyUpdate(basePayload));
+      }
+      if (updateError) {
+        console.error('[PLAY SCORE UPDATE ERROR]:', updateError.message);
+        return res.status(500).json({ error: 'Failed to update play score' });
+      }
+      persistedRow = updated || { ...bestExisting, ...updatePayload };
+    } else if (cleanName && cleanName !== sanitizeLeaderboardDisplayName(bestExisting.display_name)) {
+      const nameUpdate = { display_name: cleanName, updated_at: nowIso };
+      let q = supabase.from('play_scores').update(nameUpdate);
+      q = bestExisting.id
+        ? q.eq('id', bestExisting.id)
+        : q.eq('user_id', authedUserId).eq('level_id', cleanLevelId);
+      const { data: renamed, error: renameError } = await q.select().single();
+      if (!renameError && renamed) {
+        persistedRow = renamed;
+      }
     }
 
-    return res.json({ ok: true, entry: bucket[authedUserId] });
+    const responseName =
+      sanitizeLeaderboardDisplayName(persistedRow?.display_name) ||
+      cleanName ||
+      'You';
+
+    return res.json({
+      ok: true,
+      entry: {
+        userId: authedUserId,
+        name: responseName,
+        score: Number(persistedRow?.score ?? safeScore),
+        stars: Number(persistedRow?.stars ?? safeStars),
+        xp: Number(persistedRow?.xp ?? safeXp),
+        recordedAt: persistedRow?.updated_at || persistedRow?.created_at || nowIso,
+      },
+    });
   } catch (error) {
     console.error('[API/PLAY SCORE ERROR]:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
@@ -1198,27 +1269,80 @@ app.post('/api/play/score', async (req, res) => {
 
 app.get('/api/leaderboard/:levelId', async (req, res) => {
   try {
-    const { levelId } = req.params;
-    const store = loadPlayStore();
-    const bucket = store.scores[levelId] || {};
+    const levelId = String(req.params.levelId || '').trim();
+    if (!levelId) {
+      return res.status(400).json({ error: 'levelId is required' });
+    }
 
-    const entries = Object.values(bucket)
-      .filter((entry) => entry && typeof entry === 'object')
-      .filter((entry) => entry.demo !== true && !String(entry.userId || '').startsWith('demo-'))
+    const { data: rows, error } = await fetchPlayScoreRowsForLevel(levelId);
+    if (error) {
+      console.error('[API/LEADERBOARD QUERY ERROR]:', error.message);
+      return res.status(500).json({ error: 'Failed to fetch leaderboard' });
+    }
+
+    const bestByUser = new Map();
+    for (const row of rows || []) {
+      if (!row || typeof row !== 'object' || !row.user_id) continue;
+      if (String(row.user_id).startsWith('demo-')) continue;
+
+      const score = Number(row.score ?? 0);
+      const prev = bestByUser.get(row.user_id);
+      if (!prev) {
+        bestByUser.set(row.user_id, row);
+        continue;
+      }
+      const prevScore = Number(prev.score ?? 0);
+      if (score > prevScore) {
+        bestByUser.set(row.user_id, row);
+      } else if (score === prevScore) {
+        const curTime = String(row.created_at || row.updated_at || '');
+        const prevTime = String(prev.created_at || prev.updated_at || '');
+        if (curTime && (!prevTime || curTime < prevTime)) {
+          bestByUser.set(row.user_id, row);
+        }
+      }
+    }
+
+    const topRows = Array.from(bestByUser.values())
       .sort((a, b) => {
         const byScore = Number(b.score ?? 0) - Number(a.score ?? 0);
         if (byScore !== 0) return byScore;
-        return String(a.recordedAt || '').localeCompare(String(b.recordedAt || ''));
+        return String(a.created_at || a.updated_at || '').localeCompare(
+          String(b.created_at || b.updated_at || '')
+        );
       })
-      .slice(0, 20)
-      .map((entry) => ({
-        user_id: entry.userId,
-        name: entry.name || 'Member',
-        score: Number(entry.score ?? 0),
-        stars: Number(entry.stars ?? 0),
-        xp: Number(entry.xp ?? 0),
-        recorded_at: entry.recordedAt,
-      }));
+      .slice(0, 20);
+
+    // Fetch public display names (full_name only — never select email or private columns).
+    const profileNames = new Map();
+    const lookupIds = topRows
+      .filter((row) => !sanitizeLeaderboardDisplayName(row.display_name))
+      .map((row) => row.user_id);
+
+    if (lookupIds.length > 0) {
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, full_name')
+        .in('id', lookupIds);
+      for (const profile of profiles || []) {
+        const safeFullName = sanitizeLeaderboardDisplayName(profile?.full_name);
+        if (safeFullName) {
+          profileNames.set(profile.id, safeFullName);
+        }
+      }
+    }
+
+    const entries = topRows.map((row) => ({
+      user_id: row.user_id,
+      name:
+        sanitizeLeaderboardDisplayName(row.display_name) ||
+        profileNames.get(row.user_id) ||
+        'Member',
+      score: Number(row.score ?? 0),
+      stars: Number(row.stars ?? 0),
+      xp: Number(row.xp ?? 0),
+      recorded_at: row.updated_at || row.created_at || null,
+    }));
 
     return res.json({ levelId, entries });
   } catch (error) {
@@ -1621,7 +1745,6 @@ module.exports = {
     supabase = client;
     authCache.clear();
   },
-  setPlayScoresFile: (filePath) => { activePlayScoresFile = filePath || playScoresFile; },
   getWorkerId: () => workerId,
   claimNextJob,
   recoverExpiredLeases,

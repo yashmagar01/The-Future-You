@@ -9,6 +9,121 @@ import re
 from faster_whisper import WhisperModel
 
 
+BUCKET_SIZE_SEC = 5.0
+MIN_RELIABLE_BUCKET_SEC = 4.0
+SILENCE_THRESHOLD_RMS = 500
+
+
+def _is_truthy_env(name):
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def load_whisper_model(model_name=None, offline=None):
+    """
+    Initialize WhisperModel preferring locally cached files before network lookup.
+
+    In offline mode (WHISPER_OFFLINE=true or HF_HUB_OFFLINE=true), fails explicitly
+    rather than attempting to download weights.
+    """
+    resolved_model = model_name or os.environ.get("WHISPER_MODEL", "tiny.en")
+    offline_mode = offline if offline is not None else (_is_truthy_env("WHISPER_OFFLINE") or _is_truthy_env("HF_HUB_OFFLINE"))
+    download_root = os.environ.get("WHISPER_DOWNLOAD_ROOT") or None
+
+    init_kwargs = {"device": "cpu", "compute_type": "int8"}
+    if download_root:
+        init_kwargs["download_root"] = download_root
+
+    try:
+        return WhisperModel(resolved_model, local_files_only=True, **init_kwargs)
+    except Exception as local_err:
+        if offline_mode:
+            raise RuntimeError(
+                f"Offline Whisper mode enabled and cached model '{resolved_model}' was not found locally: {local_err}"
+            ) from local_err
+        try:
+            return WhisperModel(resolved_model, local_files_only=False, **init_kwargs)
+        except Exception as online_err:
+            raise RuntimeError(
+                f"Failed to load Whisper model '{resolved_model}' from cache or online Hub: {online_err}"
+            ) from online_err
+
+
+def compute_wpm_timeline_and_std_dev(
+    all_words,
+    timeline_entries,
+    audio_duration,
+    bucket_size=BUCKET_SIZE_SEC,
+    min_reliable_bucket_sec=MIN_RELIABLE_BUCKET_SEC,
+    silence_threshold=SILENCE_THRESHOLD_RMS,
+):
+    """
+    Aggregate per-window RMS/posture/WPM and compute WPM variability.
+
+    Partial tail buckets shorter than min_reliable_bucket_sec (4.0s, 80% of a 5s window)
+    are excluded from wpm_std_dev because small denominators (e.g. 0.5s-3.5s trailing tails)
+    amplify word-rate noise or capture post-utterance silence. Recordings with fewer than
+    two reliable buckets report wpm_std_dev = 0.0. Genuine pauses inside reliable windows
+    (avg_rms < silence_threshold) still count as 0 WPM for variance calculation.
+    """
+    num_buckets = int(math.ceil(audio_duration / bucket_size)) if audio_duration > 0 else 1
+    wpm_buckets = [0] * num_buckets
+
+    for w in all_words or []:
+        mid = (w["start"] + w["end"]) / 2.0
+        b_idx = int(mid / bucket_size)
+        if 0 <= b_idx < num_buckets:
+            wpm_buckets[b_idx] += 1
+
+    aggregated_timeline = []
+    reliable_wpm_series = []
+
+    for b_idx in range(num_buckets):
+        current_bucket_start = b_idx * bucket_size
+        bucket_end = current_bucket_start + bucket_size
+        actual_duration = (
+            max(0.0, min(audio_duration, bucket_end) - current_bucket_start)
+            if audio_duration > 0
+            else 0.0
+        )
+
+        bucket_entries = [
+            e for e in (timeline_entries or []) if current_bucket_start <= e["time"] < bucket_end
+        ]
+        if not bucket_entries:
+            continue
+
+        avg_rms_bucket = sum(e["rms"] for e in bucket_entries) / len(bucket_entries)
+        postures = [e.get("posture", "Unknown") for e in bucket_entries]
+        most_common_posture = max(set(postures), key=postures.count) if postures else "Unknown"
+
+        is_muted = avg_rms_bucket < silence_threshold
+        is_reliable = actual_duration >= min_reliable_bucket_sec
+
+        if is_muted:
+            current_wpm = 0
+        elif is_reliable and actual_duration > 0:
+            current_wpm = round(wpm_buckets[b_idx] * (60.0 / actual_duration))
+        elif num_buckets == 1 and actual_duration > 0:
+            current_wpm = round(wpm_buckets[b_idx] * (60.0 / actual_duration))
+        else:
+            current_wpm = round(wpm_buckets[b_idx] * (60.0 / bucket_size))
+
+        if is_reliable:
+            reliable_wpm_series.append(current_wpm)
+
+        aggregated_timeline.append(
+            {
+                "time": f"{int(current_bucket_start)}-{int(bucket_end)}s",
+                "rms": avg_rms_bucket,
+                "posture": most_common_posture,
+                "wpm": current_wpm,
+            }
+        )
+
+    wpm_std_dev = float(np.std(reliable_wpm_series)) if len(reliable_wpm_series) >= 2 else 0.0
+    return aggregated_timeline, wpm_std_dev
+
+
 def extract_audio(video_path, audio_path):
     """Extracts audio from video using ffmpeg."""
     command = [
@@ -35,7 +150,7 @@ def analyze_audio(audio_path, model_path_unused, video_path=None):
     # 1. Run Whisper Transcription
     model_name = os.environ.get("WHISPER_MODEL", "tiny.en")
     try:
-        model = WhisperModel(model_name, device="cpu", compute_type="int8")
+        model = load_whisper_model(model_name=model_name)
         
         # Prompt helps Whisper recognize filler words accurately
         prompt_text = "Umm, uh, like, I mean, sort of, you know..."
@@ -322,55 +437,10 @@ def analyze_audio(audio_path, model_path_unused, video_path=None):
             else:
                 print(f"Posture analysis failed: {e}", file=sys.stderr)
 
-    # 6. WPM & Timeline Aggregation
-    bucket_size = 5.0
-    num_buckets = int(math.ceil(audio_duration / bucket_size)) if audio_duration > 0 else 1
-    wpm_buckets = [0] * num_buckets
-    
-    for w in all_words:
-        mid = (w['start'] + w['end']) / 2
-        b_idx = int(mid / bucket_size)
-        if b_idx < num_buckets:
-            wpm_buckets[b_idx] += 1
-            
-    wpm_series = [count * 12 for count in wpm_buckets]
-    
-    aggregated_timeline = []
-    current_bucket_start = 0.0
-    
-    SILENCE_THRESHOLD = 500  # Adjustable threshold for silence detection
-
-    while current_bucket_start < audio_duration:
-        bucket_end = current_bucket_start + bucket_size
-        bucket_entries = [e for e in timeline if current_bucket_start <= e["time"] < bucket_end]
-        
-        if bucket_entries:
-            avg_rms_bucket = sum(e["rms"] for e in bucket_entries) / len(bucket_entries)
-            postures = [e.get("posture", "Unknown") for e in bucket_entries]
-            most_common_posture = max(set(postures), key=postures.count) if postures else "Unknown"
-            
-            b_idx = int(current_bucket_start / bucket_size)
-            current_wpm = wpm_series[b_idx] if b_idx < len(wpm_series) else 0
-            
-            # --- SILENCE GATE ---
-            if avg_rms_bucket < SILENCE_THRESHOLD:
-                print(f"DEBUG: Muted window {int(current_bucket_start)}-{int(bucket_end)}s due to low RMS: {avg_rms_bucket}", file=sys.stderr)
-                current_wpm = 0
-                if b_idx < len(wpm_series):
-                    wpm_series[b_idx] = 0  # Update source for correct std_dev calculation
-            # --------------------
-
-            aggregated_timeline.append({
-                "time": f"{int(current_bucket_start)}-{int(bucket_end)}s",
-                "rms": avg_rms_bucket,
-                "posture": most_common_posture,
-                "wpm": current_wpm
-            })
-            
-        current_bucket_start += bucket_size
-
-    # Recalculate Std Dev with corrected values (Silence Gate applied)
-    wpm_std_dev = float(np.std(wpm_series)) if wpm_series else 0.0
+    # 6. WPM & Timeline Aggregation (tail-safe normalization + genuine silence preservation)
+    aggregated_timeline, wpm_std_dev = compute_wpm_timeline_and_std_dev(
+        all_words, timeline, audio_duration
+    )
 
     return {
         "transcript": transcript,

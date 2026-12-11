@@ -93,6 +93,46 @@ describe('AI scoring calibration & real-shaped Phase 2 contracts', () => {
     expect(scored.phase2Integrated).toBe(false);
   });
 
+  it('preserves raw flow scale honestly for cohesive vs unrelated coherence outputs and rejects single-sentence notes', () => {
+    const base = {
+      duration: 20,
+      transcript: 'First sentence. Second sentence. Third sentence.',
+      filler_count: 0,
+      posture_available: false,
+      average_rms: 2500,
+      wpm_std_dev: 3,
+    };
+
+    const cohesive = computeScores(base, {
+      toneScore: 70,
+      advancedMetrics: {
+        coherence: { flow_score: 0.3356, coherence_timeline: [0.3701, 0.3011], sentence_count: 3 },
+      },
+    });
+    const unrelated = computeScores(base, {
+      toneScore: 70,
+      advancedMetrics: {
+        coherence: { flow_score: 0.0692, coherence_timeline: [0.0662, 0.0722], sentence_count: 3 },
+      },
+    });
+    const unpunctuated = computeScores(base, {
+      toneScore: 70,
+      advancedMetrics: {
+        coherence: {
+          flow_score: 1.0,
+          coherence_timeline: [],
+          sentence_count: 1,
+          note: 'Not enough sentences for coherence analysis',
+        },
+      },
+    });
+
+    expect(cohesive.structureScore).toBe(34);
+    expect(unrelated.structureScore).toBe(7);
+    expect(cohesive.structureScore).toBeGreaterThan(unrelated.structureScore);
+    expect(unpunctuated.structureScore).toBeNull();
+  });
+
   it('integrates real fusion.py (incongruence_index), kinematic, and coherence outputs', () => {
     const baseResults = {
       duration: 60,

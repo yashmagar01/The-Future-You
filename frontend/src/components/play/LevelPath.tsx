@@ -129,45 +129,28 @@ export function LevelPath({ onSelectLevel }: LevelPathProps) {
                 >
 
                   {isLocked ? (
-
-                    <div className="w-12 h-12 rounded-full bg-muted/70 border-4 border-border flex items-center justify-center text-muted-foreground">
-
-                      <Lock className="h-5 w-5" />
-
+                    <div className="w-12 h-12 rounded-full bg-slate-100 border-4 border-slate-200 flex items-center justify-center text-xl grayscale opacity-80 dark:bg-muted/70 dark:border-border">
+                      <span>{level.emoji}</span>
                     </div>
-
                   ) : (
-
                     <div className="relative">
-
-                      {isCurrent && <div className="absolute inset-0 rounded-full border-4 border-emerald-400 animate-ping" />}
-
+                      {isCurrent && <div className="absolute inset-0 rounded-full bg-emerald-400/30 animate-ping" />}
                       <div
-
                         className={cn(
-
-                          'relative w-12 h-12 rounded-full border-4 flex items-center justify-center text-xl transition-colors duration-300',
-
-                          isDone ? 'bg-emerald-500 border-emerald-400' : 'bg-card border-border'
-
+                          'relative w-12 h-12 rounded-full border-4 flex items-center justify-center text-xl shadow-sm transition-all duration-300',
+                          isDone
+                            ? 'bg-gradient-to-br from-emerald-400 to-teal-500 border-emerald-300 shadow-emerald-200/60'
+                            : 'bg-gradient-to-br from-white to-emerald-50 border-emerald-300 shadow-emerald-100/70 dark:from-emerald-950/40 dark:to-card dark:border-emerald-700/50'
                         )}
-
                       >
-
-                        {isDone ? (
-
-                          <span className="text-white font-bold text-lg">✓</span>
-
-                        ) : (
-
-                          <span>{level.emoji}</span>
-
+                        <span className={cn('leading-none', isDone && 'drop-shadow-sm')}>{level.emoji}</span>
+                        {isDone && (
+                          <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-white text-emerald-600 border border-emerald-200 shadow-sm">
+                            <Check className="h-3 w-3" />
+                          </span>
                         )}
-
                       </div>
-
                     </div>
-
                   )}
 
                 </motion.div>
@@ -212,7 +195,7 @@ export function LevelPath({ onSelectLevel }: LevelPathProps) {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-start gap-3">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white shadow-sm border border-emerald-100 text-xl shrink-0 dark:bg-emerald-950/40 dark:border-emerald-800/40">{level.emoji}</span>
+                        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-50 to-amber-50 shadow-sm border border-emerald-100 text-2xl shrink-0 dark:from-emerald-950/40 dark:to-amber-950/20 dark:border-emerald-800/40">{level.emoji}</span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="font-bold text-lg leading-tight">Level {level.level}</h3>

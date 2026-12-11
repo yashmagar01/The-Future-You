@@ -1,75 +1,84 @@
-# 🎯 The Future You — Master Content List (Learn + Gamification)
+# The Future You — Unified Learn + Play Content (18 Lessons)
 
-> **One list. Two modes. Same content.**
-> - **Learn mode** = content/theory (Anjali's side).
-> - **Gamification mode** = bot tasks + game layer (your side).
-> - The rule: **12 gamification bot tasks ↔ 12 Learn lessons**, one per task, in Anjali's **Easy → Medium → Hard** order.
-> - **L1 is Tongue Twisters**, exactly as Anjali's sequence starts.
+> **Status:** Working draft (Dec 8, 2026). One shared content plan for **both Learn mode and Play mode**.
+>
+> **How to read this:** each lesson is one piece of learning content. **Learn mode** teaches it (flashcards/theory). **Play mode** turns it into a guided bot task (practice + prove). Same content, two modes.
+>
+> **Current repo reality:** Play now ships **18 levels** in a 1:1 mapping with this 18-lesson ladder (same content, two modes).
 
 ---
 
-## 🤖 GAMIFICATION MODE — THE 12 BOT TASKS (your side)
+## The 18-lesson content ladder (Learn + Play)
 
-Every Play level is a Duolingo-style **bot task** the AI companion delivers through video.
-
-| # | Play Level | Bot Task | Task Type | Duration | What the User Does |
+| # | Stage | Lesson (content) | What the learner learns (Learn mode cards) | Play mode task (how it's practiced) | Play |
 |---|---|---|---|---|---|
-| 1 | L1 · Easy | Tongue Twisters — “Twist & Speak” | Articulation | ~20s | Say “Unique New York”, “Red lorry, yellow lorry”, “I scream…” slow, then faster |
-| 2 | L2 · Easy | The 7 Cs — “Seven-Check” | Clarity | ~30s | Make one complete, concise, courteous point with a concrete detail |
-| 3 | L3 · Medium | Starting a Conversation — “Open Strong” | Conversation | ~45s | Open with a “me-too” moment, unique compliment, or opinion question |
-| 4 | L4 · Medium | Eye Contact & Body Language — “Locked In” | Eye Contact | ~45s | Hold camera gaze, sit tall, hands visible, stop fidgeting |
-| 5 | L5 · Medium | Voice 3P — “Three-P Tune” | Voice | ~60s | Vary pitch, keep a steady pace, pause before key points |
-| 6 | L6 · Medium | PREP — “PREP Answer” | Structure | ~60s | Point → Reason → Example → Point, no over-explaining |
-| 7 | L7 · Medium | Listen Like a Pro — “Echo & Empathize” | Listening | ~60s | Echo their key phrase, show empathy, keep your point short |
-| 8 | L8 · Hard | Five Habits to Stop — “Habit Break” | Habits | ~60s | Name one habit to drop and the replacement behaviour |
-| 9 | L9 · Hard | Storytelling with CAR — “CAR Story” | Storytelling | ~90s | One Conflict, one Action, one Result |
-| 10 | L10 · Hard | Using Humor — “Light Touch” | Humor | ~60s | Land one light, relatable funny line; never punch down |
-| 11 | L11 · Hard | Staying Calm in Conflict — “Calm Response” | Composure | ~90s | 4P (Pause, Process, Plan, Proceed) + broken record |
-| 12 | L12 · Hard | Thinking Fast Under Pressure — “Fast & Clear” | Pressure | ~90s | 3-second pause, then 3-2-1 rule; keep one solid point |
+| 1 | Easy | Calm & Grounded | Slow breathing calms nerves; relax shoulders; pause before speaking; posture reset (sit tall, shoulders drop); managing nerves is a skill you can practice. | Breathing/posture reset warm-up. | P01 Calm Reset |
+| 2 | Easy | Build Your Confidence | Presence: eye contact, talk with hands, recall positives, positive self-talk, visualize yourself as an expert. Confidence grows by doing + succeeding. Bandura's 5 sources: mastery, seeing others like you succeed, specific honest feedback, managing nerves, reflection (before vs now). *(Confirm 2 unreadable lines: "to see of courage" / "count your self fears like 1, 2, 3, go".)* | Confidence mindset check + power line. | P02 Confidence Boost |
+| 3 | Easy | Tongue Twisters (Articulation Warm-up) | Warm up mouth (tongue/lips/jaw). "Unique New York", "Red lorry, yellow lorry", "I scream, you scream...". Repeat 5x slow→fast. | "Twist & Speak" — say twisters slow then faster. | P03 Tongue Twisters |
+| 4 | Easy | The 7 Cs of Communication | Completeness, Conciseness, Clarity, Concreteness, Correctness, Consideration, Courtesy. | "Seven-Check" — pick the clean message. | P04 7 Cs |
+| 5 | Easy | Starting a Conversation | Find a "me-too"; unique compliment; simple opinion question; be present (eye contact + name). Easy topics: places, animals, things. | "Open Strong" — real opener mission. | P05 Starting a Conversation |
+| 6 | Medium | Eye Contact & Body Language | Eye contact builds trust; sit tall, shoulders down; avoid slouch mistakes; hands visible. | "Tall & Clear" — 4 posture checkpoints. | P06 Eye Contact & Body Language |
+| 7 | Medium | Voice 3P: Pitch, Pace, Pause | Pitch, pace, pause + energy, volume, and a smile in your voice. | "Three-P Tune / Voice Remix" — 3 emotions + voice workout. | P07 Voice 3P |
+| 8 | Medium | PREP: Structure Your Answer | Point, Reason, Example, Point. Start strong, end strong. | "PREP Answer" — build and deliver PREP. | P08 PREP |
+| 9 | Medium | Listen Like a Pro | Empathy, use their name, echo, level down to their view. | "Echo & Empathize" — listen then echo. | P09 Listen Like a Pro |
+| 10 | Medium | Five Habits to Stop | Over-explaining, fidgeting, asking for permission, avoiding hard conversations, being inconsistent. | "Habit Break" — name habit + replacement. | P10 Five Habits to Stop |
+| 11 | Medium | Clean Speech | Why fillers happen; replace fillers with pauses; practice explaining with few fillers. | "Clean Speech" — pause instead of filler. | P11 Clean Speech |
+| 12 | Medium | Steady Pace | 130–170 WPM zone; pause on key points; practice an even pace. | "Pace Meter" — slow/steady/energized. | P12 Steady Pace |
+| 13 | Hard | Storytelling with CAR | Conflict, Action, Result. STAR (Situation, Task, Action, Result) as interview version. | "CAR Story" — one Conflict, one Action, one Result. | P13 Storytelling with CAR |
+| 14 | Hard | Using Humor | Keep it light, read the room, never make fun of the other person. Small and relatable wins. | "Light Touch" — warm punchline. | P14 Using Humor |
+| 15 | Hard | Staying Calm in Conflict | Don't react, respond. 4P: Pause, Process, Plan, Proceed. Broken record. | "Calm Response" — 4P + broken record. | P15 Staying Calm in Conflict |
+| 16 | Hard | Thinking Fast Under Pressure | 3-second clarity pause, 3-2-1 rule, PREP as structure. Curveballs: pause, breathe, answer in 3 points. | "Fast & Clear" — curveball roulette. | P16 Thinking Fast Under Pressure |
+| 17 | Hard | Pitch Command | Elevator pitch: Who, What, Why, Ask. Under a minute. | "Pitch Builder" — deliver your pitch. | P17 Pitch Command |
+| 18 | Hard | Full Command | Interview recap: first impression, structure, strong close. Brings earlier lessons together. | "Boss Battle" — full mock answer. | P18 Full Command |
 
-**Task badges earned per task type:** Articulation → 👅 Crisp Speaker · Clarity → ✅ Clear & Concise · Conversation → 💬 Ice Breaker · Eye Contact → 👀 Lock In · Voice → 🎵 Voice Player · Structure → 🧱 Structured Mind · Listening → 👂 Deep Listener · Habits → 🚫 Habit Breaker · Storytelling → 📖 Storyteller · Humor → 😄 Warm Wit · Composure → 😌 Composure Elite · Pressure → ⚡ Pressure Player.
-
-**Game layer already built:** XP + streak multipliers · task badges · community leaderboard (`play_scores` → `POST /api/play/score` → `GET /api/leaderboard/:levelId`) · animated bot character (blinking / talking / task glow) · certificate + score comparison on level clear.
-
----
-
-## 📖 LEARN MODE — THE 12 LESSONS (Anjali's side)
-
-Same 12 topics, same order, one lesson per bot task.
-
-| # | Stage | Learn Lesson | ↔ Bot Task | Play Level | Task Type | Status |
-|---|---|---|---|---|---|---|
-| 1 | Easy | Tongue Twisters (articulation warm-up) | Tongue Twisters | L1 | Articulation | Coming soon |
-| 2 | Easy | The 7 Cs of Communication | The 7 Cs | L2 | Clarity | Coming soon |
-| 3 | Medium | Starting a Conversation | Starting a Conversation | L3 | Conversation | Coming soon |
-| 4 | Medium | Eye Contact & Body Language | Eye Contact & Body Language | L4 | Eye Contact | Built |
-| 5 | Medium | Voice 3P — Pitch, Pace, Pause | Voice 3P | L5 | Voice | Built |
-| 6 | Medium | PREP — Structure Your Answer | PREP | L6 | Structure | Built |
-| 7 | Medium | Listen Like a Pro | Listen Like a Pro | L7 | Listening | Coming soon |
-| 8 | Hard | Five Habits to Stop | Five Habits to Stop | L8 | Habits | Built |
-| 9 | Hard | Storytelling with CAR | Storytelling with CAR | L9 | Storytelling | Coming soon |
-| 10 | Hard | Using Humor | Using Humor | L10 | Humor | Built |
-| 11 | Hard | Staying Calm in Conflict | Staying Calm in Conflict | L11 | Composure | Coming soon |
-| 12 | Hard | Thinking Fast Under Pressure | Thinking Fast Under Pressure | L12 | Pressure | Coming soon |
-
-**Built learn-pages that slot into this list:** Eye Contact & Body Language (L4) · Voice 3P / Voice Energy & Volume (L5) · PREP / Structuring Your Thoughts (L6) · Five Habits to Stop / Cutting Filler Words (L8) · Using Humor / Tone & Expression (L10).
+**Total:** 18 lessons = 5 Easy + 7 Medium + 6 Hard. 1:1 with 18 Play levels.
 
 ---
 
-## 🔁 THE UNIFIED CONTENT FLOW
+## Play levels (18, 1:1)
 
-```
-Learn Lesson (theory) → Bot Task (gameplay) → Video Task (camera/upload) → Fast baseline score → XP / Stars / Task Badges / Certificate / Community Leaderboard
-```
+| P# | Play level | Game | Lesson |
+|---|---|---|---|
+| P01 | Calm & Grounded — "Calm Reset" | Breathing game | 1 |
+| P02 | Build Your Confidence — "Confidence Boost" | Confidence check quiz | 2 |
+| P03 | Tongue Twisters — "Twist & Speak" | Tongue twister karaoke | 3 |
+| P04 | The 7 Cs — "Seven-Check" | 7 Cs swipe quest | 4 |
+| P05 | Starting a Conversation — "Open Strong" | Pick the opener | 5 |
+| P06 | Eye Contact & Body Language — "Tall & Clear" | Posture hold | 6 |
+| P07 | Voice 3P — "Three-P Tune" | Voice remix | 7 |
+| P08 | PREP — "PREP Answer" | Build the answer | 8 |
+| P09 | Listen Like a Pro — "Echo & Empathize" | Listening quiz | 9 |
+| P10 | Five Habits to Stop — "Habit Break" | Filler/habit hunt | 10 |
+| P11 | Clean Speech — "Clean Speech" | Clean speech karaoke | 11 |
+| P12 | Steady Pace — "Pace Meter" | Pace meter | 12 |
+| P13 | Storytelling with CAR — "CAR Story" | Story puzzle | 13 |
+| P14 | Using Humor — "Light Touch" | Pick the punchline | 14 |
+| P15 | Staying Calm in Conflict — "Calm Response" | Breathing + 4P | 15 |
+| P16 | Thinking Fast Under Pressure — "Fast & Clear" | Curveball roulette | 16 |
+| P17 | Pitch Command — "Pitch Builder" | Pitch builder | 17 |
+| P18 | Full Command — "Boss Battle" | Boss battle plan | 18 |
 
 ---
 
-## ✅ Status
+## Play layer notes (applies across all levels)
 
-- **Gamification mode (bot tasks):** ✅ done — 12 tasks in Anjali’s order, animated bot, badges, leaderboard, score save, certificate.
-- **Learn mode:** 12 lesson slots in Anjali’s order; 5 real pages built, 7 marked “Coming soon”.
-- **Sequence:** Easy (L1–L2) → Medium (L3–L7) → Hard (L8–L12). L1 = Tongue Twisters.
+- Loop for every level: **learn it → practice it with the bot → prove it**.
+- Visual bot (Mochi) guides step by step.
+- Real-member comparison only; compare previous vs current performance.
+- Challenges get gradually harder.
+- Game ideas (Play layer): breathing circle, swipe quiz, power bar, filler hunt, karaoke reading, say it 3 ways, story puzzle, pitch builder, curveball roulette, boss battle.
 
 ---
 
-Send this list to Anjali → she fills the 7 pending Learn lessons → both modes keep feeding the same single content pipeline. 🚀
+## Open confirmations (content wording only)
+
+1. **L2 Build Your Confidence** — confirm the 2 unreadable lines ("to see of courage" / "count your self fears like 1, 2, 3, go").
+2. **Name check** — "Tall & Clear" vs "Locked In" for P06 (current build uses "Tall & Clear").
+3. Any lesson card wording Anjali/Renuka wants to tweak — content only (mapping is now 1:1).
+
+## Safe build order
+
+1. Flashcard player component (Learn UI, no content dependency).
+2. Add the 6 new Learn lessons as content entries/cards (L01, L02, L11, L12, L17, L18) — content/data only.
+3. Add the extra cards to L06, L07, L13, L16.
+4. Refine Play-level copy/challenges after content review.

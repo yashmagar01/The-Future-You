@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, X, RotateCcw, ArrowRight, Flame, Wind, CameraOff, Video } from 'lucide-react';
+import { Check, X, RotateCcw, ArrowRight, Flame, Wind, CameraOff, Video, Mic } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
@@ -22,83 +22,187 @@ const shuffle = <T,>(items: T[]): T[] => {
 const clampScore = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
 
 /* ------------------------------------------------------------------ */
-/* 1. Swipe quiz — "Does this line follow the rule?"                   */
+/* 1. Swipe quiz — "Does this line follow the rule?"                  */
 /* ------------------------------------------------------------------ */
+
+const QUIZ_SECONDS = 8;
 
 function QuizStage({ items, onFinish }: StageProps & { items: QuizItem[] }) {
   const [index, setIndex] = useState(0);
   const [correct, setCorrect] = useState(0);
-  const [picked, setPicked] = useState<boolean | null>(null);
+  const [picked, setPicked] = useState<boolean | 'timeout' | null>(null);
+  const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [lives, setLives] = useState(3);
+  const [timeLeft, setTimeLeft] = useState(QUIZ_SECONDS);
+  const [points, setPoints] = useState(0);
+  const [flash, setFlash] = useState<'hit' | 'miss' | null>(null);
+  const lockedRef = useRef(false);
 
   const item = items[index];
+  const total = items.length;
+
+  useEffect(() => { lockedRef.current = false; }, [index]);
+
+  useEffect(() => {
+    if (!item || picked !== null || lives <= 0) return;
+    setTimeLeft(QUIZ_SECONDS);
+    const started = Date.now();
+    const t = window.setInterval(() => {
+      const left = Math.max(0, QUIZ_SECONDS - (Date.now() - started) / 1000);
+      setTimeLeft(left);
+      if (left <= 0) window.clearInterval(t);
+    }, 100);
+    return () => window.clearInterval(t);
+  }, [index, item, picked, lives]);
+
+  const finishGame = useCallback((finalCorrect: number, best: number, finalPoints: number) => {
+    const base = (finalCorrect / total) * 100;
+    const bonus = Math.min(10, best * 2);
+    const ptsBonus = Math.min(6, Math.floor(finalPoints / 40));
+    onFinish(clampScore(base * 0.88 + bonus + ptsBonus));
+  }, [onFinish, total]);
+
+  useEffect(() => {
+    if (timeLeft <= 0 && picked === null && item && lives > 0 && !lockedRef.current) {
+      lockedRef.current = true;
+      setPicked('timeout');
+      setFlash('miss');
+      setStreak(0);
+      setLives((l) => l - 1);
+    }
+  }, [timeLeft, picked, item, lives]);
+
   if (!item) return null;
 
-  const pick = (value: boolean) => {
-    if (picked !== null) return;
+  const commitPick = (value: boolean) => {
+    if (picked !== null || lockedRef.current) return;
+    lockedRef.current = true;
     setPicked(value);
-    if (value === item.answer) setCorrect((c) => c + 1);
+    const isHit = value === item.answer;
+    if (isHit) {
+      const nextStreak = streak + 1;
+      const gained = 10 + Math.min(5, nextStreak - 1) * 2 + (timeLeft > 4 ? 3 : 0);
+      setCorrect((c) => c + 1);
+      setStreak(nextStreak);
+      setBestStreak((b) => Math.max(b, nextStreak));
+      setPoints((p) => p + gained);
+      setFlash('hit');
+    } else {
+      setStreak(0);
+      setLives((l) => l - 1);
+      setFlash('miss');
+    }
   };
 
   const next = () => {
-    if (index + 1 >= items.length) {
-      onFinish(clampScore((correct / items.length) * 100));
+    if (index + 1 >= total || lives <= 0) {
+      finishGame(correct, bestStreak, points);
       return;
     }
     setIndex((i) => i + 1);
     setPicked(null);
+    setFlash(null);
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
-        <span>Card {index + 1} of {items.length}</span>
-        <span className="text-emerald-600">{correct} correct</span>
-      </div>
-      <Progress value={((index + (picked !== null ? 1 : 0)) / items.length) * 100} className="h-2" />
+  const timerPct = (timeLeft / QUIZ_SECONDS) * 100;
+  const timerDanger = timeLeft <= 3;
+  const confidencePct = Math.round((correct / total) * 100);
 
-      <motion.div
-        key={index}
-        initial={{ opacity: 0, x: 40, rotate: 2 }}
-        animate={{ opacity: 1, x: 0, rotate: 0 }}
-        className="rounded-2xl border-2 border-border bg-card p-5 min-h-[110px] flex items-center justify-center text-center"
-      >
-        <p className="text-base font-semibold leading-relaxed">{item.text}</p>
-      </motion.div>
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+        <span className="text-muted-foreground">Round {index + 1}/{total}</span>
+        <div className="flex items-center gap-3">
+          <span className={cn('flex items-center gap-1', streak >= 2 ? 'text-orange-500' : 'text-muted-foreground')}>
+            <Flame className={cn('h-3.5 w-3.5', streak >= 2 && 'fill-orange-400')} />
+            {streak}x
+          </span>
+          <span className="text-violet-600 font-bold">{points} pts</span>
+          <span className="tracking-tight" aria-label={`${lives} lives`}>
+            {Array.from({ length: 3 }).map((_, i) => (
+              <span key={i} className={i < lives ? '' : 'opacity-25'}>{'\u2764'}</span>
+            ))}
+          </span>
+        </div>
+      </div>
+
+      <div>
+        <div className="flex justify-between text-[10px] mb-1">
+          <span className="font-bold text-violet-600 uppercase tracking-wide">Confidence meter</span>
+          <span className="text-muted-foreground">{confidencePct}%</span>
+        </div>
+        <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden border border-violet-200/50">
+          <motion.div
+            className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500"
+            animate={{ width: `${confidencePct}%` }}
+            transition={{ type: 'spring', stiffness: 120, damping: 18 }}
+          />
+        </div>
+      </div>
+
+      <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+        <motion.div
+          className={cn('h-full rounded-full', timerDanger ? 'bg-rose-500' : 'bg-emerald-500')}
+          animate={{ width: `${timerPct}%` }}
+          transition={{ duration: 0.1, ease: 'linear' }}
+        />
+      </div>
+      <div className="flex justify-between text-[10px] text-muted-foreground -mt-1">
+        <span className={cn(timerDanger && picked === null && 'text-rose-500 font-bold animate-pulse')}>
+          {picked === null ? `${Math.ceil(timeLeft)}s — decide fast!` : 'locked'}
+        </span>
+        <span>{correct}/{total} correct</span>
+      </div>
+
+      <div className="rounded-2xl border-2 border-violet-200/40 bg-violet-50/40 dark:bg-violet-950/10 p-4 text-center">
+        <p className="text-base sm:text-lg font-semibold leading-relaxed">{item.text}</p>
+        {flash && (
+          <span className={cn('text-xs font-extrabold px-2 py-1 rounded-full', flash === 'hit' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white')}>
+            {flash === 'hit' ? `+${10 + Math.min(5, streak) * 2}${timeLeft > 4 ? ' speed' : ''}` : 'MISS'}
+          </span>
+        )}
+      </div>
 
       {picked === null ? (
-        <div className="grid grid-cols-2 gap-3">
-          <Button
-            variant="outline"
-            className="h-14 border-rose-300 text-rose-600 hover:bg-rose-50 font-bold"
-            onClick={() => pick(false)}
-          >
-            <X className="h-5 w-5 mr-1.5" /> Not quite
-          </Button>
-          <Button
-            className="h-14 bg-emerald-500 hover:bg-emerald-400 text-white font-bold"
-            onClick={() => pick(true)}
-          >
-            <Check className="h-5 w-5 mr-1.5" /> Fits
-          </Button>
-        </div>
+        <>
+          <p className="text-center text-[11px] text-muted-foreground">Pick fast — is this a <span className="font-semibold text-emerald-600">Power move</span> or a <span className="font-semibold text-rose-500">Trap</span>?</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              variant="outline"
+              className="h-14 border-rose-300 text-rose-600 hover:bg-rose-50 font-bold text-base"
+              onClick={() => commitPick(false)}
+            >
+              <X className="h-5 w-5 mr-1.5" /> Trap
+            </Button>
+            <Button
+              className="h-14 bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-base"
+              onClick={() => commitPick(true)}
+            >
+              <Check className="h-5 w-5 mr-1.5" /> Power move
+            </Button>
+          </div>
+        </>
       ) : (
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           className={cn(
             'rounded-xl p-3 text-sm border',
-            picked === item.answer
+            (picked !== 'timeout' && picked === item.answer)
               ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700'
               : 'bg-amber-500/10 border-amber-500/40 text-amber-700'
           )}
         >
-          <p className="font-bold">{picked === item.answer ? 'Nice read! ✅' : 'Close — here is the trick 💡'}</p>
+          <p className="font-bold">
+            {picked === 'timeout' ? "Time's up - here's the trick" : (picked === item.answer ? 'Nice read! +points' : "Close - here's the trick")}
+          </p>
           <p className="mt-0.5">{item.explain}</p>
         </motion.div>
       )}
 
-      <Button className="w-full" onClick={next} disabled={picked === null}>
-        {index + 1 >= items.length ? 'Finish quiz' : 'Next card'}
+      <Button className="w-full font-bold" onClick={next} disabled={picked === null}>
+        {index + 1 >= total || (lives <= 0 && picked !== null) ? 'See your score' : 'Next card'}
         <ArrowRight className="h-4 w-4 ml-1.5" />
       </Button>
     </div>
@@ -217,30 +321,76 @@ function OrderStage({ items, onFinish, prompt }: StageProps & { items: OrderItem
 /* 3. Karaoke reading                                                  */
 /* ------------------------------------------------------------------ */
 
+const LINE_SECONDS = 6;
+
 function KaraokeStage({ phrases, onFinish }: StageProps & { phrases: string[] }) {
   const [index, setIndex] = useState(0);
-  const done = index + 1 >= phrases.length;
+  const [nailed, setNailed] = useState<boolean[]>([]);
+  const [lives, setLives] = useState(3);
+  const done = index >= phrases.length;
+  const progress = Math.round((index / phrases.length) * 100);
+  const nailedCount = nailed.filter(Boolean).length;
+
+  // Each current line must be nailed within LINE_SECONDS, otherwise it is skipped.
+  useEffect(() => {
+    if (index >= phrases.length) return;
+    const t = window.setTimeout(() => {
+      setNailed((prev) => [...prev, false]);
+      setLives((l) => Math.max(0, l - 1));
+      setIndex((i) => i + 1);
+    }, LINE_SECONDS);
+    return () => window.clearTimeout(t);
+  }, [index]);
+
+  const next = () => {
+    if (done) {
+      const score = clampScore((nailedCount / phrases.length) * 100);
+      onFinish(score);
+      return;
+    }
+    setNailed((prev) => [...prev, true]);
+    setIndex((i) => i + 1);
+  };
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
-        <span>Line {index + 1} of {phrases.length}</span>
-        <span>Read it out loud 🎤</span>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between text-xs font-semibold">
+        <span className="rounded-full bg-emerald-100 text-emerald-700 px-2.5 py-1">MISSION: Clear the lines</span>
+        <span className="flex items-center gap-2">
+          <span className="tracking-tight" aria-label={`${lives} lives`}>
+            {Array.from({ length: 3 }).map((_, i) => (
+              <span key={i} className={i < lives ? '' : 'opacity-25'}>{'\u2764'}</span>
+            ))}
+          </span>
+          <span className="text-muted-foreground">{index}/{phrases.length}</span>
+        </span>
+      </div>
+
+      <div>
+        <div className="flex justify-between text-[10px] mb-1">
+          <span className="font-bold text-emerald-600 uppercase tracking-wide">Boss HP</span>
+          <span className="text-muted-foreground">{progress}% cleared</span>
+        </div>
+        <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden border border-emerald-200/50">
+          <motion.div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"
+            animate={{ width: `${progress}%` }} transition={{ type: 'spring', stiffness: 120, damping: 18 }} />
+        </div>
       </div>
 
       <div className="max-h-[240px] overflow-y-auto pr-1 space-y-2">
         {phrases.map((line, i) => {
           const isCurrent = i === index;
           const isDone = i < index;
+          const isNailed = nailed[i];
           return (
             <motion.div
-              key={line}
+              key={`${line}-${i}`}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               className={cn(
                 'rounded-xl border-2 p-3 flex items-start gap-2 transition-all',
                 isCurrent
-                  ? 'border-emerald-500 bg-emerald-500/10 shadow-sm'
+                  ? 'border-emerald-500 bg-emerald-500/10 shadow-sm ring-1 ring-emerald-400/30'
                   : isDone
                   ? 'border-emerald-500/20 bg-emerald-500/5 opacity-75'
                   : 'border-border bg-card opacity-70'
@@ -252,17 +402,19 @@ function KaraokeStage({ phrases, onFinish }: StageProps & { phrases: string[] })
                   isCurrent
                     ? 'bg-emerald-500 text-white'
                     : isDone
-                    ? 'bg-emerald-500/20 text-emerald-700'
+                    ? isNailed
+                      ? 'bg-emerald-500/20 text-emerald-700'
+                      : 'bg-rose-500/20 text-rose-700'
                     : 'bg-muted text-muted-foreground'
                 )}
               >
-                {isDone ? '✓' : i + 1}
+                {isDone ? (isNailed ? '✓' : '✗') : i + 1}
               </span>
               <p className={cn('text-sm font-semibold leading-snug', isCurrent && 'text-base font-extrabold')}>
                 {line}
               </p>
               {isCurrent && (
-                <span className="ml-auto shrink-0 text-[10px] font-bold uppercase text-emerald-600">now</span>
+                <span className="ml-auto shrink-0 text-[10px] font-bold uppercase text-emerald-600 animate-pulse">say it!</span>
               )}
             </motion.div>
           );
@@ -270,14 +422,14 @@ function KaraokeStage({ phrases, onFinish }: StageProps & { phrases: string[] })
       </div>
 
       <p className="text-center text-[11px] text-muted-foreground">
-        Every line stays on screen, so you can read all of them while you record.
+        Say each line out loud, then tap "Nailed it - next line". Each line gives you {LINE_SECONDS} seconds.
       </p>
 
       <Button
         className="w-full bg-emerald-500 hover:bg-emerald-400 text-white font-bold"
-        onClick={() => (done ? onFinish(100) : setIndex((i) => i + 1))}
+        onClick={next}
       >
-        {done ? 'I read all three' : 'Next twister'} <ArrowRight className="h-4 w-4 ml-1.5" />
+        {done ? 'Boss cleared!' : 'Nailed it - next line'} <ArrowRight className="h-4 w-4 ml-1.5" />
       </Button>
     </div>
   );
@@ -296,10 +448,50 @@ const BREATH_STEPS = [
 const BREATH_CUMULATIVE = [4, 10, 14, 20];
 const BREATH_TOTAL = 20;
 
-function BreathingStage({ onFinish }: StageProps) {
+const BREATH_COACHING: Record<string, string[]> = {
+  'Breathe in': [
+    'Sit tall - gently lift your chest.',
+    'Are your shoulders relaxed? Drop them down.',
+    'Chin level. Look straight ahead.',
+  ],
+  'Breathe out': [
+    'Let your shoulders fall. Unclench your jaw.',
+    'Sit back a little - keep your spine supported.',
+    'Hands relaxed. Face soft. You are safe here.',
+  ],
+};
+
+function BreathingStage({ onFinish, showCamera, challenges }: StageProps & { showCamera?: boolean; challenges?: string[] }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [camera, setCamera] = useState<'requesting' | 'live' | 'off'>(showCamera ? 'requesting' : 'off');
   const [elapsed, setElapsed] = useState(0);
   const [taps, setTaps] = useState(0);
+  const [tipIndex, setTipIndex] = useState(0);
+  const [hitSteps, setHitSteps] = useState<boolean[]>([false, false, false, false]);
+  const [lastHit, setLastHit] = useState<'perfect' | 'good' | 'miss' | null>(null);
+  const [combo, setCombo] = useState(0);
+  const [bestCombo, setBestCombo] = useState(0);
+  const lastTapStepRef = useRef(-1);
   const done = elapsed >= BREATH_TOTAL;
+
+  useEffect(() => {
+    if (!showCamera) return;
+    let cancelled = false;
+    const start = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+        streamRef.current = stream;
+        if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play().catch(() => {}); }
+        setCamera('live');
+      } catch {
+        if (!cancelled) setCamera('off');
+      }
+    };
+    start();
+    return () => { cancelled = true; streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; };
+  }, [showCamera]);
 
   useEffect(() => {
     if (done) return;
@@ -309,42 +501,168 @@ function BreathingStage({ onFinish }: StageProps) {
     return () => window.clearInterval(timer);
   }, [done]);
 
+  useEffect(() => {
+    if (done) return;
+    const timer = window.setInterval(() => setTipIndex((i) => i + 1), 2600);
+    return () => window.clearInterval(timer);
+  }, [done]);
+
   const step = Math.max(0, BREATH_CUMULATIVE.findIndex((end) => elapsed < end));
   const current = BREATH_STEPS[Math.min(step, BREATH_STEPS.length - 1)];
   const stepStart = step === 0 ? 0 : BREATH_CUMULATIVE[step - 1];
-  const remaining = Math.max(0, Math.ceil(current.seconds - (elapsed - stepStart)));
-  const score = clampScore(100 - Math.abs(taps - BREATH_STEPS.length) * 10);
+  const stepElapsed = elapsed - stepStart;
+  const remaining = Math.max(0, Math.ceil(current.seconds - stepElapsed));
+  const hits = hitSteps.filter(Boolean).length;
+  const calmMeter = Math.round((elapsed / BREATH_TOTAL) * 60 + (hits / BREATH_STEPS.length) * 40);
+  // tougher scoring: need good syncs
+  const score = clampScore(30 + hits * 15 + Math.min(5, bestCombo) * 2 + (hits === 4 ? 10 : 0));
+
+  const tips = BREATH_COACHING[current.label] || BREATH_COACHING['Breathe in'];
+  const tip = challenges && challenges.length > 0
+    ? challenges[tipIndex % challenges.length]
+    : tips[tipIndex % tips.length];
+
+  const mochiLine = done
+    ? (hits >= 3 ? "Great work. You stayed calm and in control. That's real confidence." : "Good try. You missed some beats - replay and sync all 4 to unlock full calm power.")
+    : (step === 0 ? "Step 1: Sit tall. Breathe in slowly with me. Tap when the breath changes." :
+       step === 1 ? "Step 2: Breathe out slow. Drop your shoulders. Stay with the beat." :
+       step === 2 ? "Step 3: Breathe in again. Keep your chin level. Don't rush." :
+       "Step 4: Final breath out. Relax your face. Finish strong.");
+
+  const onTap = () => {
+    if (done) return;
+    setTaps((t) => t + 1);
+    const nearStart = stepElapsed <= 2.2;
+    const alreadyHit = lastTapStepRef.current === step || hitSteps[step];
+    if (nearStart && !alreadyHit) {
+      lastTapStepRef.current = step;
+      setHitSteps((prev) => { const n = [...prev]; n[step] = true; return n; });
+      setLastHit('perfect');
+      setCombo((c) => { const n = c + 1; setBestCombo((b) => Math.max(b, n)); return n; });
+    } else if (!alreadyHit) {
+      lastTapStepRef.current = step;
+      setHitSteps((prev) => { const n = [...prev]; n[step] = true; return n; });
+      setLastHit('good');
+      setCombo((c) => { const n = c + 1; setBestCombo((b) => Math.max(b, n)); return n; });
+    } else {
+      setLastHit('good');
+    }
+    window.setTimeout(() => setLastHit(null), 700);
+  };
 
   return (
-    <div className="space-y-5 text-center">
-      <p className="text-sm text-muted-foreground">
-        Follow the circle and tap it once each time the breath changes.
-      </p>
+    <div className="space-y-4 text-center">
+      <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+        <span className="rounded-full bg-emerald-100 text-emerald-700 px-2.5 py-1">MISSION: Calm Sync</span>
+        <span className="text-muted-foreground">Breath {Math.min(step + 1, 4)}/4</span>
+      </div>
 
-      <div className="relative h-44 flex items-center justify-center">
-        <motion.button
-          type="button"
-          onClick={() => setTaps((t) => t + 1)}
-          className="w-28 h-28 rounded-full bg-gradient-to-br from-teal-400 to-emerald-600 text-white shadow-xl shadow-emerald-500/30 flex flex-col items-center justify-center font-bold"
-          animate={{ scale: current.scale }}
-          transition={{ duration: current.seconds, ease: 'easeInOut' }}
-        >
-          <Wind className="h-6 w-6 mb-1" />
-          <span className="text-[11px] uppercase tracking-wide">tap the beat</span>
-        </motion.button>
+      {/* Mochi guide bubble */}
+      <div className="flex items-start gap-2 text-left rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/20 p-3">
+        <div className="h-9 w-9 rounded-full bg-gradient-to-br from-pink-300 to-violet-300 flex items-center justify-center text-base shrink-0 shadow-sm">🐱</div>
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Mochi (your guide)</p>
+          <p className="text-sm font-medium text-foreground/90 leading-snug">{mochiLine}</p>
+        </div>
       </div>
 
       <div>
-        <p className="text-lg font-extrabold">{done ? 'Beautifully grounded 🌿' : current.label}</p>
-        {!done && <p className="text-xs text-muted-foreground">{remaining}s · {taps} taps</p>}
+        <div className="flex justify-between text-[10px] mb-1">
+          <span className="font-bold text-emerald-600 uppercase tracking-wide">Calm meter</span>
+          <span className="text-muted-foreground">{calmMeter}%</span>
+        </div>
+        <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden border border-emerald-200/50">
+          <motion.div className="h-full rounded-full bg-gradient-to-r from-teal-400 to-emerald-500"
+            animate={{ width: `${calmMeter}%` }} transition={{ type: 'spring', stiffness: 120, damping: 18 }} />
+        </div>
       </div>
+
+      {showCamera && (
+        <div className="relative rounded-2xl overflow-hidden border-2 border-border bg-slate-900 aspect-[4/3] max-h-56 mx-auto">
+          <video ref={videoRef} muted playsInline className="w-full h-full object-cover scale-x-[-1]" />
+          {camera !== 'live' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-slate-300 p-4">
+              {camera === 'requesting' ? (
+                <p className="text-sm animate-pulse">Waking up the camera...</p>
+              ) : (
+                <>
+                  <CameraOff className="h-7 w-7 mb-2" />
+                  <p className="text-sm font-semibold">No camera - that is fine.</p>
+                  <p className="text-xs text-slate-400">Follow Mochi's coaching tips below.</p>
+                </>
+              )}
+            </div>
+          )}
+          <div className="absolute top-2 left-2 rounded-full bg-black/50 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+            LIVE COACH
+          </div>
+          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/75 to-transparent p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-300 mb-0.5">Real-time tip</p>
+            <p className="text-xs sm:text-sm font-semibold text-white leading-snug">{tip}</p>
+          </div>
+        </div>
+      )}
+
+      <p className="text-sm text-muted-foreground">
+        Follow the circle. <span className="font-semibold text-emerald-700">Tap when the breath changes</span> to score a sync. (Missed beats = lower score.)
+      </p>
+
+      <div className="relative h-44 flex items-center justify-center">
+        <motion.div className="absolute w-36 h-36 rounded-full border-2 border-emerald-300/40"
+          animate={{ scale: current.scale }} transition={{ duration: current.seconds, ease: 'easeInOut' }} />
+        <motion.button
+          type="button"
+          onClick={onTap}
+          className="relative w-28 h-28 rounded-full bg-gradient-to-br from-teal-400 to-emerald-600 text-white shadow-xl shadow-emerald-500/30 flex flex-col items-center justify-center font-bold"
+          animate={{ scale: current.scale }}
+          transition={{ duration: current.seconds, ease: 'easeInOut' }}
+          whileTap={{ scale: 0.95 }}
+        >
+          <Wind className="h-6 w-6 mb-1" />
+          <span className="text-[11px] uppercase tracking-wide">{done ? 'calm' : 'tap the beat'}</span>
+        </motion.button>
+        {lastHit && (
+          <motion.div initial={{ opacity: 0, y: 10, scale: 0.8 }} animate={{ opacity: 1, y: -10, scale: 1 }}
+            className={cn('absolute -top-1 text-xs font-extrabold px-2.5 py-1 rounded-full',
+              lastHit === 'perfect' ? 'bg-emerald-500 text-white' : 'bg-teal-500 text-white')}>
+            {lastHit === 'perfect' ? 'Perfect sync! +15' : 'Synced! +10'}
+          </motion.div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-center gap-3">
+        {BREATH_STEPS.map((_, i) => (
+          <div key={i} className="flex flex-col items-center gap-1">
+            <div className={cn('h-3.5 w-3.5 rounded-full border-2 transition-all',
+              hitSteps[i] ? 'bg-emerald-500 border-emerald-500 scale-110' :
+              i === step && !done ? 'border-emerald-500 animate-pulse bg-emerald-200' :
+              'border-muted-foreground/30 bg-muted')} />
+            <span className="text-[9px] text-muted-foreground">{i % 2 === 0 ? 'IN' : 'OUT'}</span>
+          </div>
+        ))}
+        <span className="text-[10px] font-semibold text-muted-foreground ml-1">{hits}/4 synced</span>
+      </div>
+
+      <div>
+        <p className="text-lg font-extrabold">{done ? (hits >= 3 ? 'Calm power unlocked' : 'Almost there - try again') : current.label}</p>
+        <p className="text-xs text-muted-foreground">
+          {done ? `${hits}/4 beats synced · Calm meter ${calmMeter}%` : `${remaining}s left · tap on each breath change`}
+        </p>
+      </div>
+
+      {!showCamera && (
+        <div className="rounded-xl border bg-emerald-500/5 px-3 py-2 text-left">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Posture tip</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{tip}</p>
+        </div>
+      )}
 
       <Button
         className="w-full bg-emerald-500 hover:bg-emerald-400 text-white font-bold"
         disabled={!done}
         onClick={() => onFinish(score)}
       >
-        {done ? 'Continue grounded' : 'Breathe with the circle…'}
+        {done ? `Claim calm power (${score} pts)` : 'Breathe with the circle...'}
       </Button>
     </div>
   );
@@ -455,6 +773,18 @@ function PostureHoldStage({ onFinish, challenges }: StageProps & { challenges: s
         <p className="text-xs text-muted-foreground">
           One cue at a time. Hold each for {CHECKPOINT_SECONDS} seconds and keep breathing.
         </p>
+        {!finishedAll && (
+          <div className="mt-2 rounded-lg border bg-emerald-500/5 px-3 py-2 text-left">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Live coach tip</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {active === 0 && 'Are you sitting straight? Lift your chest a little and sit tall.'}
+              {active === 1 && 'Shoulders creeping up? Roll them back and let them drop.'}
+              {active === 2 && 'Is your chin up or down? Keep it level and relax your face.'}
+              {active === 3 && 'Feet on the floor? Keep hands visible and stay relaxed.'}
+              {active > 3 && 'Keep breathing. Small adjustments make a big difference.'}
+            </p>
+          </div>
+        )}
       </div>
 
       <ol className="rounded-xl border bg-muted/40 p-3 space-y-1.5">
@@ -677,43 +1007,69 @@ function SayThreeWaysStage({ emotions, onFinish }: StageProps & { emotions: stri
 
 function PitchBuilderStage({ choices, onFinish }: StageProps & { choices: ChoiceItem[] }) {
   const [picked, setPicked] = useState<number | null>(null);
+  const [revealed, setRevealed] = useState(false);
   const correctIndex = choices.findIndex((c) => c.correct);
   const isCorrect = picked === correctIndex;
 
+  const choose = (index: number) => {
+    if (picked !== null) return;
+    setPicked(index);
+    window.setTimeout(() => setRevealed(true), 250);
+  };
+
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground text-center">Which line would you actually say? Pick the strongest one.</p>
-      {choices.map((choice, index) => {
-        const selected = picked === index;
-        const showCorrect = picked !== null && index === correctIndex;
-        return (
-          <button
-            key={choice.text}
-            type="button"
-            disabled={picked !== null}
-            onClick={() => setPicked(index)}
-            className={cn(
-              'w-full text-left rounded-xl border-2 p-3 text-sm font-medium transition-all',
-              selected && isCorrect && 'bg-emerald-500/10 border-emerald-500/60',
-              selected && !isCorrect && 'bg-rose-500/10 border-rose-500/60',
-              !selected && showCorrect && 'bg-emerald-500/10 border-emerald-500/60',
-              picked === null && 'bg-card border-border hover:border-emerald-400'
-            )}
-          >
-            <span className="mr-1.5">{selected ? (isCorrect ? '✅' : '❌') : showCorrect ? '✅' : '•'}</span>
-            {choice.text}
-          </button>
-        );
-      })}
+      <div className="flex items-center justify-between text-xs font-semibold">
+        <span className="rounded-full bg-violet-100 text-violet-700 px-2.5 py-1">MISSION: Pick the power line</span>
+        <span className="text-muted-foreground">1 best answer</span>
+      </div>
+      <p className="text-sm text-muted-foreground text-center">Which line would actually work in real life? Choose the strongest one.</p>
+
+      <div className="space-y-2.5">
+        {choices.map((choice, index) => {
+          const selected = picked === index;
+          const showCorrect = picked !== null && index === correctIndex;
+          const showWrong = selected && !isCorrect;
+          return (
+            <motion.button
+              key={choice.text}
+              type="button"
+              disabled={picked !== null}
+              onClick={() => choose(index)}
+              whileTap={picked === null ? { scale: 0.98 } : undefined}
+              className={cn(
+                'w-full text-left rounded-xl border-2 p-3.5 text-sm font-medium transition-all relative overflow-hidden',
+                selected && isCorrect && 'bg-emerald-500/10 border-emerald-500/60 shadow-sm',
+                showWrong && 'bg-rose-500/10 border-rose-500/60',
+                !selected && showCorrect && 'bg-emerald-500/10 border-emerald-500/60',
+                picked === null && 'bg-card border-border hover:border-violet-400 hover:bg-violet-500/5'
+              )}
+            >
+              <div className="flex items-start gap-2">
+                <span className={cn('mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold shrink-0',
+                  selected && isCorrect ? 'bg-emerald-500 text-white' :
+                  showWrong ? 'bg-rose-500 text-white' :
+                  showCorrect ? 'bg-emerald-500 text-white' :
+                  'bg-muted text-muted-foreground')}>
+                  {selected && isCorrect ? '✓' : showWrong ? '✕' : showCorrect ? '✓' : String.fromCharCode(65 + index)}
+                </span>
+                <span>{choice.text}</span>
+              </div>
+            </motion.button>
+          );
+        })}
+      </div>
 
       {picked !== null && (
-        <p className={cn('text-xs text-center font-semibold', isCorrect ? 'text-emerald-600' : 'text-amber-600')}>
-          {isCorrect ? 'That one opens a real conversation. 🌱' : 'Warm and specific always beats generic. Try the first one next time.'}
-        </p>
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+          className={cn('rounded-xl p-3 text-sm border text-center', isCorrect ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700' : 'bg-amber-500/10 border-amber-500/40 text-amber-700')}>
+          <p className="font-bold">{isCorrect ? 'Power move! +100 pts' : 'Good try — the best line is marked green.'}</p>
+          <p className="text-xs mt-0.5">{isCorrect ? 'That one is clear, warm, and real. Use it.' : 'Warm and specific always beats generic or braggy.'}</p>
+        </motion.div>
       )}
 
-      <Button className="w-full" disabled={picked === null} onClick={() => onFinish(isCorrect ? 100 : 55)}>
-        Use this line <ArrowRight className="h-4 w-4 ml-1.5" />
+      <Button className="w-full font-bold" disabled={picked === null} onClick={() => onFinish(isCorrect ? 100 : 55)}>
+        {isCorrect ? 'Lock it in' : 'Learn & continue'} <ArrowRight className="h-4 w-4 ml-1.5" />
       </Button>
     </div>
   );
@@ -798,28 +1154,52 @@ function CurveballStage({ topics, onFinish }: StageProps & { topics: string[] })
 
 export function MiniGameStage({ level, onFinish }: { level: PlayLevel; onFinish: (score: number) => void }) {
   const game = level.game;
+  const showMic = game.needsMic || game.camera === 'live';
 
-  switch (game.kind) {
-    case 'swipe_quiz':
-    case 'listening_quiz':
-      return <QuizStage items={game.quiz ?? []} onFinish={onFinish} />;
-    case 'drag_order':
-      return <OrderStage items={game.order ?? []} onFinish={onFinish} />;
-    case 'karaoke':
-      return <KaraokeStage phrases={game.phrases ?? []} onFinish={onFinish} />;
-    case 'breathing':
-      return <BreathingStage onFinish={onFinish} />;
-    case 'posture_hold':
-      return <PostureHoldStage onFinish={onFinish} challenges={game.challenges ?? []} />;
-    case 'filler_hunt':
-      return <FillerHuntStage text={game.fillers ?? ''} onFinish={onFinish} />;
-    case 'say_three_ways':
-      return <SayThreeWaysStage emotions={game.emotions ?? []} onFinish={onFinish} />;
-    case 'pitch_builder':
-      return <PitchBuilderStage choices={game.choices ?? []} onFinish={onFinish} />;
-    case 'curveball':
-      return <CurveballStage topics={game.topics ?? []} onFinish={onFinish} />;
-    default:
-      return <KaraokeStage phrases={game.phrases ?? ['Speak clearly for 20 seconds.']} onFinish={onFinish} />;
-  }
+  const renderStage = () => {
+    switch (game.kind) {
+      case 'swipe_quiz':
+      case 'listening_quiz':
+        return <QuizStage items={game.quiz ?? []} onFinish={onFinish} />;
+      case 'drag_order':
+        return <OrderStage items={game.order ?? []} onFinish={onFinish} />;
+      case 'karaoke':
+        return <KaraokeStage phrases={game.phrases ?? []} onFinish={onFinish} />;
+      case 'breathing':
+        return <BreathingStage onFinish={onFinish} showCamera={game.camera === 'live'} challenges={game.challenges} />;
+      case 'posture_hold':
+        return <PostureHoldStage onFinish={onFinish} challenges={game.challenges ?? []} />;
+      case 'filler_hunt':
+        return <FillerHuntStage text={game.fillers ?? ''} onFinish={onFinish} />;
+      case 'say_three_ways':
+        return <SayThreeWaysStage emotions={game.emotions ?? []} onFinish={onFinish} />;
+      case 'pitch_builder':
+        return <PitchBuilderStage choices={game.choices ?? []} onFinish={onFinish} />;
+      case 'curveball':
+        return <CurveballStage topics={game.topics ?? []} onFinish={onFinish} />;
+      default:
+        return <KaraokeStage phrases={game.phrases ?? ['Speak clearly for 20 seconds.']} onFinish={onFinish} />;
+    }
+  };
+
+  const chrome = (
+    <>
+      {showMic && (
+        <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+          <Mic className="h-4 w-4" />
+          <span>{game.camera === 'live' ? 'Live camera on' : 'Mic ready — record your answer'}</span>
+        </div>
+      )}
+      {game.howToPlay && (
+        <div className="rounded-xl border border-violet-200/60 bg-violet-50/50 dark:bg-violet-950/20 p-3 text-sm text-muted-foreground">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-violet-600 mb-1">How to play</p>
+          <p>{game.howToPlay}</p>
+        </div>
+      )}
+    </>
+  );
+
+  if (!showMic && !game.howToPlay) return renderStage();
+
+  return <div className="space-y-3">{chrome}{renderStage()}</div>;
 }

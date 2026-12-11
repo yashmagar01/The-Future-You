@@ -23,7 +23,7 @@ def extract_audio(video_path, audio_path):
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def analyze_audio(audio_path, model_path_unused):
+def analyze_audio(audio_path, model_path_unused, video_path=None):
     """
     Transcribes audio using faster-whisper (CTranslate2 port of OpenAI Whisper)
     and performs comprehensive speech analysis.
@@ -33,10 +33,9 @@ def analyze_audio(audio_path, model_path_unused):
     """
     
     # 1. Run Whisper Transcription
-    # Using 'base.en' model - good balance of speed and accuracy for English
-    # Model downloads automatically on first use (~150MB)
+    model_name = os.environ.get("WHISPER_MODEL", "tiny.en")
     try:
-        model = WhisperModel("tiny.en", device="cpu", compute_type="int8")
+        model = WhisperModel(model_name, device="cpu", compute_type="int8")
         
         # Prompt helps Whisper recognize filler words accurately
         prompt_text = "Umm, uh, like, I mean, sort of, you know..."
@@ -56,7 +55,7 @@ def analyze_audio(audio_path, model_path_unused):
         
         for segment in segments:
             transcript += segment.text + " "
-            for word in segment.words:
+            for word in (segment.words or []):
                 all_words.append({
                     "word": word.word.strip(),
                     "start": word.start,
@@ -64,7 +63,7 @@ def analyze_audio(audio_path, model_path_unused):
                 })
                 
         transcript = transcript.strip()
-        print(f"Transcription successful using faster-whisper (base.en model)", file=sys.stderr)
+        print(f"Transcription successful using faster-whisper ({model_name} model)", file=sys.stderr)
         
     except Exception as e:
         print(json.dumps({"error": f"Whisper transcription failed: {e}"}))
@@ -200,132 +199,128 @@ def analyze_audio(audio_path, model_path_unused):
     avg_offset = None
     avg_posture_ratio = None
     
-    # Video path is derived from audio path (assuming .wav -> .mp4)
-    video_path = audio_path.replace('.wav', '.mp4')
-    
-    try:
-        import cv2
-        import mediapipe as mp
-        
-        mp_pose = mp.solutions.pose
-        pose = mp_pose.Pose(static_image_mode=True, min_detection_confidence=0.5)
-        
-        cap = cv2.VideoCapture(video_path)
-        
-        frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        fps = int(cap.get(cv2.CAP_PROP_FPS))
-        vid_duration = frame_count / fps if fps > 0 else 0
-        
-        scores = []
-        shoulder_slopes = []
-        centering_offsets = []
-        posture_ratios = []
-        
-        import time
-        start_posture_time = time.time()
-        print(f"Starting posture analysis for {int(vid_duration)} seconds of video...", file=sys.stderr)
-
-        # Analyze 1 frame per second
-        for i in range(0, int(vid_duration)):
-            cap.set(cv2.CAP_PROP_POS_MSEC, i * 1000)
-            ret, frame = cap.read()
-            if not ret:
+    # Use explicit video_path when provided; otherwise check sibling .mp4/.webm if it exists
+    if video_path is None:
+        base_no_ext = os.path.splitext(audio_path)[0]
+        if base_no_ext.endswith("_extracted"):
+            base_no_ext = base_no_ext[:-len("_extracted")]
+        for candidate_ext in (".mp4", ".webm", ".mov", ".mkv"):
+            candidate = base_no_ext + candidate_ext
+            if os.path.exists(candidate):
+                video_path = candidate
                 break
-            
-            # Optimization: Resize frame if too large (MediaPipe doesn't need 4K)
-            # Keeping aspect ratio, max height 640px
-            height, width = frame.shape[:2]
-            if height > 640:
-                scale = 640 / height
-                new_width = int(width * scale)
-                frame = cv2.resize(frame, (new_width, 640))
-            
-            # Log progress every 10 seconds
-            if i % 10 == 0:
-                 print(f"Posture Analysis: {i}/{int(vid_duration)} sec...", file=sys.stderr)
 
-            results = pose.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-            
-            frame_posture = "Unknown"
-            frame_score = 0.0
-            
-            if results.pose_landmarks:
-                landmarks = results.pose_landmarks.landmark
-                nose = landmarks[mp_pose.PoseLandmark.NOSE]
-                left_shoulder = landmarks[mp_pose.PoseLandmark.LEFT_SHOULDER]
-                right_shoulder = landmarks[mp_pose.PoseLandmark.RIGHT_SHOULDER]
-                
-                if (nose.visibility > 0.5 and 
-                    left_shoulder.visibility > 0.5 and 
-                    right_shoulder.visibility > 0.5):
-                    
-                    shoulder_mid_x = (left_shoulder.x + right_shoulder.x) / 2
-                    shoulder_mid_y = (left_shoulder.y + right_shoulder.y) / 2
-                    
-                    shoulder_width = math.sqrt((left_shoulder.x - right_shoulder.x)**2 + (left_shoulder.y - right_shoulder.y)**2)
-                    neck_length = abs(nose.y - shoulder_mid_y)
-                    
-                    if shoulder_width > 0:
-                        posture_ratio = neck_length / shoulder_width
-                    else:
-                        posture_ratio = 0
-                        
-                    shoulder_tilt = abs(left_shoulder.y - right_shoulder.y)
-                    
-                    # Scoring Heuristic Update (Normalized Vector Geometry)
-                    if posture_ratio > 0.50:
-                        frame_score = 1.0
-                        frame_posture = "Regal"
-                    elif posture_ratio >= 0.35:
-                        frame_score = 0.85
-                        frame_posture = "Good"
-                    else:
-                        frame_score = 0.40
-                        frame_posture = "Slouch"
+    def _analyze_pose_frame(pose_estimator, mp_pose_module, frame_bgr, time_sec, scores, shoulder_slopes, centering_offsets, posture_ratios):
+        height, width = frame_bgr.shape[:2]
+        if height > 640:
+            scale = 640 / height
+            new_width = int(width * scale)
+            frame_bgr = cv2.resize(frame_bgr, (new_width, 640))
 
-                    # Apply tilt penalty if shoulders are uneven
-                    if shoulder_tilt > 0.05:
-                        frame_score -= 0.1
-                    
-                    frame_score = max(0.0, min(1.0, frame_score))
-                        
-                    scores.append(frame_score)
-                    shoulder_slopes.append(shoulder_tilt)
-                    posture_ratios.append(posture_ratio)
-                    
-                    offset = abs(nose.x - 0.5)
-                    centering_offsets.append(offset)
+        results = pose_estimator.process(cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB))
+        frame_posture = "No Detection"
+        if results.pose_landmarks:
+            landmarks = results.pose_landmarks.landmark
+            nose = landmarks[mp_pose_module.PoseLandmark.NOSE]
+            left_shoulder = landmarks[mp_pose_module.PoseLandmark.LEFT_SHOULDER]
+            right_shoulder = landmarks[mp_pose_module.PoseLandmark.RIGHT_SHOULDER]
+
+            if (nose.visibility > 0.5 and
+                left_shoulder.visibility > 0.5 and
+                right_shoulder.visibility > 0.5):
+                shoulder_mid_y = (left_shoulder.y + right_shoulder.y) / 2
+                shoulder_width = math.sqrt((left_shoulder.x - right_shoulder.x)**2 + (left_shoulder.y - right_shoulder.y)**2)
+                neck_length = abs(nose.y - shoulder_mid_y)
+                posture_ratio = neck_length / shoulder_width if shoulder_width > 0 else 0
+                shoulder_tilt = abs(left_shoulder.y - right_shoulder.y)
+
+                if posture_ratio > 0.50:
+                    frame_score = 1.0
+                    frame_posture = "Regal"
+                elif posture_ratio >= 0.35:
+                    frame_score = 0.85
+                    frame_posture = "Good"
                 else:
-                    # scores.append(0.0) # Filter out non-visible frames
-                    frame_posture = "Not Visible"
+                    frame_score = 0.40
+                    frame_posture = "Slouch"
+
+                if shoulder_tilt > 0.05:
+                    frame_score -= 0.1
+
+                frame_score = max(0.0, min(1.0, frame_score))
+                scores.append(frame_score)
+                shoulder_slopes.append(shoulder_tilt)
+                posture_ratios.append(posture_ratio)
+                centering_offsets.append(abs(nose.x - 0.5))
             else:
-                # scores.append(0.0) # Filter out no-detection frames
-                frame_posture = "No Detection"
-                
-            # Update timeline
-            start_time = i
-            end_time = i + 1
-            for entry in timeline:
-                if start_time <= entry["time"] < end_time:
-                    entry["posture"] = frame_posture
-                    
-        cap.release()
-        
-        if scores:
-            posture_available = True
-            posture_score = sum(scores) / len(scores)
-        if shoulder_slopes:
-            avg_slope = sum(shoulder_slopes) / len(shoulder_slopes)
-        if centering_offsets:
-            avg_offset = sum(centering_offsets) / len(centering_offsets)
-        if posture_ratios:
-            avg_posture_ratio = sum(posture_ratios) / len(posture_ratios)
-        
-    except Exception as e:
-        if "No module named" in str(e) or "mediapipe" in str(e).lower():
-            print(f"Posture analysis skipped (Dependency missing): {e}", file=sys.stderr)
-        else:
-            print(f"Posture analysis failed: {e}", file=sys.stderr)
+                frame_posture = "Not Visible"
+
+        start_time = time_sec
+        end_time = time_sec + 1
+        for entry in timeline:
+            if start_time <= entry["time"] < end_time:
+                entry["posture"] = frame_posture
+
+    if video_path and os.path.exists(video_path):
+        try:
+            import cv2
+            import mediapipe as mp
+
+            mp_pose = mp.solutions.pose
+            cap = cv2.VideoCapture(video_path)
+            if cap.isOpened():
+                with mp_pose.Pose(static_image_mode=True, min_detection_confidence=0.5) as pose:
+                    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+                    fps_raw = cap.get(cv2.CAP_PROP_FPS) or 0.0
+                    fps = float(fps_raw) if fps_raw and not math.isnan(fps_raw) and fps_raw > 0 else 0.0
+                    vid_duration = (frame_count / fps) if (frame_count > 0 and fps > 0) else 0.0
+
+                    scores = []
+                    shoulder_slopes = []
+                    centering_offsets = []
+                    posture_ratios = []
+
+                    if vid_duration >= 1.0:
+                        print(f"Starting posture analysis for {int(vid_duration)} seconds of video...", file=sys.stderr)
+                        for i in range(0, int(vid_duration)):
+                            cap.set(cv2.CAP_PROP_POS_MSEC, i * 1000)
+                            ret, frame = cap.read()
+                            if not ret:
+                                break
+                            if i % 10 == 0:
+                                print(f"Posture Analysis: {i}/{int(vid_duration)} sec...", file=sys.stderr)
+                            _analyze_pose_frame(pose, mp_pose, frame, i, scores, shoulder_slopes, centering_offsets, posture_ratios)
+                    else:
+                        # Sequential fallback for WebM/streams lacking container duration/FPS headers
+                        next_sample_sec = 0
+                        frame_idx = 0
+                        assumed_fps = fps if fps > 0 else 30.0
+                        while True:
+                            ret, frame = cap.read()
+                            if not ret:
+                                break
+                            pos_msec = cap.get(cv2.CAP_PROP_POS_MSEC)
+                            cur_sec = (pos_msec / 1000.0) if (pos_msec and pos_msec > 0) else (frame_idx / assumed_fps)
+                            if cur_sec >= next_sample_sec:
+                                _analyze_pose_frame(pose, mp_pose, frame, next_sample_sec, scores, shoulder_slopes, centering_offsets, posture_ratios)
+                                next_sample_sec = int(cur_sec) + 1
+                            frame_idx += 1
+
+                if scores:
+                    posture_available = True
+                    posture_score = sum(scores) / len(scores)
+                if shoulder_slopes:
+                    avg_slope = sum(shoulder_slopes) / len(shoulder_slopes)
+                if centering_offsets:
+                    avg_offset = sum(centering_offsets) / len(centering_offsets)
+                if posture_ratios:
+                    avg_posture_ratio = sum(posture_ratios) / len(posture_ratios)
+            cap.release()
+        except Exception as e:
+            if "No module named" in str(e) or "mediapipe" in str(e).lower():
+                print(f"Posture analysis skipped (Dependency missing): {e}", file=sys.stderr)
+            else:
+                print(f"Posture analysis failed: {e}", file=sys.stderr)
 
     # 6. WPM & Timeline Aggregation
     bucket_size = 5.0
@@ -396,21 +391,18 @@ def analyze_audio(audio_path, model_path_unused):
 
 def main():
     if len(sys.argv) < 3:
-        print(json.dumps({"error": "Usage: python worker_vosk.py <video_path> <recording_id>"}), file=sys.stderr)
+        print(json.dumps({"error": "Usage: python worker_whisper.py <media_path> <recording_id>"}), file=sys.stderr)
         sys.exit(1)
 
     video_path = sys.argv[1]
     recording_id = sys.argv[2]
     
-    # Temp audio path
-    audio_path = video_path.replace('.mp4', '.wav')
-    
-    # Model path is now handled inside analyze_audio or hardcoded there
-    # We keep the signature but pass None or unused
+    # Distinct temp audio path so non-.mp4 inputs (.webm, .m4a, .wav) never collide
+    audio_path = os.path.splitext(video_path)[0] + "_extracted.wav"
     
     try:
         extract_audio(video_path, audio_path)
-        results = analyze_audio(audio_path, None)
+        results = analyze_audio(audio_path, None, video_path=video_path)
         
         # Add metadata
         results["recording_id"] = recording_id

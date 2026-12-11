@@ -85,14 +85,14 @@ def cleanup(file_path: str):
         logging.warning(f"Failed to cleanup {file_path}: {str(e)}")
 
 
-def run_analysis(video_path: str, transcript: str = None, text_sentiment: float = 50) -> dict:
+def run_analysis(video_path: str, transcript: str = None, text_sentiment: float = None) -> dict:
     """
     Run the full analysis pipeline.
     
     Args:
         video_path: Path to the video file
         transcript: Pre-transcribed text (optional, from Whisper)
-        text_sentiment: Sentiment score from Node.js emotion model (0-100)
+        text_sentiment: Sentiment score from Node.js emotion model (0-100), or None when unavailable
         
     Returns:
         Complete analysis results as dict
@@ -148,13 +148,14 @@ def run_analysis(video_path: str, transcript: str = None, text_sentiment: float 
             and result["kinematic"].get("frames_processed", 0) > 0
         )
         has_transcript = bool(transcript and transcript.strip())
+        has_sentiment = isinstance(text_sentiment, (int, float))
 
-        if vocal_ok and kinematic_ok and has_transcript:
+        if vocal_ok and kinematic_ok and has_transcript and has_sentiment:
             logging.info("Running fusion analysis...")
             fusion_input = {
                 "pitch_var": result["vocal"]["pitch_var"],
                 "hnr_mean": result["vocal"]["hnr_mean"],
-                "text_sentiment": text_sentiment,
+                "text_sentiment": float(text_sentiment),
                 "posture_index": result["kinematic"]["posture_index"]
             }
             result["fusion"] = analyze_fusion(fusion_input)
@@ -165,7 +166,8 @@ def run_analysis(video_path: str, transcript: str = None, text_sentiment: float 
                 "available_modalities": {
                     "vocal": vocal_ok,
                     "kinematic": kinematic_ok,
-                    "transcript": has_transcript
+                    "transcript": has_transcript,
+                    "sentiment": has_sentiment
                 }
             }
         
@@ -203,7 +205,7 @@ def main():
     parser.add_argument(
         "--sentiment",
         type=float,
-        default=50,
+        default=None,
         help="Text sentiment score from emotion model (0-100)"
     )
     

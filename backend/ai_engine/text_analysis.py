@@ -18,12 +18,15 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 _model = None
 
 def get_model():
-    """Lazy load the SentenceTransformer model."""
+    """Lazy load the SentenceTransformer model (preferring local cache to avoid network latency)."""
     global _model
     if _model is None:
         logging.info("Loading SentenceTransformer model (all-MiniLM-L6-v2)...")
         from sentence_transformers import SentenceTransformer
-        _model = SentenceTransformer('all-MiniLM-L6-v2')
+        try:
+            _model = SentenceTransformer('all-MiniLM-L6-v2', local_files_only=True)
+        except Exception:
+            _model = SentenceTransformer('all-MiniLM-L6-v2')
         logging.info("Model loaded successfully.")
     return _model
 

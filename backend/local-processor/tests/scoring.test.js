@@ -8,6 +8,7 @@ const { calculateEnergyScore, computeScores } = await import('../scoring.js');
 const { default: serverModule } = await import('../server.js');
 const {
   claimNextJob,
+  recoverExpiredLeases,
   renewLease,
   completeRecordingWithOwnership,
   finalizeRecordingFailure,
@@ -154,6 +155,32 @@ describe('AI scoring calibration & real-shaped Phase 2 contracts', () => {
     expect(withPhase2.phase2Integrated).toBe(true);
     expect(withPhase2.structureScore).toBe(84);
     expect(withPhase2.confidenceScore).toBeLessThan(withoutPhase2.confidenceScore);
+  });
+
+  it('returns null scores instead of zeros when transcript and audio energy are empty', () => {
+    const scored = computeScores(
+      {
+        duration: 5,
+        transcript: '',
+        filler_count: 0,
+        posture_available: false,
+        posture_score: null,
+        average_rms: 0,
+        wpm_std_dev: 0,
+      },
+      {
+        toneScore: null,
+        phase1StructureScore: null,
+        advancedMetrics: null,
+      }
+    );
+
+    expect(scored.clarityScore).toBeNull();
+    expect(scored.pacingScore).toBeNull();
+    expect(scored.energyScore).toBeNull();
+    expect(scored.confidenceScore).toBeNull();
+    expect(scored.toneScore).toBeNull();
+    expect(scored.overallScore).toBeNull();
   });
 });
 
@@ -343,5 +370,67 @@ describe('Worker queue atomic claiming, lease renewal, ownership guards & retent
     expect(state.recordings[0].source_deleted_at).toBeTruthy();
     expect(state.recordings[1].source_deleted_at).toBeTruthy();
     expect(state.recordings[2].source_deleted_at).toBeNull();
+  });
+
+  it('recovers expired leases without resetting active unexpired leases and allows only one concurrent claimer', async () => {
+    const pastIso = new Date(Date.now() - 60_000).toISOString();
+    const futureIso = new Date(Date.now() + 300_000).toISOString();
+    const state = {
+      recordings: [
+        { id: 'rec-expired', video_url: 'u/expired.mp4', status: 'processing', processing_worker_id: 'dead-worker', processing_lease_until: pastIso, created_at: '2026-01-01T00:00:00Z' },
+        { id: 'rec-active', video_url: 'u/active.mp4', status: 'processing', processing_worker_id: 'live-worker', processing_lease_until: futureIso, created_at: '2026-01-01T00:01:00Z' },
+      ],
+    };
+
+    const fakeClient = {
+      from: (table) => {
+        const filters = [];
+        let op = 'select';
+        let payload = null;
+        let lim = null;
+        const match = (row) =>
+          filters.every(([type, col, val]) => (type === 'eq' ? row[col] === val : String(row[col]) < String(val)));
+
+        const chain = {
+          select: () => chain,
+          update: (p) => { op = 'update'; payload = p; return chain; },
+          eq: (c, v) => { filters.push(['eq', c, v]); return chain; },
+          lt: (c, v) => { filters.push(['lt', c, v]); return chain; },
+          order: () => chain,
+          limit: (n) => { lim = n; return chain; },
+          maybeSingle: async () => {
+            const matched = state[table].filter(match);
+            if (op === 'update') {
+              const target = matched[0] || null;
+              if (target) Object.assign(target, payload);
+              return { data: target, error: null };
+            }
+            return { data: matched[0] || null, error: null };
+          },
+          then: (resolve) => {
+            let matched = state[table].filter(match);
+            if (op === 'update') {
+              matched.forEach((r) => Object.assign(r, payload));
+            }
+            if (lim) matched = matched.slice(0, lim);
+            resolve({ data: matched, error: null });
+          },
+        };
+        return chain;
+      },
+    };
+    setSupabaseClient(fakeClient);
+
+    await recoverExpiredLeases();
+    expect(state.recordings[0].status).toBe('uploaded');
+    expect(state.recordings[0].processing_worker_id).toBeNull();
+    expect(state.recordings[1].status).toBe('processing');
+    expect(state.recordings[1].processing_worker_id).toBe('live-worker');
+
+    const [firstClaim, secondClaim] = await Promise.all([claimNextJob(), claimNextJob()]);
+    const claimedCount = [firstClaim, secondClaim].filter((r) => r.job !== null).length;
+    const lostCount = [firstClaim, secondClaim].filter((r) => r.lostRace).length;
+    expect(claimedCount).toBe(1);
+    expect(lostCount).toBe(1);
   });
 });

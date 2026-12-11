@@ -9,7 +9,6 @@ import logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 mp_pose = mp.solutions.pose
-pose = mp_pose.Pose(static_image_mode=False, min_detection_confidence=0.5, min_tracking_confidence=0.5)
 
 def calculate_area(p1, p2, p3):
     """Calculates the area of a triangle given three points (x, y)."""
@@ -36,46 +35,47 @@ def analyze_video(video_path):
     
     processed_frames = 0
 
-    while cap.isOpened():
-        ret, frame = cap.read()
-        if not ret:
-            break
-        
-        if frame_count % stride == 0:
-            # Convert BGR to RGB
-            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            results = pose.process(rgb_frame)
+    with mp_pose.Pose(static_image_mode=False, min_detection_confidence=0.5, min_tracking_confidence=0.5) as pose:
+        while cap.isOpened():
+            ret, frame = cap.read()
+            if not ret:
+                break
             
-            if results.pose_landmarks:
-                processed_frames += 1
-                landmarks = results.pose_landmarks.landmark
+            if frame_count % stride == 0:
+                # Convert BGR to RGB
+                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                results = pose.process(rgb_frame)
                 
-                # Get relevant landmarks
-                nose = [landmarks[mp_pose.PoseLandmark.NOSE].x, landmarks[mp_pose.PoseLandmark.NOSE].y]
-                l_shoulder = [landmarks[mp_pose.PoseLandmark.LEFT_SHOULDER].x, landmarks[mp_pose.PoseLandmark.LEFT_SHOULDER].y]
-                r_shoulder = [landmarks[mp_pose.PoseLandmark.RIGHT_SHOULDER].x, landmarks[mp_pose.PoseLandmark.RIGHT_SHOULDER].y]
-                l_wrist = [landmarks[mp_pose.PoseLandmark.LEFT_WRIST].x, landmarks[mp_pose.PoseLandmark.LEFT_WRIST].y]
-                r_wrist = [landmarks[mp_pose.PoseLandmark.RIGHT_WRIST].x, landmarks[mp_pose.PoseLandmark.RIGHT_WRIST].y]
-                
-                # Metric 1: Torso Expansion (Openness)
-                area = calculate_area(nose, l_shoulder, r_shoulder)
-                shoulder_width = np.sqrt((l_shoulder[0] - r_shoulder[0])**2 + (l_shoulder[1] - r_shoulder[1])**2)
-                if shoulder_width > 0:
-                    normalized_area = area / (shoulder_width**2)
-                    torso_areas.append(normalized_area)
-                
-                # Metric 2: Gesture Energy
-                instant_energy = 0
-                if prev_wrists is not None:
-                    l_dist = np.sqrt((l_wrist[0] - prev_wrists[0][0])**2 + (l_wrist[1] - prev_wrists[0][1])**2)
-                    r_dist = np.sqrt((r_wrist[0] - prev_wrists[1][0])**2 + (r_wrist[1] - prev_wrists[1][1])**2)
-                    instant_energy = l_dist + r_dist
-                    gesture_energy += instant_energy
-                
-                instant_energies.append(instant_energy)
-                prev_wrists = (l_wrist, r_wrist)
-        
-        frame_count += 1
+                if results.pose_landmarks:
+                    processed_frames += 1
+                    landmarks = results.pose_landmarks.landmark
+                    
+                    # Get relevant landmarks
+                    nose = [landmarks[mp_pose.PoseLandmark.NOSE].x, landmarks[mp_pose.PoseLandmark.NOSE].y]
+                    l_shoulder = [landmarks[mp_pose.PoseLandmark.LEFT_SHOULDER].x, landmarks[mp_pose.PoseLandmark.LEFT_SHOULDER].y]
+                    r_shoulder = [landmarks[mp_pose.PoseLandmark.RIGHT_SHOULDER].x, landmarks[mp_pose.PoseLandmark.RIGHT_SHOULDER].y]
+                    l_wrist = [landmarks[mp_pose.PoseLandmark.LEFT_WRIST].x, landmarks[mp_pose.PoseLandmark.LEFT_WRIST].y]
+                    r_wrist = [landmarks[mp_pose.PoseLandmark.RIGHT_WRIST].x, landmarks[mp_pose.PoseLandmark.RIGHT_WRIST].y]
+                    
+                    # Metric 1: Torso Expansion (Openness)
+                    area = calculate_area(nose, l_shoulder, r_shoulder)
+                    shoulder_width = np.sqrt((l_shoulder[0] - r_shoulder[0])**2 + (l_shoulder[1] - r_shoulder[1])**2)
+                    if shoulder_width > 0:
+                        normalized_area = area / (shoulder_width**2)
+                        torso_areas.append(normalized_area)
+                    
+                    # Metric 2: Gesture Energy
+                    instant_energy = 0
+                    if prev_wrists is not None:
+                        l_dist = np.sqrt((l_wrist[0] - prev_wrists[0][0])**2 + (l_wrist[1] - prev_wrists[0][1])**2)
+                        r_dist = np.sqrt((r_wrist[0] - prev_wrists[1][0])**2 + (r_wrist[1] - prev_wrists[1][1])**2)
+                        instant_energy = l_dist + r_dist
+                        gesture_energy += instant_energy
+                    
+                    instant_energies.append(instant_energy)
+                    prev_wrists = (l_wrist, r_wrist)
+            
+            frame_count += 1
     
     cap.release()
     

@@ -159,7 +159,15 @@ for (const dir of [tmpDir, uploadsDir, dataDir]) {
 }
 
 // External process configuration (Python/FFmpeg are only needed by the background queue).
-const pythonCommand = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
+function resolveDefaultPythonCommand() {
+  if (process.env.PYTHON_BIN) return process.env.PYTHON_BIN;
+  const venvCandidate = process.platform === 'win32'
+    ? path.join(__dirname, '..', 'ai_engine', 'venv', 'Scripts', 'python.exe')
+    : path.join(__dirname, '..', 'ai_engine', 'venv', 'bin', 'python');
+  if (fs.existsSync(venvCandidate)) return venvCandidate;
+  return process.platform === 'win32' ? 'python' : 'python3';
+}
+const pythonCommand = resolveDefaultPythonCommand();
 const pythonTimeoutMs = Number(process.env.PYTHON_TIMEOUT_MS) || 15 * 60 * 1000;
 const activeChildren = new Set();
 
@@ -286,31 +294,42 @@ async function processRecording(recording_id, video_path) {
   console.log(`Starting processing for recording: ${recording_id}`);
   const heartbeatIntervalMs = Math.max(5000, Math.floor(workerLeaseMs / 3));
   let leaseLost = false;
+  let activeChildProcess = null;
   const heartbeatTimer = setInterval(async () => {
     const ok = await renewLease(recording_id);
     if (!ok) {
-      leaseLost = true;
-      console.warn(`[${workerId}] Lost lease for recording ${recording_id} during processing.`);
+      const stillOwned = await verifyWorkerOwnership(recording_id);
+      if (!stillOwned) {
+        leaseLost = true;
+        console.warn(`[${workerId}] Lost lease for recording ${recording_id} during processing.`);
+        if (activeChildProcess && !activeChildProcess.killed) {
+          try { activeChildProcess.kill('SIGTERM'); } catch {}
+        }
+      }
     }
   }, heartbeatIntervalMs);
   if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
 
+  let localVideoPath = null;
   try {
-    // 1. Download video from Supabase
-    console.log(`Downloading video from: ${video_path}`);
-    
+    // 1. Download video/audio from Supabase preserving source extension
+    console.log(`Downloading media from: ${video_path}`);
+    const storagePath = normalizeStorageObjectPath(video_path) || String(video_path || '');
+    const rawExt = path.extname(storagePath.split('?')[0] || '').toLowerCase();
+    const safeExt = /^\.[a-z0-9]{2,5}$/.test(rawExt) ? rawExt : '.mp4';
+
     // Create a signed URL for downloading (valid for 60 seconds)
     const { data: signedUrlData, error: signedUrlError } = await supabase
       .storage
       .from('recordings')
-      .createSignedUrl(video_path, 60);
+      .createSignedUrl(storagePath, 60);
 
     if (signedUrlError) {
       throw new Error(`Failed to create signed URL: ${signedUrlError.message}`);
     }
 
     const videoUrl = signedUrlData.signedUrl;
-    const localVideoPath = path.join(tmpDir, `${recording_id}.mp4`);
+    localVideoPath = path.join(tmpDir, `${recording_id}${safeExt}`);
 
     const response = await fetch(videoUrl);
     if (!response.ok) {
@@ -335,6 +354,7 @@ async function processRecording(recording_id, video_path) {
 
     // UPDATED: Using worker_whisper.py
     const pythonProcess = spawnPython([path.join(__dirname, 'worker_whisper.py'), localVideoPath, String(recording_id)]);
+    activeChildProcess = pythonProcess;
 
     let pythonData = '';
     let pythonError = '';
@@ -453,59 +473,62 @@ async function processRecording(recording_id, video_path) {
               // PHASE 2: ADVANCED AI ENGINE (v1.6.5)
               // ==========================================
               let advancedMetrics = null;
-              const transcriptPath = path.join(tmpDir, `${recording_id}_transcript.txt`);
-              
-              try {
-                  console.log("Starting Phase 2 Advanced Analysis...");
-                  
-                  // 1. Save transcript to temp file
-                  fs.writeFileSync(transcriptPath, results.transcript || "");
-                  
-                  // 2. Spawn Advanced Python Engine
-                  const advancedArgs = [
-                      path.join(__dirname, '..', 'ai_engine', 'main.py'),
-                      '--video', localVideoPath,
-                      '--transcript-file', transcriptPath,
-                  ];
-                  if (toneScore != null) {
-                      advancedArgs.push('--sentiment', String(toneScore));
-                  }
-                  const advancedProcess = spawnPython(advancedArgs);
+              if (!leaseLost) {
+                const transcriptPath = path.join(tmpDir, `${recording_id}_transcript.txt`);
+                
+                try {
+                    console.log("Starting Phase 2 Advanced Analysis...");
+                    
+                    // 1. Save transcript to temp file
+                    fs.writeFileSync(transcriptPath, results.transcript || "");
+                    
+                    // 2. Spawn Advanced Python Engine
+                    const advancedArgs = [
+                        path.join(__dirname, '..', 'ai_engine', 'main.py'),
+                        '--video', localVideoPath,
+                        '--transcript-file', transcriptPath,
+                    ];
+                    if (toneScore != null) {
+                        advancedArgs.push('--sentiment', String(toneScore));
+                    }
+                    const advancedProcess = spawnPython(advancedArgs);
+                    activeChildProcess = advancedProcess;
 
-                  let advancedData = '';
-                  let advancedError = '';
+                    let advancedData = '';
+                    let advancedError = '';
 
-                  advancedProcess.stdout.on('data', (data) => { advancedData += data.toString(); });
-                  
-                  // Stream stderr to console for real-time feedback
-                  advancedProcess.stderr.on('data', (data) => { 
-                      const msg = data.toString();
-                      advancedError += msg;
-                      console.error(`[Advanced AI] ${msg.trim()}`); 
-                  });
+                    advancedProcess.stdout.on('data', (data) => { advancedData += data.toString(); });
+                    
+                    // Stream stderr to console for real-time feedback
+                    advancedProcess.stderr.on('data', (data) => { 
+                        const msg = data.toString();
+                        advancedError += msg;
+                        console.error(`[Advanced AI] ${msg.trim()}`); 
+                    });
 
-                  await new Promise((resolve) => {
-                      advancedProcess.on('close', (code) => {
-                          if (code === 0 && advancedData) {
-                              try {
-                                  advancedMetrics = JSON.parse(advancedData);
-                                  console.log("Advanced AI Analysis Complete.");
-                              } catch (e) {
-                                  console.error("Failed to parse Advanced AI output:", e);
-                              }
-                          } else {
-                              console.error("Advanced AI failed:", advancedError);
-                          }
-                          resolve();
-                      });
-                  });
+                    await new Promise((resolve) => {
+                        advancedProcess.on('close', (code) => {
+                            if (code === 0 && advancedData) {
+                                try {
+                                    advancedMetrics = JSON.parse(advancedData);
+                                    console.log("Advanced AI Analysis Complete.");
+                                } catch (e) {
+                                    console.error("Failed to parse Advanced AI output:", e);
+                                }
+                            } else {
+                                console.error("Advanced AI failed:", advancedError);
+                            }
+                            resolve();
+                        });
+                    });
 
-              } catch (advError) {
-                  console.error("Advanced AI Pipeline Error:", advError);
-                  // Non-blocking: we proceed with Phase 1 metrics if this fails
-              } finally {
-                  // Cleanup transcript file
-                  try { if (fs.existsSync(transcriptPath)) fs.unlinkSync(transcriptPath); } catch (e) {}
+                } catch (advError) {
+                    console.error("Advanced AI Pipeline Error:", advError);
+                    // Non-blocking: we proceed with Phase 1 metrics if this fails
+                } finally {
+                    // Cleanup transcript file
+                    try { if (fs.existsSync(transcriptPath)) fs.unlinkSync(transcriptPath); } catch (e) {}
+                }
               }
 
               // Compute canonical 4-metric overall & sub-scores AFTER Phase 2 completes
@@ -538,7 +561,9 @@ async function processRecording(recording_id, video_path) {
                   },
                   pacing: {
                     score: scored.pacingScore,
-                    feedback: scored.wpm < 120 ? "Too slow" : (scored.wpm > 160 ? "Too fast" : "Perfect"),
+                    feedback: scored.pacingScore == null
+                      ? "Unavailable"
+                      : (scored.wpm < 120 ? "Too slow" : (scored.wpm > 160 ? "Too fast" : "Perfect")),
                     words_per_minute: scored.wpm,
                     consistency_penalty: Math.round(scored.consistencyPenalty),
                   },

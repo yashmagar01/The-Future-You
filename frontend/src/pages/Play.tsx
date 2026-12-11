@@ -200,7 +200,8 @@ export default function Play() {
 
     <Layout>
 
-      <div className="container mx-auto px-4 py-8 max-w-6xl">
+      <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.10),_transparent_45%),linear-gradient(to_bottom,_rgba(236,253,245,0.9),_rgba(248,250,252,0.6)_40%,_rgba(255,255,255,1)_100%)] dark:bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.12),_transparent_45%),linear-gradient(to_bottom,_rgba(2,44,34,0.35),_transparent_40%)]">
+        <div className="container mx-auto px-4 py-8 max-w-6xl">
 
         {/* Hero Mastery Banner */}
 
@@ -820,6 +821,7 @@ export default function Play() {
 
       />
 
+      </div>
     </Layout>
 
   );

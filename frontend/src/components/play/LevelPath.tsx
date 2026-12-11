@@ -130,32 +130,27 @@ export function LevelPath({ onSelectLevel }: LevelPathProps) {
 
                   {(() => {
                     const palettes = [
-                      'from-emerald-400 to-teal-500 border-emerald-200 shadow-emerald-200/70',
-                      'from-sky-400 to-cyan-500 border-sky-200 shadow-sky-200/70',
-                      'from-amber-400 to-orange-500 border-amber-200 shadow-amber-200/70',
-                      'from-violet-400 to-fuchsia-500 border-violet-200 shadow-violet-200/70',
-                      'from-rose-400 to-pink-500 border-rose-200 shadow-rose-200/70',
-                      'from-lime-400 to-green-500 border-lime-200 shadow-lime-200/70',
+                      { ring: 'from-emerald-400 to-teal-500', glow: 'shadow-emerald-200/70', soft: 'from-emerald-50 to-teal-50' },
+                      { ring: 'from-sky-400 to-cyan-500', glow: 'shadow-sky-200/70', soft: 'from-sky-50 to-cyan-50' },
+                      { ring: 'from-amber-400 to-orange-500', glow: 'shadow-amber-200/70', soft: 'from-amber-50 to-orange-50' },
+                      { ring: 'from-violet-400 to-fuchsia-500', glow: 'shadow-violet-200/70', soft: 'from-violet-50 to-fuchsia-50' },
+                      { ring: 'from-rose-400 to-pink-500', glow: 'shadow-rose-200/70', soft: 'from-rose-50 to-pink-50' },
+                      { ring: 'from-lime-400 to-green-500', glow: 'shadow-lime-200/70', soft: 'from-lime-50 to-green-50' },
                     ];
-                    const palette = palettes[index % palettes.length];
+                    const p = palettes[index % palettes.length];
                     return isLocked ? (
-                    <div className="w-14 h-14 rounded-2xl bg-slate-100 border-2 border-slate-200 flex items-center justify-center text-2xl grayscale opacity-70 dark:bg-muted/70 dark:border-border shadow-sm">
-                      <span>{level.emoji}</span>
+                    <div className={cn('w-14 h-14 rounded-2xl bg-gradient-to-br border border-slate-200 flex items-center justify-center text-2xl opacity-60 grayscale dark:border-border shadow-sm', p.soft)}>
+                      <span className="leading-none">{level.emoji}</span>
                     </div>
                   ) : (
                     <div className="relative">
-                      {isCurrent && <div className={cn('absolute -inset-1 rounded-2xl bg-gradient-to-br opacity-30 animate-ping', palette)} />}
-                      <div
-                        className={cn(
-                          'relative w-14 h-14 rounded-2xl border-2 flex items-center justify-center text-2xl shadow-md transition-all duration-300',
-                          isDone
-                            ? `bg-gradient-to-br ${palette}`
-                            : `bg-gradient-to-br ${palette}`
-                        )}
-                      >
-                        <span className="leading-none drop-shadow-sm">{level.emoji}</span>
+                      {isCurrent && <div className={cn('absolute -inset-1.5 rounded-[1.1rem] bg-gradient-to-br opacity-35 animate-pulse', p.ring)} />}
+                      <div className={cn('relative w-14 h-14 rounded-2xl p-[2px] shadow-lg transition-all duration-300 bg-gradient-to-br', p.ring, p.glow)}>
+                        <div className={cn('w-full h-full rounded-[0.9rem] flex items-center justify-center text-2xl', isDone ? 'bg-white/20' : 'bg-white/95 dark:bg-slate-900/80')}>
+                          <span className="leading-none drop-shadow-sm">{level.emoji}</span>
+                        </div>
                         {isDone && (
-                          <span className="absolute -bottom-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-emerald-600 border border-emerald-200 shadow-sm">
+                          <span className="absolute -bottom-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white border-2 border-white shadow-sm">
                             <Check className="h-3 w-3" />
                           </span>
                         )}

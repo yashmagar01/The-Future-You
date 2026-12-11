@@ -67,10 +67,11 @@ const Gallery = () => {
 
   const filteredRecordings = recordings?.filter(recording => {
     const matchesSearch = (recording.title || "").toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = filterStatus === "all" 
-      ? true        : filterStatus === "completed" 
+    const matchesStatus = filterStatus === "all"
+      ? true
+      : filterStatus === "completed"
         ? recording.status === "completed"
-        : recording.status === "processing";
+        : (recording.status === "processing" || recording.status === "uploaded");
     
     return matchesSearch && matchesStatus;
   });

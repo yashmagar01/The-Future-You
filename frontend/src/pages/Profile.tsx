@@ -15,6 +15,7 @@ import { Video, Clock, TrendingUp, Edit2, Save, X, Loader2, User, Trophy, Zap, F
 import { Badge } from '@/components/ui/badge';
 import { usePlay } from '@/contexts/PlayContext';
 import { PLAY_LEVELS, hasBadge } from '@/data/playLevels';
+import { useStats } from '@/hooks/useRecordings';
 
 export default function Profile() {
   const { user } = useAuth();
@@ -32,12 +33,13 @@ export default function Profile() {
   const [isEditing, setIsEditing] = useState(false);
   const [editedProfile, setEditedProfile] = useState(profile);
   
-  // Real stats from database (will load from recordings)
-  const [stats] = useState({
-    totalRecordings: 0,
-    hoursRecorded: 0,
-    averageScore: 0,
-  });
+  // Real stats from Supabase recordings/feedback via useStats()
+  const { data: realStats } = useStats();
+  const stats = {
+    totalRecordings: realStats?.totalRecordings ?? 0,
+    hoursRecorded: realStats?.totalHours ?? 0,
+    averageScore: realStats?.averageScore ?? 0,
+  };
 
   useEffect(() => {
     loadProfile();

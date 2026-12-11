@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { AlertCircle,  Loader2, 
@@ -89,9 +89,22 @@ const Record = () => {
     fetchUserRole();
   }, [user]);
 
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
+    };
+  }, []);
+
   // Poll the real processing status. The backend gives us three states, not a
   // percentage, so the UI shows an indeterminate bar instead of a fake number.
   const pollForStatus = (recordingId: string) => {
+    if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
+
     const interval = setInterval(async () => {
       try {
         const { data, error } = await supabase
@@ -111,12 +124,14 @@ const Record = () => {
           setStatusMessage("Analysis complete.");
           setProcessingProgress(100);
           clearInterval(interval);
+          if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
           setTimeout(() => {
             navigate(`/analysis/${recordingId}`);
           }, 1000);
         } else if (data.status === 'failed') {
           setStatusMessage("Analysis failed.");
           clearInterval(interval);
+          if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
           toast({
             title: "Processing Failed",
             description: "The AI could not analyze your video. Please try again.",
@@ -128,9 +143,19 @@ const Record = () => {
         console.error("Polling error:", err);
       }
     }, 2000); // Poll every 2 seconds
-    
-    // Safety timeout: Stop polling after 5 minutes
-    setTimeout(() => clearInterval(interval), 300000);
+
+    pollIntervalRef.current = interval;
+
+    // Safety timeout: Stop polling after 5 minutes without trapping the UI in a spinner
+    pollTimeoutRef.current = setTimeout(() => {
+      clearInterval(interval);
+      setIsUploading(false);
+      setStatusMessage("Processing is taking longer than expected. Check Gallery shortly.");
+      toast({
+        title: "Still Processing",
+        description: "Your video is queued on the processor. Visit Gallery in a moment to view results.",
+      });
+    }, 300000);
   };
 
   const uploadFileWithProgress = async (file: File, path: string) => {

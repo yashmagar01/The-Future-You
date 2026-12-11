@@ -452,16 +452,60 @@ export default function Play() {
               </p>
             </div>
 
-                      );
+            <LevelPath onSelectLevel={setActiveLevel} />
 
-                    })}
-
+            {/* Community Leaderboard - compare with other speakers */}
+            <Card className="mt-8">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Trophy className="h-5 w-5 text-amber-500" /> Community Leaderboard
+                </CardTitle>
+                <CardDescription>
+                  How you stack against other members on Level {currentLevel.level}: {currentLevel.game.label}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {leaderboardLoading ? (
+                  <p className="text-sm text-muted-foreground py-4 text-center">Loading leaderboard.</p>
+                ) : leaderboard.length === 0 ? (
+                  <div className="text-sm text-muted-foreground py-4 text-center space-y-1">
+                    <p>No other players on this level yet.</p>
+                    <p className="text-xs">Finish this level and you'll appear here - real members only, no fake names.</p>
                   </div>
-
+                ) : (
+                  <div className="space-y-2">
+                    {leaderboard.map((entry, i) => {
+                      const isMe = entry.isYou;
+                      const rankIcon = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+                      return (
+                        <div
+                          key={`${entry.name}-${i}`}
+                          className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${
+                            isMe ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-border bg-muted/20'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-8 text-center font-bold text-sm">{rankIcon}</div>
+                            <div className="min-w-0">
+                              <p className={`text-sm font-semibold truncate ${isMe ? 'text-emerald-700 dark:text-emerald-300' : ''}`}>
+                                {entry.name}{isMe ? ' (you)' : ''}
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">
+                                {entry.levelsCompleted} level{entry.levelsCompleted === 1 ? '' : 's'} completed
+                                {entry.completedAt ? ` · ${new Date(entry.completedAt).toLocaleDateString()}` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-sm font-extrabold text-brand-green">{entry.score}</div>
+                            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">score</div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
-
               </CardContent>
-
             </Card>
 
           </TabsContent>

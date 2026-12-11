@@ -102,12 +102,12 @@ export function LevelCompleteModal({ open, result, onClose, onPlayAgain, onNextL
                 <DialogTitle className="text-2xl">
                   {cleared ? `Level ${result.level.level} Complete!` : `Level ${result.level.level} Scored`}
                 </DialogTitle>
-                <DialogDescription>
+                                                <DialogDescription>
                   {cleared
                     ? isFinalLevel
-                      ? 'You cleared the final boss. The future you is here. 🏆'
-                      : 'Nice work — the path moves forward.'
-                    : `You need ${result.level.unlockAfterScore}+ to clear this level. Every rep counts.`}
+                      ? 'You cleared the final level. Your certificate is ready to download.'
+                      : `Nice work — Level ${result.level.level} cleared. Your certificate for this level is ready.`
+                    : `You need ${result.level.unlockAfterScore}+ to clear this level. Every rep counts — try again and unlock your certificate.`}
                 </DialogDescription>
               </DialogHeader>
 
@@ -260,7 +260,7 @@ export function LevelCompleteModal({ open, result, onClose, onPlayAgain, onNextL
                 {cleared && (
                   <Button variant="outline" className="w-full font-semibold" onClick={() => setCertificateOpen(true)}>
                     <Award className="mr-2 h-4 w-4 text-amber-500" />
-                    View Certificate
+                    Download Certificate
                   </Button>
                 )}
 

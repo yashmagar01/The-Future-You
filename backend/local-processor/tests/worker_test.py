@@ -138,5 +138,135 @@ class TestWorkerWhisper(unittest.TestCase):
                 os.unlink(wav_path)
 
 
+    def test_partial_tail_pace_boundary_durations_and_genuine_pauses(self):
+        def _build_synthetic_words_and_timeline(duration_sec, words_per_sec, muted_buckets=()):
+            step = 1.0 / words_per_sec
+            words = []
+            t = 0.25
+            while t < duration_sec - 0.15:
+                b_idx = int(t // 5.0)
+                if b_idx not in muted_buckets:
+                    words.append({"word": "word", "start": t, "end": min(duration_sec, t + 0.15)})
+                t += step
+
+            timeline = []
+            cur = 0.0
+            while cur < duration_sec:
+                b_idx = int(cur // 5.0)
+                rms = 50.0 if b_idx in muted_buckets else 3200.0
+                timeline.append({"time": cur, "rms": rms})
+                cur += 0.25
+            return words, timeline
+
+        # Unreliable short partial tails (< 4.0s: 10.1s, 10.53s, 13.35s, 15.1s, 18.56s)
+        # must not inflate wpm_std_dev across slow, normal, or fast steady delivery even when muted.
+        for duration_sec in (10.1, 10.53, 13.35, 15.1, 18.56):
+            tail_bucket = int(duration_sec // 5.0)
+            for label, wps in (("slow", 1.6), ("normal", 2.4), ("fast", 3.4)):
+                words, timeline = _build_synthetic_words_and_timeline(
+                    duration_sec, wps, muted_buckets=(tail_bucket,)
+                )
+                agg, std_dev = worker_whisper.compute_wpm_timeline_and_std_dev(
+                    words, timeline, duration_sec
+                )
+                self.assertEqual(agg[-1]["wpm"], 0, msg=f"{label} muted tail should be 0 on {duration_sec}s")
+                self.assertLessEqual(
+                    std_dev,
+                    15.0,
+                    msg=f"{label} steady speech std_dev inflated by partial tail at {duration_sec}s: {std_dev}",
+                )
+
+        # Substantial final buckets (9.9s -> 4.9s, 14.9s -> 4.9s, 10.0s, 15.0s) stay included & normalized
+        for duration_sec, expected_len in ((9.9, 2), (10.0, 2), (14.9, 3), (15.0, 3)):
+            words, timeline = _build_synthetic_words_and_timeline(duration_sec, 2.4)
+            agg, std_dev = worker_whisper.compute_wpm_timeline_and_std_dev(words, timeline, duration_sec)
+            self.assertEqual(len(agg), expected_len)
+            self.assertLessEqual(std_dev, 12.0, msg=f"Normalized {duration_sec}s steady variance too high: {std_dev}")
+
+        # Genuine silent pause inside a full middle bucket (5-10s of 15.0s) must still raise std_dev
+        paused_words, paused_timeline = _build_synthetic_words_and_timeline(15.0, 2.4, muted_buckets=(1,))
+        paused_agg, paused_std = worker_whisper.compute_wpm_timeline_and_std_dev(
+            paused_words, paused_timeline, 15.0
+        )
+        self.assertEqual(paused_agg[1]["wpm"], 0)
+        self.assertGreater(paused_std, 40.0)
+
+        # Recordings shorter than one full bucket (< 5.0s) emit 1 bucket and 0.0 variance
+        short_words, short_timeline = _build_synthetic_words_and_timeline(3.2, 2.5)
+        short_agg, short_std = worker_whisper.compute_wpm_timeline_and_std_dev(
+            short_words, short_timeline, 3.2
+        )
+        self.assertEqual(len(short_agg), 1)
+        self.assertEqual(short_std, 0.0)
+
+    def test_whisper_model_loading_cached_offline_and_online_paths(self):
+        orig_model = worker_whisper.WhisperModel
+        orig_offline = os.environ.get("WHISPER_OFFLINE")
+        orig_hf = os.environ.get("HF_HUB_OFFLINE")
+        calls = []
+
+        try:
+            # 1. Cached hit: local_files_only=True succeeds without network download
+            class _CachedHit:
+                def __init__(self, model_name, **kwargs):
+                    calls.append((model_name, kwargs.get("local_files_only")))
+
+            worker_whisper.WhisperModel = _CachedHit
+            os.environ.pop("WHISPER_OFFLINE", None)
+            os.environ.pop("HF_HUB_OFFLINE", None)
+            m = worker_whisper.load_whisper_model("tiny.en")
+            self.assertIsInstance(m, _CachedHit)
+            self.assertEqual(calls, [("tiny.en", True)])
+
+            # 2. Offline miss: WHISPER_OFFLINE=1 fails explicitly and never attempts online download
+            calls.clear()
+
+            class _OfflineMiss:
+                def __init__(self, model_name, **kwargs):
+                    calls.append((model_name, kwargs.get("local_files_only")))
+                    raise FileNotFoundError("not cached locally")
+
+            worker_whisper.WhisperModel = _OfflineMiss
+            os.environ["WHISPER_OFFLINE"] = "true"
+            with self.assertRaises(RuntimeError) as ctx:
+                worker_whisper.load_whisper_model("tiny.en")
+            self.assertIn("Offline Whisper mode enabled", str(ctx.exception))
+            self.assertEqual(calls, [("tiny.en", True)])
+
+            # 3. Online fallback: local_files_only=True misses, falls back to local_files_only=False
+            calls.clear()
+
+            class _OnlineFallback:
+                def __init__(self, model_name, **kwargs):
+                    local_only = kwargs.get("local_files_only")
+                    calls.append((model_name, local_only))
+                    if local_only:
+                        raise FileNotFoundError("cache miss")
+
+            worker_whisper.WhisperModel = _OnlineFallback
+            os.environ["WHISPER_OFFLINE"] = "false"
+            m3 = worker_whisper.load_whisper_model("tiny.en")
+            self.assertIsInstance(m3, _OnlineFallback)
+            self.assertEqual(calls, [("tiny.en", True), ("tiny.en", False)])
+
+            # 4. Total failure: offline disabled and network download fails -> explicit RuntimeError
+            calls.clear()
+            worker_whisper.WhisperModel = _OfflineMiss
+            with self.assertRaises(RuntimeError) as ctx2:
+                worker_whisper.load_whisper_model("missing-model")
+            self.assertIn("missing-model", str(ctx2.exception))
+            self.assertEqual(calls, [("missing-model", True), ("missing-model", False)])
+        finally:
+            worker_whisper.WhisperModel = orig_model
+            if orig_offline is None:
+                os.environ.pop("WHISPER_OFFLINE", None)
+            else:
+                os.environ["WHISPER_OFFLINE"] = orig_offline
+            if orig_hf is None:
+                os.environ.pop("HF_HUB_OFFLINE", None)
+            else:
+                os.environ["HF_HUB_OFFLINE"] = orig_hf
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -307,16 +307,16 @@ export default function Play() {
         {/* How it works - quiet, clear */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
           {[
-            { step: '1', title: 'Pick a level', desc: 'Start where you are. Each level is a small confidence mission.' },
-            { step: '2', title: 'Do the mission', desc: 'Play the warm-up, then speak or record your take.' },
-            { step: '3', title: 'Get your score', desc: 'See what you did well and what to improve next.' },
+            { step: '1', title: 'Pick a level', desc: 'Start where you are. Each level is a small confidence mission.', icon: '🎯', tint: 'from-emerald-50 to-white border-emerald-100', badge: 'bg-emerald-500 text-white' },
+            { step: '2', title: 'Do the mission', desc: 'Play the warm-up, then speak or record your take.', icon: '🎮', tint: 'from-amber-50 to-white border-amber-100', badge: 'bg-amber-500 text-white' },
+            { step: '3', title: 'Get your score', desc: 'See what you did well and what to improve next.', icon: '✨', tint: 'from-sky-50 to-white border-sky-100', badge: 'bg-sky-500 text-white' },
           ].map((item) => (
-            <div key={item.step} className="rounded-2xl border bg-card/70 px-4 py-4">
+            <div key={item.step} className={`rounded-2xl border bg-gradient-to-br ${item.tint} px-4 py-4 shadow-sm hover:shadow-md transition-shadow dark:from-card dark:to-card dark:border-border/60`}>
               <div className="flex items-start gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-700 text-xs font-bold border border-emerald-500/20">{item.step}</span>
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${item.badge} text-xs font-bold shadow-sm`}>{item.step}</span>
                 <div>
-                  <p className="text-sm font-semibold text-foreground">{item.title}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.desc}</p>
+                  <p className="text-sm font-semibold text-foreground flex items-center gap-1.5"><span>{item.icon}</span>{item.title}</p>
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{item.desc}</p>
                 </div>
               </div>
             </div>
@@ -327,7 +327,7 @@ export default function Play() {
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
 
-          <div className="rounded-2xl border bg-card p-5 shadow-sm hover:shadow-md transition-shadow">
+          <div className="rounded-2xl border border-amber-100 bg-gradient-to-br from-amber-50/70 to-white p-5 shadow-sm hover:shadow-md transition-shadow dark:from-amber-950/10 dark:to-card dark:border-amber-900/30">
 
             <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
 

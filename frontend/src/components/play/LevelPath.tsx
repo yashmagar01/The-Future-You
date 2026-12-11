@@ -128,30 +128,46 @@ export function LevelPath({ onSelectLevel }: LevelPathProps) {
 
                 >
 
-                  {isLocked ? (
-                    <div className="w-12 h-12 rounded-full bg-slate-100 border-4 border-slate-200 flex items-center justify-center text-xl grayscale opacity-80 dark:bg-muted/70 dark:border-border">
+                  {(() => {
+                    const palettes = [
+                      'from-emerald-400 to-teal-500 border-emerald-200 shadow-emerald-200/70',
+                      'from-sky-400 to-cyan-500 border-sky-200 shadow-sky-200/70',
+                      'from-amber-400 to-orange-500 border-amber-200 shadow-amber-200/70',
+                      'from-violet-400 to-fuchsia-500 border-violet-200 shadow-violet-200/70',
+                      'from-rose-400 to-pink-500 border-rose-200 shadow-rose-200/70',
+                      'from-lime-400 to-green-500 border-lime-200 shadow-lime-200/70',
+                    ];
+                    const palette = palettes[index % palettes.length];
+                    return isLocked ? (
+                    <div className="w-14 h-14 rounded-2xl bg-slate-100 border-2 border-slate-200 flex items-center justify-center text-2xl grayscale opacity-70 dark:bg-muted/70 dark:border-border shadow-sm">
                       <span>{level.emoji}</span>
                     </div>
                   ) : (
                     <div className="relative">
-                      {isCurrent && <div className="absolute inset-0 rounded-full bg-emerald-400/30 animate-ping" />}
+                      {isCurrent && <div className={cn('absolute -inset-1 rounded-2xl bg-gradient-to-br opacity-30 animate-ping', palette)} />}
                       <div
                         className={cn(
-                          'relative w-12 h-12 rounded-full border-4 flex items-center justify-center text-xl shadow-sm transition-all duration-300',
+                          'relative w-14 h-14 rounded-2xl border-2 flex items-center justify-center text-2xl shadow-md transition-all duration-300',
                           isDone
-                            ? 'bg-gradient-to-br from-emerald-400 to-teal-500 border-emerald-300 shadow-emerald-200/60'
-                            : 'bg-gradient-to-br from-white to-emerald-50 border-emerald-300 shadow-emerald-100/70 dark:from-emerald-950/40 dark:to-card dark:border-emerald-700/50'
+                            ? `bg-gradient-to-br ${palette}`
+                            : `bg-gradient-to-br ${palette}`
                         )}
                       >
-                        <span className={cn('leading-none', isDone && 'drop-shadow-sm')}>{level.emoji}</span>
+                        <span className="leading-none drop-shadow-sm">{level.emoji}</span>
                         {isDone && (
-                          <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-white text-emerald-600 border border-emerald-200 shadow-sm">
+                          <span className="absolute -bottom-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-emerald-600 border border-emerald-200 shadow-sm">
                             <Check className="h-3 w-3" />
+                          </span>
+                        )}
+                        {isCurrent && !isDone && (
+                          <span className="absolute -bottom-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-emerald-600 border border-emerald-200 shadow-sm">
+                            <Play className="h-2.5 w-2.5 fill-current ml-0.5" />
                           </span>
                         )}
                       </div>
                     </div>
-                  )}
+                  );
+                  })()}
 
                 </motion.div>
 

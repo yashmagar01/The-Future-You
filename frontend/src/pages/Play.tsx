@@ -218,42 +218,29 @@ export default function Play() {
 
             <div className="space-y-3 max-w-xl">
 
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-semibold uppercase tracking-wider">
-
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-xs font-semibold uppercase tracking-wider">
                 <span className="text-base">{playerLevel.currentRank.emoji}</span>
-
                 Level {playerLevel.level} of 10 · {playerLevel.currentRank.title}
-
               </div>
 
-
-
-              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
-
-                Build Real Confidence, <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-green-300">Level by Level.</span>
-
+              <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight leading-tight">
+                Build real confidence.
+                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-green-300">One small win at a time.</span>
               </h1>
 
-
-
-              <p className="text-emerald-100/80 text-sm md:text-base leading-relaxed">
-
-                This is not an English class. Each level is a short confidence workout — speak, get
-
-                an honest score, and see exactly what to improve next.
-
+              <p className="text-emerald-100/75 text-sm md:text-base leading-relaxed max-w-lg">
+                Short confidence workouts. Speak, get an honest score, and know exactly what to do next.
               </p>
 
-
-
-              {/* Perk highlight */}
-
-              <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-300/90 bg-white/5 rounded-lg px-3 py-1.5 border border-white/10">
-
-                <Shield className="h-3.5 w-3.5 text-emerald-400" />
-
-                <span>Active Perk: {playerLevel.currentRank.perk}</span>
-
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200/90 bg-white/5 rounded-full px-3 py-1.5 border border-white/10">
+                  <Shield className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>{playerLevel.currentRank.perk}</span>
+                </div>
+                <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200/80 bg-white/5 rounded-full px-3 py-1.5 border border-white/10">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Real practice. Honest score.</span>
+                </div>
               </div>
 
             </div>

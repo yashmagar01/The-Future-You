@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.presentation.theme.PrimaryButton
 import com.yash.futureyou.presentation.theme.Spacing
 import com.yash.futureyou.presentation.theme.StandardCard
@@ -126,6 +127,7 @@ fun HomeScreen(
                         date = dateFormat.format(recording.createdAt),
                         duration = formatDuration(recording.durationSeconds.toLong()),
                         score = recording.overallScore,
+                        syncStatus = recording.syncStatus,
                         onClick = { onRecordingClick(recording.id) }
                     )
                 }
@@ -139,7 +141,8 @@ fun RecordingCard(
     title: String,
     date: String,
     duration: String,
-    score: Int,
+    score: Int?,
+    syncStatus: String,
     onClick: () -> Unit
 ) {
     StandardCard(
@@ -165,10 +168,24 @@ fun RecordingCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text(text = duration, style = MaterialTheme.dataTextStyles.TabularBody)
                 Spacer(Modifier.height(Spacing.xs))
+                val statusLabel = when {
+                    score != null && score > 0 -> "$score"
+                    syncStatus == SyncStatus.UPLOADING -> "Uploading"
+                    syncStatus == SyncStatus.UPLOADED -> "Queued"
+                    syncStatus == SyncStatus.PROCESSING -> "Analyzing"
+                    syncStatus == SyncStatus.AUTH_REQUIRED -> "Sign in"
+                    syncStatus == SyncStatus.UPLOAD_FAILED || syncStatus == SyncStatus.FAILED -> "Retry"
+                    syncStatus == SyncStatus.COMPLETED -> "—"
+                    else -> "Local"
+                }
                 Text(
-                    text = if (score > 0) "$score" else "Local",
+                    text = statusLabel,
                     style = MaterialTheme.dataTextStyles.TabularHeadline,
-                    color = MaterialTheme.colorScheme.primary
+                    color = if (syncStatus in setOf(SyncStatus.FAILED, SyncStatus.UPLOAD_FAILED, SyncStatus.AUTH_REQUIRED)) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
                 )
             }
         }

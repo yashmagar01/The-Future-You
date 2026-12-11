@@ -3,7 +3,9 @@ package com.yash.futureyou.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yash.futureyou.data.remote.AudioRecorderManager
+import com.yash.futureyou.data.repository.RecordingSyncRepository
 import com.yash.futureyou.domain.model.Recording
+import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.domain.repository.RecordingRepository
 import com.yash.futureyou.domain.repository.UserProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,7 +21,8 @@ import javax.inject.Inject
 class RecordingViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
     private val userProfileRepository: UserProfileRepository,
-    private val audioRecorderManager: AudioRecorderManager
+    private val audioRecorderManager: AudioRecorderManager,
+    private val recordingSyncRepository: RecordingSyncRepository
 ) : ViewModel() {
 
     private val _prompts = MutableStateFlow(getDefaultPrompts())
@@ -78,15 +81,17 @@ class RecordingViewModel @Inject constructor(
         val id = UUID.randomUUID().toString()
         val recording = Recording(
             id = id,
+            syncStatus = SyncStatus.LOCAL_CAPTURED,
             prompt = getCurrentPrompt(),
             audioPath = _audioPath.value,
             durationSeconds = durationSeconds,
-            feedback = "Captured audio locally (${durationSeconds}s). Connect to the analysis server to transcribe and score.",
+            feedback = "Captured audio locally (${durationSeconds}s). Preparing upload for AI analysis.",
             createdAt = Date(),
             updatedAt = Date()
         )
         viewModelScope.launch {
             saveRecording(recording)
+            recordingSyncRepository.enqueueUploadAndSync(id)
             onSaved(id)
         }
     }

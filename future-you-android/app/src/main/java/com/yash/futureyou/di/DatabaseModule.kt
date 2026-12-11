@@ -23,7 +23,10 @@ object DatabaseModule {
             context,
             FutureYouDatabase::class.java,
             "futureyou.db"
-        ).fallbackToDestructiveMigration().build()
+        )
+            .addMigrations(FutureYouDatabase.MIGRATION_1_2)
+            .fallbackToDestructiveMigration()
+            .build()
     }
 
     @Provides

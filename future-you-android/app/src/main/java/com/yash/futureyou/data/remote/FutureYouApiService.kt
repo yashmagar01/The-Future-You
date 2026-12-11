@@ -1,10 +1,15 @@
 package com.yash.futureyou.data.remote
 
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
+import retrofit2.http.Path
 
 data class ChatRequest(
     val message: String,
@@ -17,6 +22,54 @@ data class ChatResponse(
     val error: String? = null
 )
 
+data class UploadedRecordingDto(
+    val id: String,
+    val status: String,
+    val title: String? = null,
+    val storagePath: String? = null,
+    val durationSeconds: Int = 0,
+    val createdAt: String? = null
+)
+
+data class UploadRecordingResponse(
+    val recording: UploadedRecordingDto? = null,
+    val error: String? = null
+)
+
+data class RemoteAnalysisDto(
+    val overallScore: Int? = null,
+    val clarityScore: Int? = null,
+    val paceScore: Int? = null,
+    val toneScore: Int? = null,
+    val confidenceScore: Int? = null,
+    val energyScore: Int? = null,
+    val structureScore: Int? = null,
+    val fillerWordsCount: Int = 0,
+    val stutterCount: Int = 0,
+    val wordsPerMinute: Float = 0f,
+    val transcript: String = "",
+    val strengths: List<String> = emptyList(),
+    val improvements: List<String> = emptyList(),
+    val unavailableMetrics: List<String> = emptyList(),
+    val recordingId: String? = null
+)
+
+data class RemoteRecordingStatusResponse(
+    val id: String,
+    val title: String? = null,
+    val status: String,
+    val durationSeconds: Int = 0,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+    val analysis: RemoteAnalysisDto? = null,
+    val error: String? = null
+)
+
+data class RemoteRecordingListResponse(
+    val recordings: List<RemoteRecordingStatusResponse> = emptyList(),
+    val error: String? = null
+)
+
 interface FutureYouApiService {
     @GET("/")
     suspend fun healthCheck(): Response<String>
@@ -26,4 +79,27 @@ interface FutureYouApiService {
         @Header("Authorization") bearerToken: String,
         @Body request: ChatRequest
     ): Response<ChatResponse>
+
+    @Multipart
+    @POST("/api/recordings/upload")
+    suspend fun uploadRecording(
+        @Header("Authorization") bearerToken: String,
+        @Part audio: MultipartBody.Part,
+        @Part("title") title: RequestBody,
+        @Part("prompt") prompt: RequestBody,
+        @Part("promptCategory") promptCategory: RequestBody,
+        @Part("durationSeconds") durationSeconds: RequestBody,
+        @Part("clientRecordingId") clientRecordingId: RequestBody
+    ): Response<UploadRecordingResponse>
+
+    @GET("/api/recordings/{id}")
+    suspend fun getRecordingStatus(
+        @Header("Authorization") bearerToken: String,
+        @Path("id") recordingId: String
+    ): Response<RemoteRecordingStatusResponse>
+
+    @GET("/api/recordings")
+    suspend fun listRecordings(
+        @Header("Authorization") bearerToken: String
+    ): Response<RemoteRecordingListResponse>
 }

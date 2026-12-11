@@ -1,5 +1,8 @@
 package com.yash.futureyou
 
+import com.yash.futureyou.data.remote.AuthSessionProvider
+import com.yash.futureyou.data.remote.AuthSessionState
+import com.yash.futureyou.data.remote.EndpointMode
 import com.yash.futureyou.domain.model.Recording
 import com.yash.futureyou.domain.model.UserProfile
 import com.yash.futureyou.domain.repository.RecordingRepository
@@ -48,6 +51,12 @@ private class FakeRecordingRepository : RecordingRepository {
     override fun getById(id: String): Flow<Recording?> =
         itemsFlow.map { list -> list.find { it.id == id } }
 
+    override suspend fun getByIdOnce(id: String): Recording? =
+        itemsFlow.value.find { it.id == id }
+
+    override suspend fun getBySyncStatuses(statuses: List<String>): List<Recording> =
+        itemsFlow.value.filter { it.syncStatus in statuses }
+
     override fun getAll(): Flow<List<Recording>> = itemsFlow
 
     override fun getRecent(limit: Int): Flow<List<Recording>> =
@@ -65,6 +74,16 @@ private class FakeRecordingRepository : RecordingRepository {
     override suspend fun deleteAll() {
         itemsFlow.value = emptyList()
     }
+}
+
+private class FakeAuthSessionProvider : AuthSessionProvider {
+    override val sessionState = MutableStateFlow(AuthSessionState(accessToken = "token-1", refreshToken = "refresh-1", expiresAtEpochMs = Long.MAX_VALUE))
+    override val endpointMode = MutableStateFlow(EndpointMode.DEFAULT)
+    override suspend fun getValidAccessToken(forceRefresh: Boolean): String = "token-1"
+    override suspend fun signIn(email: String, password: String) = Result.success(sessionState.value)
+    override suspend fun signOut() { sessionState.value = AuthSessionState() }
+    override suspend fun setEndpointMode(mode: EndpointMode) { endpointMode.value = mode }
+    override fun getActiveBaseUrl(): String = "http://10.0.2.2:3001/"
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -138,7 +157,7 @@ class FutureYouViewModelTest {
         )
 
         val homeVm = HomeViewModel(recordingRepo, profileRepo)
-        val profileVm = ProfileViewModel(profileRepo, recordingRepo)
+        val profileVm = ProfileViewModel(profileRepo, recordingRepo, FakeAuthSessionProvider())
         advanceUntilIdle()
 
         assertEquals(2, homeVm.totalRecordings.value)

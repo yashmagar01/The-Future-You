@@ -6,6 +6,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 // const fetch = require('node-fetch'); // Native fetch is available in Node 18+
 const cors = require('cors');
+const multer = require('multer');
 const { SCORE_WEIGHTS, computeScores } = require('./scoring');
 
 // Always read this service's own .env, regardless of the directory it is started from.
@@ -1373,6 +1374,206 @@ app.get('/api/leaderboard/:levelId', async (req, res) => {
   } catch (error) {
     console.error('[API/LEADERBOARD ERROR]:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+// --- RECORDINGS UPLOAD & ANALYSIS SYNC API (Native Android & Authenticated Clients) ---
+const ALLOWED_AUDIO_VIDEO_EXTS = new Set(['.m4a', '.mp4', '.aac', '.wav', '.3gp', '.ogg', '.webm', '.mov']);
+const uploadMiddleware = multer({
+  dest: uploadsDir,
+  limits: { fileSize: 100 * 1024 * 1024 },
+});
+
+function buildRecordingAnalysisPayload(recordingRow, feedbackRow) {
+  if (!feedbackRow) return null;
+  const insights = feedbackRow.key_insights && typeof feedbackRow.key_insights === 'object'
+    ? feedbackRow.key_insights
+    : {};
+  const unavailableMetrics = [];
+  if (feedbackRow.confidence_score == null) unavailableMetrics.push('confidence');
+  if (feedbackRow.clarity_score == null) unavailableMetrics.push('clarity');
+  if (feedbackRow.pace_score == null) unavailableMetrics.push('pace');
+  if (feedbackRow.tone_score == null) unavailableMetrics.push('tone');
+  if (feedbackRow.energy_score == null) unavailableMetrics.push('energy');
+  if (feedbackRow.structure_score == null) unavailableMetrics.push('structure');
+
+  return {
+    overallScore: feedbackRow.overall_score ?? null,
+    clarityScore: feedbackRow.clarity_score ?? null,
+    paceScore: feedbackRow.pace_score ?? null,
+    toneScore: feedbackRow.tone_score ?? null,
+    confidenceScore: feedbackRow.confidence_score ?? null,
+    energyScore: feedbackRow.energy_score ?? null,
+    structureScore: feedbackRow.structure_score ?? null,
+    fillerWordsCount: feedbackRow.filler_words_count ?? 0,
+    stutterCount: feedbackRow.stutter_count ?? 0,
+    wordsPerMinute: insights?.clarity?.wpm ?? insights?.pacing?.words_per_minute ?? 0,
+    transcript: typeof insights?.transcript === 'string' ? insights.transcript : '',
+    strengths: Array.isArray(feedbackRow.strengths) ? feedbackRow.strengths : [],
+    improvements: Array.isArray(feedbackRow.improvements) ? feedbackRow.improvements : [],
+    unavailableMetrics,
+    recordingId: recordingRow.id,
+  };
+}
+
+app.post(
+  '/api/recordings/upload',
+  (req, res, next) => {
+    uploadMiddleware.single('audio')(req, res, (err) => {
+      if (err) {
+        return res.status(400).json({ error: err.message || 'Invalid multipart upload' });
+      }
+      return next();
+    });
+  },
+  async (req, res) => {
+    const uploadedFile = req.file;
+    try {
+      const userId = resolveUserId(req, res, req.body?.userId);
+      if (!userId) return;
+
+      if (!uploadedFile) {
+        return res.status(400).json({ error: 'audio file field is required' });
+      }
+
+      const rawExt = path.extname(uploadedFile.originalname || '').toLowerCase();
+      const ext = ALLOWED_AUDIO_VIDEO_EXTS.has(rawExt) ? rawExt : '.m4a';
+      const storagePath = `${userId}/${Date.now()}-${path.basename(uploadedFile.filename)}${ext}`;
+      const fileBuffer = fs.readFileSync(uploadedFile.path);
+
+      const { error: uploadError } = await supabase.storage
+        .from('recordings')
+        .upload(storagePath, fileBuffer, {
+          contentType: uploadedFile.mimetype || 'audio/mp4',
+          upsert: false,
+        });
+
+      if (uploadError) {
+        console.error('[API/RECORDINGS UPLOAD STORAGE ERROR]:', uploadError.message);
+        return res.status(502).json({ error: `Storage upload failed: ${uploadError.message}` });
+      }
+
+      const parsedDuration = Math.max(0, Math.round(Number(req.body?.durationSeconds) || 0));
+      const cleanPrompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 500) : '';
+      const cleanTitle = typeof req.body?.title === 'string' && req.body.title.trim()
+        ? req.body.title.trim().slice(0, 120)
+        : (cleanPrompt ? cleanPrompt.slice(0, 80) : `Mobile Reflection ${new Date().toISOString().slice(0, 10)}`);
+
+      const { data: inserted, error: insertError } = await supabase
+        .from('recordings')
+        .insert({
+          user_id: userId,
+          title: cleanTitle,
+          video_url: storagePath,
+          duration_seconds: parsedDuration,
+          file_size_bytes: uploadedFile.size || fileBuffer.length,
+          status: 'uploaded',
+          metadata: {
+            source: 'android',
+            prompt: cleanPrompt || null,
+            prompt_category: typeof req.body?.promptCategory === 'string' ? req.body.promptCategory.trim() : 'general',
+            client_recording_id: typeof req.body?.clientRecordingId === 'string' ? req.body.clientRecordingId.trim() : null,
+            mime_type: uploadedFile.mimetype || 'audio/mp4',
+          },
+        })
+        .select('id, status, title, video_url, duration_seconds, created_at')
+        .single();
+
+      if (insertError) {
+        console.error('[API/RECORDINGS UPLOAD DB ERROR]:', insertError.message);
+        return res.status(500).json({ error: `Failed to create recording job: ${insertError.message}` });
+      }
+
+      return res.status(201).json({
+        recording: {
+          id: inserted.id,
+          status: inserted.status,
+          title: inserted.title,
+          storagePath: inserted.video_url,
+          durationSeconds: inserted.duration_seconds ?? parsedDuration,
+          createdAt: inserted.created_at,
+        },
+      });
+    } catch (error) {
+      console.error('[API/RECORDINGS UPLOAD ERROR]:', error);
+      return res.status(500).json({ error: error.message || 'Internal Server Error' });
+    } finally {
+      if (uploadedFile?.path && fs.existsSync(uploadedFile.path)) {
+        try { fs.unlinkSync(uploadedFile.path); } catch {}
+      }
+    }
+  }
+);
+
+app.get('/api/recordings', async (req, res) => {
+  try {
+    const userId = resolveUserId(req, res, req.query.userId);
+    if (!userId) return;
+
+    const { data, error } = await supabase
+      .from('recordings')
+      .select('id, title, status, duration_seconds, created_at, updated_at, metadata, feedback (*)')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    if (error) throw error;
+
+    const items = (data || []).map((row) => {
+      const fb = Array.isArray(row.feedback) ? row.feedback[0] || null : row.feedback || null;
+      return {
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        durationSeconds: row.duration_seconds ?? 0,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        analysis: buildRecordingAnalysisPayload(row, fb),
+      };
+    });
+
+    return res.json({ recordings: items });
+  } catch (error) {
+    console.error('[API/RECORDINGS LIST ERROR]:', error);
+    return res.status(500).json({ error: error.message || 'Internal Server Error' });
+  }
+});
+
+app.get('/api/recordings/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data: rec, error: recError } = await supabase
+      .from('recordings')
+      .select('id, user_id, title, status, duration_seconds, created_at, updated_at, metadata')
+      .eq('id', id)
+      .eq('user_id', req.user.id)
+      .maybeSingle();
+
+    if (recError) throw recError;
+    if (!rec) {
+      return res.status(404).json({ error: 'Recording not found' });
+    }
+
+    const { data: fb, error: fbError } = await supabase
+      .from('feedback')
+      .select('*')
+      .eq('recording_id', rec.id)
+      .maybeSingle();
+
+    if (fbError) throw fbError;
+
+    return res.json({
+      id: rec.id,
+      title: rec.title,
+      status: rec.status,
+      durationSeconds: rec.duration_seconds ?? 0,
+      createdAt: rec.created_at,
+      updatedAt: rec.updated_at,
+      analysis: buildRecordingAnalysisPayload(rec, fb),
+    });
+  } catch (error) {
+    console.error('[API/RECORDINGS GET ERROR]:', error);
+    return res.status(500).json({ error: error.message || 'Internal Server Error' });
   }
 });
 

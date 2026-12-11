@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,6 +7,33 @@ plugins {
     id("kotlin-parcelize")
     id("kotlin-kapt")
 }
+
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+fun configProp(propKey: String, envKey: String, defaultValue: String): String {
+    val fromGradle = (project.findProperty(propKey) as? String)?.trim()
+    if (!fromGradle.isNullOrEmpty()) return fromGradle
+    val fromLocal = localProps.getProperty(propKey)?.trim()
+    if (!fromLocal.isNullOrEmpty()) return fromLocal
+    val fromEnv = System.getenv(envKey)?.trim()
+    if (!fromEnv.isNullOrEmpty()) return fromEnv
+    return defaultValue
+}
+
+fun asBuildConfigString(value: String): String {
+    val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "\"$escaped\""
+}
+
+val emulatorApiBaseUrl = configProp("emulator.api.base.url", "EMULATOR_API_BASE_URL", "http://10.0.2.2:3001/")
+val deviceApiBaseUrl = configProp("device.api.base.url", "DEVICE_API_BASE_URL", "http://127.0.0.1:3001/")
+val releaseApiBaseUrl = configProp("release.api.base.url", "RELEASE_API_BASE_URL", "https://api.thefutureyou.app/")
+val debugApiBaseUrl = configProp("api.base.url", "API_BASE_URL", emulatorApiBaseUrl)
+val supabaseUrl = configProp("supabase.url", "SUPABASE_URL", "")
+val supabaseAnonKey = configProp("supabase.anon.key", "SUPABASE_ANON_KEY", "")
 
 android {
     namespace = "com.yash.futureyou"
@@ -21,7 +50,10 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:3001/\"")
+        buildConfigField("String", "EMULATOR_API_BASE_URL", asBuildConfigString(emulatorApiBaseUrl))
+        buildConfigField("String", "DEVICE_API_BASE_URL", asBuildConfigString(deviceApiBaseUrl))
+        buildConfigField("String", "SUPABASE_URL", asBuildConfigString(supabaseUrl))
+        buildConfigField("String", "SUPABASE_ANON_KEY", asBuildConfigString(supabaseAnonKey))
     }
 
     signingConfigs {
@@ -43,6 +75,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            buildConfigField("String", "API_BASE_URL", asBuildConfigString(releaseApiBaseUrl))
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -57,6 +90,7 @@ android {
             isShrinkResources = false
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("String", "API_BASE_URL", asBuildConfigString(debugApiBaseUrl))
         }
     }
 

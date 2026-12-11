@@ -35,6 +35,8 @@ function seed() {
       { id: 'memory-b', user_id: 'user-b', title: 'B memory', content: 'B content', category: 'reflection', tags: [], created_at: '2026-01-02' },
     ],
     recordings: [],
+    feedback: [],
+    storageUploads: [],
     companion_messages: [],
     play_scores: [],
   };
@@ -55,6 +57,14 @@ function createMockSupabase() {
           ? { data: { user }, error: null }
           : { data: { user: null }, error: { message: 'invalid token' } };
       },
+    },
+    storage: {
+      from: (bucket) => ({
+        upload: async (storagePath, buffer, options) => {
+          db.storageUploads.push({ bucket, storagePath, bytes: buffer.length, contentType: options?.contentType });
+          return { data: { path: storagePath }, error: null };
+        },
+      }),
     },
     from(table) {
       const run = (op, payload, options) => {
@@ -160,7 +170,7 @@ function execute(table, q, filters) {
     });
   }
   if (q._limit) result = result.slice(0, q._limit);
-  if (q._select && q._select !== '*') {
+  if (q._select && q._select !== '*' && !q._select.includes('(')) {
     const allowedCols = q._select.split(',').map((c) => c.trim()).filter(Boolean);
     result = result.map((row) => {
       const projected = {};
@@ -169,6 +179,11 @@ function execute(table, q, filters) {
       }
       return projected;
     });
+  } else if (q._select && q._select.includes('feedback (*)')) {
+    result = result.map((row) => ({
+      ...row,
+      feedback: (db.feedback || []).filter((f) => f.recording_id === row.id),
+    }));
   }
   if (q._single) {
     if (result.length === 0) {
@@ -439,5 +454,83 @@ describe('play leaderboard & score persistence', () => {
     } finally {
       await new Promise((resolve) => restartedServer.close(resolve));
     }
+  });
+});
+
+describe('mobile recording upload and analysis synchronization', () => {
+  it('requires authentication and rejects spoofed userId on /api/recordings/upload', async () => {
+    const form = new FormData();
+    form.append('audio', new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/mp4' }), 'sample.m4a');
+    form.append('durationSeconds', '18');
+    form.append('userId', 'user-b');
+
+    const unauth = await fetch(`${baseUrl}/api/recordings/upload`, { method: 'POST', body: form });
+    expect(unauth.status).toBe(401);
+
+    const spoofed = await fetch(`${baseUrl}/api/recordings/upload`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token-a' },
+      body: form,
+    });
+    expect(spoofed.status).toBe(403);
+    expect(db.recordings).toHaveLength(0);
+  });
+
+  it('uploads audio to private storage, creates uploaded job, enforces ownership, and exposes honest unavailableMetrics', async () => {
+    const form = new FormData();
+    form.append('audio', new Blob([new Uint8Array(64).fill(7)], { type: 'audio/mp4' }), 'reflection.m4a');
+    form.append('prompt', 'Explain a project you are proud of');
+    form.append('promptCategory', 'career');
+    form.append('durationSeconds', '25');
+    form.append('clientRecordingId', 'local-android-1');
+
+    const uploadRes = await fetch(`${baseUrl}/api/recordings/upload`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token-a' },
+      body: form,
+    });
+    expect(uploadRes.status).toBe(201);
+    const uploadJson = await uploadRes.json();
+    expect(uploadJson.recording.status).toBe('uploaded');
+    expect(uploadJson.recording.storagePath.startsWith('user-a/')).toBe(true);
+    expect(db.storageUploads).toHaveLength(1);
+    expect(db.storageUploads[0].bucket).toBe('recordings');
+
+    const recId = uploadJson.recording.id;
+
+    // Cross-user access must be denied (404)
+    const otherRes = await request(`/api/recordings/${recId}`, { token: 'token-b' });
+    expect(otherRes.status).toBe(404);
+
+    // Simulate worker completion with audio-only null posture & tone
+    const row = db.recordings.find((r) => r.id === recId);
+    row.status = 'completed';
+    db.feedback.push({
+      id: 'fb-1',
+      recording_id: recId,
+      overall_score: 81,
+      clarity_score: 84,
+      pace_score: 78,
+      tone_score: null,
+      confidence_score: null,
+      energy_score: 79,
+      structure_score: 82,
+      filler_words_count: 1,
+      stutter_count: 0,
+      strengths: ['Well-balanced speaking pace at 142 WPM'],
+      improvements: ['Keep practicing consistently'],
+      key_insights: {
+        clarity: { wpm: 142 },
+        transcript: 'I led the backend migration cleanly. It shipped on schedule.',
+      },
+    });
+
+    const ownerRes = await request(`/api/recordings/${recId}`, { token: 'token-a' });
+    expect(ownerRes.status).toBe(200);
+    expect(ownerRes.json.status).toBe('completed');
+    expect(ownerRes.json.analysis.overallScore).toBe(81);
+    expect(ownerRes.json.analysis.confidenceScore).toBeNull();
+    expect(ownerRes.json.analysis.toneScore).toBeNull();
+    expect(ownerRes.json.analysis.unavailableMetrics).toEqual(['confidence', 'tone']);
   });
 });

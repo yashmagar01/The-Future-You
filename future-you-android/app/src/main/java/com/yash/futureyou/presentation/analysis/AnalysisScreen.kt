@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.presentation.theme.GhostButton
 import com.yash.futureyou.presentation.theme.PrimaryButton
 import com.yash.futureyou.presentation.theme.Spacing
@@ -37,10 +39,12 @@ fun AnalysisScreen(
     recordingId: String,
     onBack: () -> Unit,
     onTryAgain: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
     viewModel: AnalysisViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val recording by viewModel.recording.collectAsStateWithLifecycle()
+    val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -73,32 +77,113 @@ fun AnalysisScreen(
             }
         } else {
             val rec = recording!!
-            val isAnalyzed = rec.overallScore > 0 || rec.transcript.isNotBlank()
+            val isCompleted = rec.syncStatus == SyncStatus.COMPLETED ||
+                (rec.overallScore != null && rec.overallScore > 0) ||
+                rec.transcript.isNotBlank()
 
             StandardCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(Spacing.md)) {
+                    val statusHeading = when (rec.syncStatus) {
+                        SyncStatus.UPLOADING -> "Uploading Reflection..."
+                        SyncStatus.UPLOADED -> "Queued for AI Processing"
+                        SyncStatus.PROCESSING -> "Analyzing Speech & Transcript..."
+                        SyncStatus.AUTH_REQUIRED -> "Sign In Required to Analyze"
+                        SyncStatus.UPLOAD_FAILED -> "Upload Interrupted"
+                        SyncStatus.FAILED -> "Analysis Failed"
+                        SyncStatus.COMPLETED -> rec.overallScore?.let { "Overall Score ($it)" } ?: "Analysis Complete"
+                        else -> if (isCompleted) {
+                            rec.overallScore?.let { "Overall Score ($it)" } ?: "Analysis Complete"
+                        } else {
+                            "Local Reflection Saved"
+                        }
+                    }
+
                     Text(
-                        text = if (isAnalyzed) "Overall Score (${rec.overallScore})" else "Local Reflection Saved",
+                        text = statusHeading,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (rec.syncStatus in setOf(SyncStatus.FAILED, SyncStatus.UPLOAD_FAILED, SyncStatus.AUTH_REQUIRED)) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                     Spacer(Modifier.height(Spacing.sm))
-                    if (isAnalyzed) {
+
+                    if (isSyncing) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(Spacing.sm))
+                    }
+
+                    if (isCompleted) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            ScorePill(label = "Confidence", score = rec.confidenceScore)
                             ScorePill(label = "Clarity", score = rec.clarityScore)
                             ScorePill(label = "Pacing", score = rec.pacingScore)
-                            ScorePill(label = "Fluency", score = rec.fillerWordsScore)
+                            ScorePill(label = "Energy", score = rec.energyScore)
+                            ScorePill(label = "Confidence", score = rec.confidenceScore)
+                        }
+                        if (rec.toneScore != null || rec.structureScore != null) {
+                            Spacer(Modifier.height(Spacing.sm))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                ScorePill(label = "Tone", score = rec.toneScore)
+                                ScorePill(label = "Structure", score = rec.structureScore)
+                            }
+                        }
+                        if (rec.unavailableMetrics.isNotEmpty()) {
+                            Spacer(Modifier.height(Spacing.sm))
+                            Text(
+                                text = "Unavailable metrics (not measured): ${rec.unavailableMetrics.joinToString(", ")}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     } else {
+                        val statusDetail = when (rec.syncStatus) {
+                            SyncStatus.UPLOADING -> "Uploading ${rec.durationSeconds}s audio clip securely to the backend..."
+                            SyncStatus.UPLOADED -> "Upload complete. Waiting for the AI worker to claim and transcribe this recording."
+                            SyncStatus.PROCESSING -> "Running speech transcription, filler detection, and vocal analysis."
+                            SyncStatus.AUTH_REQUIRED -> rec.lastError ?: "Your session expired or you are signed out. Sign in from Profile, then tap Retry Sync."
+                            SyncStatus.UPLOAD_FAILED -> rec.lastError ?: "Upload interrupted. Your local audio file is preserved on this device."
+                            SyncStatus.FAILED -> rec.lastError ?: "The AI processor could not analyze this recording."
+                            else -> "Duration: ${rec.durationSeconds}s. Tap Sync & Analyze to upload and score this reflection."
+                        }
                         Text(
-                            text = "Duration: ${rec.durationSeconds}s. AI scoring and transcript will appear once synced with the backend processor.",
+                            text = statusDetail,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
+                        if (rec.syncStatus in setOf(
+                                SyncStatus.LOCAL_CAPTURED,
+                                SyncStatus.UPLOAD_FAILED,
+                                SyncStatus.AUTH_REQUIRED,
+                                SyncStatus.FAILED
+                            )
+                        ) {
+                            Spacer(Modifier.height(Spacing.sm))
+                            PrimaryButton(onClick = { viewModel.retrySync(rec.id) }) {
+                                Text(
+                                    text = if (rec.syncStatus == SyncStatus.LOCAL_CAPTURED) "Upload & Analyze" else "Retry Sync",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                            if (rec.syncStatus == SyncStatus.AUTH_REQUIRED) {
+                                Spacer(Modifier.height(Spacing.xs))
+                                GhostButton(onClick = onOpenProfile, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Sign In in Profile", style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        } else if (rec.syncStatus in setOf(SyncStatus.UPLOADED, SyncStatus.PROCESSING)) {
+                            Spacer(Modifier.height(Spacing.sm))
+                            GhostButton(onClick = { viewModel.refreshStatus(rec.id) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Check Status Now", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     }
                 }
             }
@@ -129,7 +214,7 @@ fun AnalysisScreen(
                 Column(modifier = Modifier.padding(Spacing.md)) {
                     Text("Feedback", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(Spacing.sm))
-                    if (isAnalyzed) {
+                    if (isCompleted) {
                         FeedbackItem(
                             icon = "✓",
                             title = "Clarity & Fillers",
@@ -138,13 +223,23 @@ fun AnalysisScreen(
                         FeedbackItem(
                             icon = "⏱",
                             title = "Speaking Pace",
-                            description = "${rec.wordsPerMinute.toInt()} WPM (target 130–160 WPM)."
+                            description = if (rec.wordsPerMinute > 0f) {
+                                "${rec.wordsPerMinute.toInt()} WPM (target 130–160 WPM)."
+                            } else {
+                                "Speaking rate unavailable (no words detected)."
+                            }
                         )
+                        rec.strengths.forEach { strength ->
+                            FeedbackItem(icon = "+", title = "Strength", description = strength)
+                        }
+                        rec.improvements.forEach { improvement ->
+                            FeedbackItem(icon = "→", title = "Next Focus", description = improvement)
+                        }
                     } else {
                         FeedbackItem(
                             icon = "•",
-                            title = "Capture Ready",
-                            description = rec.feedback.ifBlank { "Saved locally to device storage." }
+                            title = "Sync State: ${rec.syncStatus}",
+                            description = rec.lastError ?: rec.feedback.ifBlank { "Saved locally to device storage." }
                         )
                     }
                 }
@@ -156,7 +251,11 @@ fun AnalysisScreen(
             ) {
                 PrimaryButton(onClick = {
                     val summary = "The Future You Reflection (${rec.durationSeconds}s)\nPrompt: ${rec.prompt}\n" +
-                        if (isAnalyzed) "Score: ${rec.overallScore}/100" else rec.feedback
+                        if (isCompleted) {
+                            "Score: ${rec.overallScore?.let { "$it/100" } ?: "Unavailable"}"
+                        } else {
+                            rec.feedback
+                        }
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, summary)
@@ -174,7 +273,7 @@ fun AnalysisScreen(
 }
 
 @Composable
-fun RowScope.ScorePill(label: String, score: Int) {
+fun RowScope.ScorePill(label: String, score: Int?) {
     Column(
         modifier = Modifier
             .weight(1f)
@@ -182,13 +281,13 @@ fun RowScope.ScorePill(label: String, score: Int) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "$score",
+            text = score?.toString() ?: "—",
             style = MaterialTheme.dataTextStyles.TabularHeadline,
-            color = MaterialTheme.colorScheme.primary
+            color = if (score != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(Spacing.xs))
         Text(
-            text = label,
+            text = if (score != null) label else "$label\n(N/A)",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

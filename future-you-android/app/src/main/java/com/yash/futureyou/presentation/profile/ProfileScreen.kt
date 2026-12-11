@@ -23,16 +23,24 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yash.futureyou.BuildConfig
+import com.yash.futureyou.data.remote.EndpointMode
 import com.yash.futureyou.presentation.home.formatDuration
+import com.yash.futureyou.presentation.theme.GhostButton
 import com.yash.futureyou.presentation.theme.PrimaryButton
 import com.yash.futureyou.presentation.theme.Spacing
 import com.yash.futureyou.presentation.theme.StandardCard
@@ -47,6 +55,12 @@ fun ProfileScreen(
 ) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val averageScore by viewModel.averageScore.collectAsStateWithLifecycle()
+    val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
+    val endpointMode by viewModel.endpointMode.collectAsStateWithLifecycle()
+    val authMessage by viewModel.authMessage.collectAsStateWithLifecycle()
+    val isSigningIn by viewModel.isSigningIn.collectAsStateWithLifecycle()
+    var emailInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -152,6 +166,86 @@ fun ProfileScreen(
         } ?: StandardCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(Spacing.md)) {
                 Text("No profile created yet", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+
+        StandardCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(
+                    text = "Cloud Sync Account",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (sessionState.isSignedIn) {
+                    Text(
+                        text = "Signed in as ${sessionState.email ?: "Authenticated Member"}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    GhostButton(onClick = { viewModel.signOut() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Sign Out", style = MaterialTheme.typography.labelLarge)
+                    }
+                } else {
+                    if (sessionState.sessionExpired) {
+                        Text(
+                            text = "Session expired. Please sign in again to resume uploads.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    OutlinedTextField(
+                        value = emailInput,
+                        onValueChange = { emailInput = it },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    PrimaryButton(
+                        onClick = { viewModel.signIn(emailInput, passwordInput) },
+                        enabled = !isSigningIn && emailInput.isNotBlank() && passwordInput.isNotBlank()
+                    ) {
+                        Text(if (isSigningIn) "Signing In..." else "Sign In for Analysis", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                if (!authMessage.isNullOrBlank()) {
+                    Text(
+                        text = authMessage.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        if (BuildConfig.DEBUG) {
+            StandardCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(
+                        text = "Debug Backend Target",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Current mode: ${endpointMode.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        GhostButton(onClick = { viewModel.setEndpointMode(EndpointMode.EMULATOR) }, modifier = Modifier.weight(1f)) {
+                            Text("Emulator", style = MaterialTheme.typography.labelSmall)
+                        }
+                        GhostButton(onClick = { viewModel.setEndpointMode(EndpointMode.PHYSICAL_DEVICE) }, modifier = Modifier.weight(1f)) {
+                            Text("Device", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
         }
     }

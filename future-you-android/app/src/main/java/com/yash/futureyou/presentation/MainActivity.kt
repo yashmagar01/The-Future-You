@@ -98,6 +98,9 @@ class MainActivity : ComponentActivity() {
                                         popUpTo("analysis/$recordingId") { inclusive = true }
                                     }
                                 },
+                                onOpenProfile = {
+                                    navController.navigate("profile")
+                                },
                                 viewModel = analysisViewModel
                             )
                         }

@@ -19,8 +19,14 @@ interface RecordingDao {
     @Query("SELECT * FROM recordings WHERE id = :id")
     fun getById(id: String): Flow<Recording?>
 
+    @Query("SELECT * FROM recordings WHERE id = :id")
+    suspend fun getByIdOnce(id: String): Recording?
+
     @Query("SELECT * FROM recordings ORDER BY createdAt DESC")
     fun getAll(): Flow<List<Recording>>
+
+    @Query("SELECT * FROM recordings WHERE syncStatus IN (:statuses) ORDER BY createdAt ASC")
+    suspend fun getBySyncStatuses(statuses: List<String>): List<Recording>
 
     @Query("SELECT * FROM recordings ORDER BY createdAt DESC LIMIT :limit")
     fun getRecent(limit: Int): Flow<List<Recording>>

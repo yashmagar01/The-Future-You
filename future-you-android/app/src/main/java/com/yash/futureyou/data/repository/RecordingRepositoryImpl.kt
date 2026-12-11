@@ -22,6 +22,14 @@ class RecordingRepositoryImpl @Inject constructor(
         return dao.getById(id).map { it?.let { DomainRecording.fromEntity(it) } }
     }
 
+    override suspend fun getByIdOnce(id: String): DomainRecording? {
+        return dao.getByIdOnce(id)?.let { DomainRecording.fromEntity(it) }
+    }
+
+    override suspend fun getBySyncStatuses(statuses: List<String>): List<DomainRecording> {
+        return dao.getBySyncStatuses(statuses).map { DomainRecording.fromEntity(it) }
+    }
+
     override fun getAll(): Flow<List<DomainRecording>> {
         return dao.getAll().map { it.map { DomainRecording.fromEntity(it) } }
     }

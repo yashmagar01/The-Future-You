@@ -2,6 +2,10 @@ package com.yash.futureyou.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yash.futureyou.data.remote.AuthSessionProvider
+import com.yash.futureyou.data.remote.AuthSessionState
+import com.yash.futureyou.data.remote.EndpointMode
+import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.domain.model.UserProfile
 import com.yash.futureyou.domain.repository.RecordingRepository
 import com.yash.futureyou.domain.repository.UserProfileRepository
@@ -14,7 +18,8 @@ import javax.inject.Inject
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val userProfileRepository: UserProfileRepository,
-    private val recordingRepository: RecordingRepository
+    private val recordingRepository: RecordingRepository,
+    private val authSessionProvider: AuthSessionProvider
 ) : ViewModel() {
 
     private val _profile = MutableStateFlow<UserProfile?>(null)
@@ -23,8 +28,30 @@ class ProfileViewModel @Inject constructor(
     private val _averageScore = MutableStateFlow<Int?>(null)
     val averageScore: StateFlow<Int?> = _averageScore
 
+    private val _sessionState = MutableStateFlow(AuthSessionState())
+    val sessionState: StateFlow<AuthSessionState> = _sessionState
+
+    private val _endpointMode = MutableStateFlow(EndpointMode.DEFAULT)
+    val endpointMode: StateFlow<EndpointMode> = _endpointMode
+
+    private val _authMessage = MutableStateFlow<String?>(null)
+    val authMessage: StateFlow<String?> = _authMessage
+
+    private val _isSigningIn = MutableStateFlow(false)
+    val isSigningIn: StateFlow<Boolean> = _isSigningIn
+
     init {
         loadProfile()
+        observeAuth()
+    }
+
+    private fun observeAuth() {
+        viewModelScope.launch {
+            authSessionProvider.sessionState.collect { _sessionState.value = it }
+        }
+        viewModelScope.launch {
+            authSessionProvider.endpointMode.collect { _endpointMode.value = it }
+        }
     }
 
     fun loadProfile() {
@@ -35,13 +62,44 @@ class ProfileViewModel @Inject constructor(
         }
         viewModelScope.launch {
             recordingRepository.getAll().collect { list ->
-                val scored = list.filter { it.overallScore > 0 }
+                val scored = list.mapNotNull { rec ->
+                    rec.overallScore?.takeIf {
+                        rec.syncStatus == SyncStatus.COMPLETED || it > 0
+                    }
+                }
                 _averageScore.value = if (scored.isNotEmpty()) {
-                    scored.map { it.overallScore }.average().toInt()
+                    scored.average().toInt()
                 } else {
                     null
                 }
             }
+        }
+    }
+
+    fun signIn(email: String, password: String) {
+        viewModelScope.launch {
+            _isSigningIn.value = true
+            _authMessage.value = null
+            val res = authSessionProvider.signIn(email, password)
+            _isSigningIn.value = false
+            res.onSuccess {
+                _authMessage.value = "Signed in as ${it.email ?: email.trim()}"
+            }.onFailure { err ->
+                _authMessage.value = err.message ?: "Sign-in failed"
+            }
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            authSessionProvider.signOut()
+            _authMessage.value = "Signed out."
+        }
+    }
+
+    fun setEndpointMode(mode: EndpointMode) {
+        viewModelScope.launch {
+            authSessionProvider.setEndpointMode(mode)
         }
     }
 

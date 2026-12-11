@@ -45,6 +45,7 @@ export const VideoRecorder = ({
   const [error, setError] = useState<string>('');
   const [audioLevel, setAudioLevel] = useState(0);
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [showPoseOverlay, setShowPoseOverlay] = useState(true);
   const [postureMetrics, setPostureMetrics] = useState<PostureMetrics | null>(null);
   const [poseHistory, setPoseHistory] = useState<PoseData[]>([]);
@@ -123,6 +124,21 @@ export const VideoRecorder = ({
     visualize();
     visualize();
   }, [stream, isRecording, isPaused]);
+
+  // Manage preview object URL lifecycle for recorded blobs to prevent leaks and aborted fetches
+  useEffect(() => {
+    if (!recordedBlob) {
+      setRecordedUrl(null);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(recordedBlob);
+    setRecordedUrl(objectUrl);
+
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [recordedBlob]);
 
   // Attach stream to video element when it becomes available
   useEffect(() => {
@@ -430,9 +446,9 @@ export const VideoRecorder = ({
                 />
               )}
               </div>
-            ) : isReviewing && recordedBlob ? (
+            ) : isReviewing && recordedUrl ? (
               <video
-                src={URL.createObjectURL(recordedBlob)}
+                src={recordedUrl}
                 controls
                 className="w-full h-full object-contain bg-black"
                 aria-label="Recording review"

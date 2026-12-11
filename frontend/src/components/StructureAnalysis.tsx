@@ -30,7 +30,7 @@ const StructureAnalysis: React.FC<StructureAnalysisProps> = ({
   let icon = <AlertCircle className={`w-6 h-6 ${isAvailable ? 'text-red-500' : 'text-gray-400'}`} />;
   let feedback = isAvailable
     ? "Try shorter sentences and clearer transitions."
-    : "Thought structure score was not generated for this recording.";
+    : "Validated structure analysis is not available for this recording. Adjacent sentence similarity alone does not establish logical structure.";
   let tips = [
     "Break long sentences into 2-3 shorter ones",
     "Use transitional phrases like 'However', 'Moreover', 'Furthermore'",

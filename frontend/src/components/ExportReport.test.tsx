@@ -61,7 +61,7 @@ describe('ExportReport', () => {
           overall_score: 74,
           metrics: {
             clarity: { score: 80, wpm: 138, filler_word_count: 5 },
-            pacing: { score: 70, feedback: 'Steady' },
+            pacing: { score: null, available: false, feedback: 'Insufficient observations' },
             posture: { score: null, available: false },
             sentiment: { score: 'Optimism' },
             structure_score: null,
@@ -79,5 +79,6 @@ describe('ExportReport', () => {
     expect(pdfText).not.toContain('Eye contact');
     expect(pdfText).not.toContain('Zero Fillers');
     expect(pdfText).toContain('Thought Structure · Unavailable');
+    expect(pdfText).toContain('Pacing · Unavailable');
   });
 });

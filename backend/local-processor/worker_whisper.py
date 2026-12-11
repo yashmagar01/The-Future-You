@@ -11,6 +11,7 @@ from faster_whisper import WhisperModel
 
 BUCKET_SIZE_SEC = 5.0
 MIN_RELIABLE_BUCKET_SEC = 4.0
+MIN_RELIABLE_BUCKETS_FOR_STD_DEV = 2
 SILENCE_THRESHOLD_RMS = 500
 
 
@@ -59,11 +60,11 @@ def compute_wpm_timeline_and_std_dev(
     """
     Aggregate per-window RMS/posture/WPM and compute WPM variability.
 
-    Partial tail buckets shorter than min_reliable_bucket_sec (4.0s, 80% of a 5s window)
-    are excluded from wpm_std_dev because small denominators (e.g. 0.5s-3.5s trailing tails)
-    amplify word-rate noise or capture post-utterance silence. Recordings with fewer than
-    two reliable buckets report wpm_std_dev = 0.0. Genuine pauses inside reliable windows
-    (avg_rms < silence_threshold) still count as 0 WPM for variance calculation.
+    Trailing or short unmuted buckets (< 4.0s) are explicitly marked unavailable
+    (wpm=None, wpm_reliable=False) rather than displaying 5s-normalized estimates.
+    Genuine silent windows (avg_rms < silence_threshold) still emit wpm=0.
+    wpm_std_dev requires at least 2 reliable buckets; otherwise returns None (unavailable)
+    so insufficient observations are never confused with zero variance.
     """
     num_buckets = int(math.ceil(audio_duration / bucket_size)) if audio_duration > 0 else 1
     wpm_buckets = [0] * num_buckets
@@ -103,25 +104,32 @@ def compute_wpm_timeline_and_std_dev(
             current_wpm = 0
         elif is_reliable and actual_duration > 0:
             current_wpm = round(wpm_buckets[b_idx] * (60.0 / actual_duration))
-        elif num_buckets == 1 and actual_duration > 0:
-            current_wpm = round(wpm_buckets[b_idx] * (60.0 / actual_duration))
         else:
-            current_wpm = round(wpm_buckets[b_idx] * (60.0 / bucket_size))
+            current_wpm = None
 
         if is_reliable:
             reliable_wpm_series.append(current_wpm)
 
-        aggregated_timeline.append(
-            {
-                "time": f"{int(current_bucket_start)}-{int(bucket_end)}s",
-                "rms": avg_rms_bucket,
-                "posture": most_common_posture,
-                "wpm": current_wpm,
-            }
-        )
+        entry = {
+            "time": f"{int(current_bucket_start)}-{int(bucket_end)}s",
+            "duration_seconds": round(actual_duration, 2),
+            "rms": avg_rms_bucket,
+            "posture": most_common_posture,
+            "wpm": current_wpm,
+            "wpm_reliable": is_reliable,
+        }
+        if current_wpm is None:
+            entry["wpm_unavailable_reason"] = "insufficient_window_duration"
 
-    wpm_std_dev = float(np.std(reliable_wpm_series)) if len(reliable_wpm_series) >= 2 else 0.0
-    return aggregated_timeline, wpm_std_dev
+        aggregated_timeline.append(entry)
+
+    reliable_bucket_count = len(reliable_wpm_series)
+    wpm_std_dev = (
+        float(np.std(reliable_wpm_series))
+        if reliable_bucket_count >= MIN_RELIABLE_BUCKETS_FOR_STD_DEV
+        else None
+    )
+    return aggregated_timeline, wpm_std_dev, reliable_bucket_count
 
 
 def extract_audio(video_path, audio_path):
@@ -437,8 +445,8 @@ def analyze_audio(audio_path, model_path_unused, video_path=None):
             else:
                 print(f"Posture analysis failed: {e}", file=sys.stderr)
 
-    # 6. WPM & Timeline Aggregation (tail-safe normalization + genuine silence preservation)
-    aggregated_timeline, wpm_std_dev = compute_wpm_timeline_and_std_dev(
+    # 6. WPM & Timeline Aggregation (tail-safe availability + genuine silence preservation)
+    aggregated_timeline, wpm_std_dev, reliable_bucket_count = compute_wpm_timeline_and_std_dev(
         all_words, timeline, audio_duration
     )
 
@@ -455,6 +463,8 @@ def analyze_audio(audio_path, model_path_unused, video_path=None):
         "average_posture_ratio": avg_posture_ratio,
         "average_rms": avg_rms,
         "wpm_std_dev": wpm_std_dev,
+        "pace_variance_available": wpm_std_dev is not None,
+        "reliable_wpm_bucket_count": reliable_bucket_count,
         "duration": audio_duration,
         "timeline": aggregated_timeline
     }

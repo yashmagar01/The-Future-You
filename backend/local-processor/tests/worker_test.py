@@ -102,6 +102,11 @@ class TestWorkerWhisper(unittest.TestCase):
             self.assertAlmostEqual(short_res["duration"], 0.6, places=2)
             self.assertEqual(len(short_res["timeline"]), 1)
             self.assertEqual(short_res["timeline"][0]["time"], "0-5s")
+            self.assertFalse(short_res["timeline"][0]["wpm_reliable"])
+            self.assertIsNone(short_res["timeline"][0]["wpm"])
+            self.assertFalse(short_res["pace_variance_available"])
+            self.assertIsNone(short_res["wpm_std_dev"])
+            self.assertEqual(short_res["reliable_wpm_bucket_count"], 0)
         finally:
             for p in (long_wav, short_wav):
                 if os.path.exists(p):
@@ -158,46 +163,80 @@ class TestWorkerWhisper(unittest.TestCase):
                 cur += 0.25
             return words, timeline
 
-        # Unreliable short partial tails (< 4.0s: 10.1s, 10.53s, 13.35s, 15.1s, 18.56s)
-        # must not inflate wpm_std_dev across slow, normal, or fast steady delivery even when muted.
+        # Insufficient reliable observations (< 2 reliable >= 4.0s windows):
+        # 3s (0 reliable), 5s (1 reliable), and 8.9s (1 reliable + 3.9s partial tail)
+        # must report wpm_std_dev = None rather than fabricating zero variance.
+        for short_dur, expected_buckets, expected_reliable in ((3.0, 1, 0), (5.0, 1, 1), (8.9, 2, 1)):
+            for label, wps in (("slow", 1.6), ("normal", 2.4), ("fast", 3.4)):
+                words, timeline = _build_synthetic_words_and_timeline(short_dur, wps)
+                agg, std_dev, reliable_cnt = worker_whisper.compute_wpm_timeline_and_std_dev(
+                    words, timeline, short_dur
+                )
+                self.assertEqual(len(agg), expected_buckets, msg=f"{label} bucket count mismatch at {short_dur}s")
+                self.assertEqual(reliable_cnt, expected_reliable, msg=f"{label} reliable count mismatch at {short_dur}s")
+                self.assertIsNone(std_dev, msg=f"{label} std_dev must be None for {short_dur}s (< 2 reliable buckets)")
+                # Any unmuted window shorter than 4.0s must expose wpm=None rather than fabricated 5s scaling
+                if short_dur in (3.0, 8.9):
+                    self.assertIsNone(agg[-1]["wpm"], msg=f"Unreliable unmuted window at {short_dur}s must emit wpm=None")
+                    self.assertFalse(agg[-1]["wpm_reliable"])
+                    self.assertEqual(agg[-1]["wpm_unavailable_reason"], "insufficient_window_duration")
+
+        # Minimum boundary 9.0s (5.0s + 4.0s >= 4.0s) and identical >= 2 buckets preserve genuine 0.0 variance
+        even_words = [
+            {"word": "w", "start": 0.2 + i * 0.45, "end": 0.35 + i * 0.45} for i in range(10)
+        ] + [
+            {"word": "w", "start": 5.2 + i * 0.45, "end": 5.35 + i * 0.45} for i in range(8)
+        ]
+        _, tl_9s = _build_synthetic_words_and_timeline(9.0, 2.0)
+        agg_9s, std_9s, rel_9s = worker_whisper.compute_wpm_timeline_and_std_dev(even_words, tl_9s, 9.0)
+        self.assertEqual(rel_9s, 2)
+        self.assertIsNotNone(std_9s)
+        self.assertEqual(std_9s, 0.0)
+        self.assertTrue(agg_9s[0]["wpm_reliable"])
+        self.assertTrue(agg_9s[1]["wpm_reliable"])
+
+        # Partial trailing buckets shorter than 4.0s (10.53s -> 0.53s tail, 13.35s, 15.1s, 18.56s):
+        # - when muted (avg_rms < 500), timeline wpm is 0 (genuine silence preserved)
+        # - when unmuted, timeline wpm is None / unreliable (never displays 5s-scaled WPM)
+        # - excluded from wpm_std_dev across slow, normal, and fast delivery
         for duration_sec in (10.1, 10.53, 13.35, 15.1, 18.56):
             tail_bucket = int(duration_sec // 5.0)
             for label, wps in (("slow", 1.6), ("normal", 2.4), ("fast", 3.4)):
-                words, timeline = _build_synthetic_words_and_timeline(
+                muted_words, muted_tl = _build_synthetic_words_and_timeline(
                     duration_sec, wps, muted_buckets=(tail_bucket,)
                 )
-                agg, std_dev = worker_whisper.compute_wpm_timeline_and_std_dev(
-                    words, timeline, duration_sec
+                agg_m, std_m, _ = worker_whisper.compute_wpm_timeline_and_std_dev(
+                    muted_words, muted_tl, duration_sec
                 )
-                self.assertEqual(agg[-1]["wpm"], 0, msg=f"{label} muted tail should be 0 on {duration_sec}s")
-                self.assertLessEqual(
-                    std_dev,
-                    15.0,
-                    msg=f"{label} steady speech std_dev inflated by partial tail at {duration_sec}s: {std_dev}",
-                )
+                self.assertEqual(agg_m[-1]["wpm"], 0, msg=f"{label} muted tail should stay 0 at {duration_sec}s")
+                self.assertFalse(agg_m[-1]["wpm_reliable"])
+                self.assertIsNotNone(std_m)
+                self.assertLessEqual(std_m, 15.0, msg=f"{label} steady std_dev inflated at {duration_sec}s: {std_m}")
 
-        # Substantial final buckets (9.9s -> 4.9s, 14.9s -> 4.9s, 10.0s, 15.0s) stay included & normalized
+                unmuted_words, unmuted_tl = _build_synthetic_words_and_timeline(duration_sec, wps)
+                agg_u, std_u, _ = worker_whisper.compute_wpm_timeline_and_std_dev(
+                    unmuted_words, unmuted_tl, duration_sec
+                )
+                self.assertIsNone(agg_u[-1]["wpm"], msg=f"{label} unmuted partial tail must be None at {duration_sec}s")
+                self.assertFalse(agg_u[-1]["wpm_reliable"])
+                self.assertLessEqual(std_u, 15.0)
+
+        # Substantial final buckets (9.9s -> 4.9s, 10.0s, 14.9s -> 4.9s, 15.0s) stay included & normalized
         for duration_sec, expected_len in ((9.9, 2), (10.0, 2), (14.9, 3), (15.0, 3)):
             words, timeline = _build_synthetic_words_and_timeline(duration_sec, 2.4)
-            agg, std_dev = worker_whisper.compute_wpm_timeline_and_std_dev(words, timeline, duration_sec)
+            agg, std_dev, rel_cnt = worker_whisper.compute_wpm_timeline_and_std_dev(words, timeline, duration_sec)
             self.assertEqual(len(agg), expected_len)
+            self.assertEqual(rel_cnt, expected_len)
             self.assertLessEqual(std_dev, 12.0, msg=f"Normalized {duration_sec}s steady variance too high: {std_dev}")
 
         # Genuine silent pause inside a full middle bucket (5-10s of 15.0s) must still raise std_dev
         paused_words, paused_timeline = _build_synthetic_words_and_timeline(15.0, 2.4, muted_buckets=(1,))
-        paused_agg, paused_std = worker_whisper.compute_wpm_timeline_and_std_dev(
+        paused_agg, paused_std, paused_rel = worker_whisper.compute_wpm_timeline_and_std_dev(
             paused_words, paused_timeline, 15.0
         )
         self.assertEqual(paused_agg[1]["wpm"], 0)
+        self.assertEqual(paused_rel, 3)
         self.assertGreater(paused_std, 40.0)
-
-        # Recordings shorter than one full bucket (< 5.0s) emit 1 bucket and 0.0 variance
-        short_words, short_timeline = _build_synthetic_words_and_timeline(3.2, 2.5)
-        short_agg, short_std = worker_whisper.compute_wpm_timeline_and_std_dev(
-            short_words, short_timeline, 3.2
-        )
-        self.assertEqual(len(short_agg), 1)
-        self.assertEqual(short_std, 0.0)
 
     def test_whisper_model_loading_cached_offline_and_online_paths(self):
         orig_model = worker_whisper.WhisperModel

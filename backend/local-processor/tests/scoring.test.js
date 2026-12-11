@@ -127,10 +127,53 @@ describe('AI scoring calibration & real-shaped Phase 2 contracts', () => {
       },
     });
 
-    expect(cohesive.structureScore).toBe(34);
-    expect(unrelated.structureScore).toBe(7);
-    expect(cohesive.structureScore).toBeGreaterThan(unrelated.structureScore);
+    expect(cohesive.experimentalCoherenceScore).toBe(34);
+    expect(unrelated.experimentalCoherenceScore).toBe(7);
+    expect(cohesive.experimentalCoherenceScore).toBeGreaterThan(unrelated.experimentalCoherenceScore);
+    expect(cohesive.structureScore).toBeNull();
+    expect(unrelated.structureScore).toBeNull();
+    expect(unpunctuated.experimentalCoherenceScore).toBeNull();
     expect(unpunctuated.structureScore).toBeNull();
+
+    const validatedStructure = computeScores(base, { toneScore: 70, validatedStructureScore: 0 });
+    expect(validatedStructure.structureScore).toBe(0);
+  });
+
+  it('marks pacing unavailable when wpm_std_dev has insufficient observations instead of coercing null to zero', () => {
+    const insufficient = computeScores(
+      {
+        duration: 5,
+        transcript: 'Short speech sample with no filler words.',
+        filler_count: 0,
+        posture_available: false,
+        average_rms: 2800,
+        wpm_std_dev: null,
+        pace_variance_available: false,
+      },
+      { toneScore: 80 }
+    );
+
+    expect(insufficient.paceVarianceAvailable).toBe(false);
+    expect(insufficient.consistencyPenalty).toBeNull();
+    expect(insufficient.pacingScore).toBeNull();
+    expect(insufficient.clarityScore).toBe(100);
+    expect(insufficient.overallScore).toBeGreaterThan(75);
+
+    const genuineZeroStd = computeScores(
+      {
+        duration: 10,
+        transcript: Array(24).fill('steady').join(' '),
+        filler_count: 0,
+        posture_available: false,
+        average_rms: 2800,
+        wpm_std_dev: 0,
+        pace_variance_available: true,
+      },
+      { toneScore: 80 }
+    );
+    expect(genuineZeroStd.paceVarianceAvailable).toBe(true);
+    expect(genuineZeroStd.consistencyPenalty).toBe(0);
+    expect(genuineZeroStd.pacingScore).toBeGreaterThanOrEqual(90);
   });
 
   it('integrates real fusion.py (incongruence_index), kinematic, and coherence outputs', () => {
@@ -195,7 +238,8 @@ describe('AI scoring calibration & real-shaped Phase 2 contracts', () => {
     });
 
     expect(withPhase2.phase2Integrated).toBe(true);
-    expect(withPhase2.structureScore).toBe(84);
+    expect(withPhase2.experimentalCoherenceScore).toBe(84);
+    expect(withPhase2.structureScore).toBeNull();
     expect(withPhase2.confidenceScore).toBeLessThan(withoutPhase2.confidenceScore);
   });
 

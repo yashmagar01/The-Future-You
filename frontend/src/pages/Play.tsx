@@ -303,7 +303,24 @@ export default function Play() {
 
         </div>
 
-
+        {/* How it works - quiet, clear */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+          {[
+            { step: '1', title: 'Pick a level', desc: 'Start where you are. Each level is a small confidence mission.' },
+            { step: '2', title: 'Do the mission', desc: 'Play the warm-up, then speak or record your take.' },
+            { step: '3', title: 'Get your score', desc: 'See what you did well and what to improve next.' },
+          ].map((item) => (
+            <div key={item.step} className="rounded-2xl border bg-card/70 px-4 py-4">
+              <div className="flex items-start gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-700 text-xs font-bold border border-emerald-500/20">{item.step}</span>
+                <div>
+                  <p className="text-sm font-semibold text-foreground">{item.title}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.desc}</p>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
 
         {/* Gamification Stats Strip */}
 

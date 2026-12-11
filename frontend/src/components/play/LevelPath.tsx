@@ -1,6 +1,6 @@
 ﻿import { motion } from 'framer-motion';
 
-import { Lock, Play, Star, Zap, Bot } from 'lucide-react';
+import { Lock, Play, Star, Zap, Bot, Check } from 'lucide-react';
 
 import {
 

@@ -16,7 +16,8 @@ import html2canvas from 'html2canvas';
 
 interface PacingData {
   time: string;
-  wpm: number;
+  wpm: number | null;
+  wpm_reliable?: boolean;
   confidence?: number;
 }
 
@@ -26,7 +27,7 @@ interface PacingGraphProps {
 
 interface TooltipProps {
   active?: boolean;
-  payload?: Array<{ value: number; name: string }>;
+  payload?: Array<{ value: number | null; name: string; payload?: { confidence?: number; wpm_reliable?: boolean } }>;
   label?: string;
 }
 
@@ -34,6 +35,22 @@ interface TooltipProps {
 const CustomTooltip = ({ active, payload, label }: TooltipProps) => {
   if (active && payload && payload.length) {
     const wpm = payload[0].value;
+    if (wpm == null || !Number.isFinite(wpm)) {
+      return (
+        <div className="bg-white p-4 border border-gray-200 shadow-xl rounded-xl backdrop-blur-sm">
+          <p className="text-xs font-medium text-gray-500 mb-2">Time Range</p>
+          <p className="text-sm font-bold text-gray-900 mb-3">{label}</p>
+          <div className="flex items-center justify-between gap-4 mb-2">
+            <span className="text-xs text-gray-500">Speaking Rate</span>
+            <span className="text-sm font-bold text-gray-500">Unavailable</span>
+          </div>
+          <div className="inline-flex items-center px-2 py-1 rounded-md text-xs font-semibold text-gray-600 bg-gray-100">
+            Window too short (&lt; 4s)
+          </div>
+        </div>
+      );
+    }
+
     let status = 'Optimal';
     let statusColor = 'text-green-600 bg-green-50';
     
@@ -214,6 +231,7 @@ const PacingGraph: React.FC<PacingGraphProps> = ({ data }) => {
           <Line
             type="monotone"
             dataKey="wpm"
+            connectNulls={false}
             stroke="url(#blueGradient)"
             strokeWidth={3}
             dot={{ 

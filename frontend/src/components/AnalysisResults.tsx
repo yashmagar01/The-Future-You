@@ -22,6 +22,9 @@ interface ClarityMetrics {
 
 interface PacingMetrics {
   score: number | null;
+  available?: boolean;
+  reliable_bucket_count?: number | null;
+  wpm_std_dev?: number | null;
   feedback: string;
   words_per_minute?: number;
 }
@@ -29,7 +32,8 @@ interface PacingMetrics {
 interface SentimentMetrics {
   score: string; // e.g., "Positive", "Confident", "Joy"
   confidence_level?: string;
-  structure_score?: number;
+  structure_score?: number | null;
+  experimental_coherence_score?: number | null;
   emotions?: { label: string; confidence: number }[];
 }
 
@@ -49,7 +53,10 @@ interface PostureMetrics {
 
 export interface TimelinePoint {
   time: string;
-  wpm?: number;
+  duration_seconds?: number;
+  wpm?: number | null;
+  wpm_reliable?: boolean;
+  wpm_unavailable_reason?: string;
   rms?: number;
   posture?: string;
 }
@@ -104,7 +111,7 @@ export interface AdvancedMetrics {
 export interface AnalysisData {
   video_id?: string;
   created_at?: string;
-  overall_score: number;
+  overall_score: number | null;
   metrics: AnalysisMetrics;
   advanced_metrics?: AdvancedMetrics;
   strengths?: string[];
@@ -287,11 +294,11 @@ const getCoachAdvice = (metrics: AnalysisMetrics, advanced?: AdvancedMetrics): s
 
 const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis, onSeek, videoNode, transcriptNode }) => {
   const confettiTriggered = useRef(false);
-  const overall_score = analysis?.overall_score ?? 0;
+  const overall_score = analysis?.overall_score ?? null;
 
   // Trigger confetti for high scores
   useEffect(() => {
-    if (analysis && overall_score >= 80 && !confettiTriggered.current) {
+    if (analysis && overall_score != null && overall_score >= 80 && !confettiTriggered.current) {
       confetti({
         particleCount: 150,
         spread: 70,
@@ -331,11 +338,14 @@ const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis, onSeek, vid
     typeof advanced_metrics.fusion.incongruence_index === 'number'
   );
   const clarityScore = metrics.clarity?.score ?? null;
-  const pacingScore = metrics.pacing?.score ?? null;
+  const pacingAvailable = metrics.pacing?.available !== false && metrics.pacing?.score != null;
+  const pacingScore = pacingAvailable ? (metrics.pacing?.score ?? null) : null;
   const postureAvailable = metrics.posture?.available !== false && metrics.posture?.score != null;
   const postureScore = postureAvailable ? (metrics.posture?.score ?? null) : null;
   const visibilityScore = metrics.posture?.details?.visibility_score;
-  const paceSummary = metrics.pacing?.feedback || (metrics.clarity?.wpm ? `${metrics.clarity.wpm} WPM` : 'Unavailable');
+  const paceSummary = !pacingAvailable
+    ? (metrics.pacing?.feedback || 'Insufficient observations')
+    : (metrics.pacing?.feedback || (metrics.clarity?.wpm ? `${metrics.clarity.wpm} WPM` : 'Unavailable'));
 
   const cleanTranscript = (transcript_summary || '').trim();
   const sentenceList = cleanTranscript ? (cleanTranscript.match(/[^.!?]+[.!?]+/g) || [cleanTranscript]) : [];
@@ -343,12 +353,11 @@ const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis, onSeek, vid
   const avgSentenceLength = sentenceList.length > 0 && totalWords > 0
     ? Math.round(totalWords / sentenceList.length)
     : undefined;
+  // Do not coerce unvalidated experimental sentence-similarity into a validated structure score.
   const resolvedStructureScore =
     metrics.structure_score ??
     metrics.sentiment?.structure_score ??
-    (advanced_metrics?.coherence?.flow_score != null && (advanced_metrics?.coherence?.coherence_timeline?.length ?? 0) > 0
-      ? Math.round(advanced_metrics.coherence.flow_score <= 1 ? advanced_metrics.coherence.flow_score * 100 : advanced_metrics.coherence.flow_score)
-      : null);
+    null;
 
   return (
     <div className="space-y-7 animate-in fade-in duration-500 font-sans tracking-tight">

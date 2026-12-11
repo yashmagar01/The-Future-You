@@ -562,16 +562,22 @@ async function processRecording(recording_id, video_path) {
                   },
                   pacing: {
                     score: scored.pacingScore,
-                    feedback: scored.pacingScore == null
+                    available: scored.paceVarianceAvailable,
+                    reliable_bucket_count: results.reliable_wpm_bucket_count ?? null,
+                    wpm_std_dev: results.wpm_std_dev ?? null,
+                    feedback: !scored.paceVarianceAvailable
+                      ? "Insufficient observations"
+                      : scored.pacingScore == null
                       ? "Unavailable"
                       : (scored.wpm < 120 ? "Too slow" : (scored.wpm > 160 ? "Too fast" : "Perfect")),
                     words_per_minute: scored.wpm,
-                    consistency_penalty: Math.round(scored.consistencyPenalty),
+                    consistency_penalty: scored.consistencyPenalty != null ? Math.round(scored.consistencyPenalty) : null,
                   },
                   sentiment: {
                     score: sentimentLabel,
                     confidence_level: detectedEmotions[0] ? `${detectedEmotions[0].confidence}%` : "Unavailable",
                     structure_score: scored.structureScore,
+                    experimental_coherence_score: scored.experimentalCoherenceScore ?? null,
                     emotions: detectedEmotions,
                   },
                   posture: {
@@ -588,9 +594,11 @@ async function processRecording(recording_id, video_path) {
                       : null,
                   },
                   scoring_model: {
-                    version: 'v2-4metric',
+                    version: 'v2.1-4metric',
                     weights: SCORE_WEIGHTS,
                     phase2_integrated: scored.phase2Integrated,
+                    pace_variance_available: scored.paceVarianceAvailable,
+                    structure_validated: false,
                   },
                   transcript: results.transcript,
                   word_timestamps: results.word_timestamps || [],
@@ -1405,6 +1413,7 @@ function buildRecordingAnalysisPayload(recordingRow, feedbackRow) {
     confidenceScore: feedbackRow.confidence_score ?? null,
     energyScore: feedbackRow.energy_score ?? null,
     structureScore: feedbackRow.structure_score ?? null,
+    experimentalCoherenceScore: insights?.sentiment?.experimental_coherence_score ?? null,
     fillerWordsCount: feedbackRow.filler_words_count ?? 0,
     stutterCount: feedbackRow.stutter_count ?? 0,
     wordsPerMinute: insights?.clarity?.wpm ?? insights?.pacing?.words_per_minute ?? 0,

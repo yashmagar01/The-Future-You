@@ -78,10 +78,26 @@ function computeScores(results, options = {}) {
   const fluencyScore = hasSpeech ? clampScore(100 * Math.exp(-0.15 * Math.max(0, dfm - 1))) : null;
 
   const rawPacingScore = hasSpeech ? 100 * Math.exp(-Math.pow(wpm - 145, 2) / (2 * Math.pow(50, 2))) : 0;
-  let consistencyPenalty = Number(results?.wpm_std_dev) || 0;
-  if (wpm >= 130 && wpm <= 170) consistencyPenalty = 0;
-  const pacingScore = hasSpeech ? Math.max(0, Math.round(rawPacingScore - consistencyPenalty)) : null;
-  const clarityScore = hasSpeech ? Math.round((fluencyScore + pacingScore) / 2) : null;
+  const hasPaceVariance =
+    hasSpeech &&
+    results?.wpm_std_dev !== null &&
+    results?.wpm_std_dev !== undefined &&
+    Number.isFinite(Number(results.wpm_std_dev)) &&
+    results?.pace_variance_available !== false;
+
+  let consistencyPenalty = null;
+  let pacingScore = null;
+  if (hasPaceVariance) {
+    consistencyPenalty = Number(results.wpm_std_dev);
+    if (wpm >= 130 && wpm <= 170) consistencyPenalty = 0;
+    pacingScore = Math.max(0, Math.round(rawPacingScore - consistencyPenalty));
+  }
+
+  // When pace variance is unavailable (< 2 reliable buckets), keep clarity grounded on measured fluency
+  // rather than averaging with null->0 or fabricating zero consistency penalty.
+  const clarityScore = hasSpeech
+    ? (pacingScore != null ? Math.round((fluencyScore + pacingScore) / 2) : fluencyScore)
+    : null;
 
   // Phase 1 posture (only trust when posture_available is not explicitly false and score is numeric)
   const hasPhase1Posture =
@@ -141,7 +157,8 @@ function computeScores(results, options = {}) {
   const hasAudioSignal = typeof results?.average_rms === 'number' && Number.isFinite(results.average_rms) && results.average_rms > 0;
   const energyScore = hasAudioSignal ? calculateEnergyScore(results.average_rms) : null;
 
-  // Coherence / structure score: require real >=2-sentence Phase 2 output without errors or notes.
+  // Experimental sentence-similarity signal (adjacent cosine via all-MiniLM-L6-v2).
+  // Retained strictly as an experimental coherence metric, NOT reported as a validated structure score.
   const hasRealCoherence =
     adv?.coherence &&
     !adv.coherence.error &&
@@ -152,13 +169,16 @@ function computeScores(results, options = {}) {
     Array.isArray(adv.coherence.coherence_timeline) &&
     adv.coherence.coherence_timeline.length > 0;
 
-  let structureScore = null;
+  let experimentalCoherenceScore = null;
   if (hasRealCoherence) {
     const rawFlow = adv.coherence.flow_score;
-    structureScore = clampScore(rawFlow <= 1 ? rawFlow * 100 : rawFlow);
-  } else if (typeof options.phase1StructureScore === 'number' && Number.isFinite(options.phase1StructureScore)) {
-    structureScore = clampScore(options.phase1StructureScore);
+    experimentalCoherenceScore = clampScore(rawFlow <= 1 ? rawFlow * 100 : rawFlow);
   }
+
+  const structureScore =
+    typeof options.validatedStructureScore === 'number' && Number.isFinite(options.validatedStructureScore)
+      ? clampScore(options.validatedStructureScore)
+      : null;
 
   // Canonical 4-metric weighted overall score; re-normalize weights across genuinely measured components.
   const activeComponents = [
@@ -188,12 +208,14 @@ function computeScores(results, options = {}) {
     wpm,
     fluencyScore,
     pacingScore,
+    paceVarianceAvailable: hasPaceVariance,
     consistencyPenalty,
     clarityScore,
     confidenceScore,
     toneScore,
     energyScore,
     structureScore,
+    experimentalCoherenceScore,
     overallScore,
     alignmentScore,
     centeringScore,

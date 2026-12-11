@@ -29,29 +29,29 @@ const CoherenceGraph: React.FC<CoherenceGraphProps> = ({ timeline, averageScore 
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-lg">
               <Brain className="w-5 h-5 text-purple-500" />
-              Logic Flow
+              Sentence Similarity (Experimental)
             </CardTitle>
-            <CardDescription>Sentence-by-sentence coherence analysis</CardDescription>
+            <CardDescription>Experimental: adjacent cosine overlap (not a validated structure score)</CardDescription>
           </div>
           <div className="text-right">
             <div className="text-2xl font-bold text-purple-600">
-              {Math.round(averageScore * 100)}
+              {averageScore.toFixed(2)}
             </div>
             <div className="text-xs text-muted-foreground flex items-center justify-end gap-1">
               {trend > 5 ? (
                 <>
                   <ArrowUpRight className="w-3 h-3 text-green-500" />
-                  <span className="text-green-500">Improving Flow</span>
+                  <span className="text-green-500">Higher Overlap</span>
                 </>
               ) : trend < -5 ? (
                 <>
                   <ArrowDownRight className="w-3 h-3 text-amber-500" />
-                  <span className="text-amber-500">Losing Focus</span>
+                  <span className="text-amber-500">Topic Shift</span>
                 </>
               ) : (
                 <>
                   <Minus className="w-3 h-3 text-muted-foreground" />
-                  <span className="text-muted-foreground">Steady</span>
+                  <span className="text-muted-foreground">Cosine Avg</span>
                 </>
               )}
             </div>

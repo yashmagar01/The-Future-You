@@ -140,8 +140,9 @@ function InsightBar({ level }: { level: Conf | 'Limited' }) {
 export default function ExportReport(props: ExportReportProps) {
   const { analysis, takeaways, transcript, recordingTitle, recordingDate, recordingDuration, actionItems, sentimentData, pngRef, pdfRef } = props;
   const score = analysis?.overall_score ?? 0;
-  const clarity = analysis?.metrics?.clarity?.score ?? 0;
-  const pacing = analysis?.metrics?.pacing?.score ?? 0;
+  const clarity: number | null = analysis?.metrics?.clarity?.score ?? null;
+  const pacingAvailable = analysis?.metrics?.pacing?.available !== false && analysis?.metrics?.pacing?.score != null;
+  const pacing: number | null = pacingAvailable ? (analysis?.metrics?.pacing?.score ?? null) : null;
   const postureAvailable = analysis?.metrics?.posture?.available !== false && analysis?.metrics?.posture?.score != null;
   const posture: number | null = postureAvailable ? (analysis?.metrics?.posture?.score ?? null) : null;
   const dominant = analysis?.metrics?.sentiment?.score ?? sentimentData?.[0]?.label ?? 'Neutral';
@@ -152,12 +153,12 @@ export default function ExportReport(props: ExportReportProps) {
       subtitle: fillerCount === 0 ? 'Kept your speech completely clean' : `${fillerCount} filler word${fillerCount === 1 ? '' : 's'} detected`,
     },
     {
-      title: pacing >= 75 ? 'Steady Pace' : 'Active Pacing',
+      title: pacing == null ? 'Pacing Pending' : pacing >= 75 ? 'Steady Pace' : 'Active Pacing',
       subtitle: analysis?.metrics?.pacing?.feedback || 'Measured pacing progression',
     },
     {
-      title: clarity >= 75 ? 'Clear Delivery' : 'Reflective Focus',
-      subtitle: `Clarity measured at ${clarity}/100`,
+      title: (clarity ?? 0) >= 75 ? 'Clear Delivery' : 'Reflective Focus',
+      subtitle: clarity != null ? `Clarity measured at ${clarity}/100` : 'Clarity unavailable',
     },
   ];
   const scoreBand =
@@ -178,7 +179,7 @@ export default function ExportReport(props: ExportReportProps) {
   const structureScore: number | null = analysis?.metrics?.structure_score ?? null;
   const structureRows = [
     { label: 'Structure Flow', value: structureScore != null ? Math.min(100, structureScore) : null },
-    { label: 'Clarity Control', value: Math.min(100, clarity) },
+    { label: 'Clarity Control', value: clarity != null ? Math.min(100, clarity) : null },
     { label: 'Low Filler Rate', value: Math.max(20, 100 - fillerCount * 8) },
   ];
   const strengths = takeaways.filter((_, i) => i % 2 === 0).slice(0, 3);
@@ -193,8 +194,8 @@ export default function ExportReport(props: ExportReportProps) {
   const durSec = recordingDuration ?? (transcript.length ? Math.max(...transcript.map((t) => t.time)) + 30 : 0);
   const verdict = score >= 80 ? 'Strong communicator' : score >= 70 ? 'Better than Average' : score >= 50 ? 'Building Momentum' : 'Early Stage';
   const overallConf: Conf | 'Limited' = words < 15 || durSec < 30 ? 'Limited' : words < 40 || durSec < 60 ? 'Medium' : 'High';
-  const clarityConf: Conf = !analysis?.metrics?.clarity ? 'Insufficient' : words < 15 ? 'Insufficient' : words < 40 ? 'Low' : words < 80 ? 'Medium' : 'High';
-  const pacingConf: Conf = analysis?.metrics?.pacing == null ? 'Insufficient' : !durSec || durSec < 20 ? 'Insufficient' : durSec < 60 ? 'Medium' : 'High';
+  const clarityConf: Conf = clarity == null ? 'Insufficient' : words < 15 ? 'Insufficient' : words < 40 ? 'Low' : words < 80 ? 'Medium' : 'High';
+  const pacingConf: Conf = pacing == null ? 'Insufficient' : !durSec || durSec < 9 ? 'Insufficient' : durSec < 60 ? 'Medium' : 'High';
   const structureConf: Conf = words < 15 ? 'Insufficient' : words < 40 ? 'Low' : 'Medium';
   const emotionConf: Conf = words < 15 || sentimentData.length < 2 ? 'Insufficient' : sentimentData.length < 4 || words < 40 ? 'Low' : 'Medium';
   const postureConf: Conf = !postureAvailable ? 'Insufficient' : 'High';
@@ -207,7 +208,7 @@ export default function ExportReport(props: ExportReportProps) {
     { label: 'Coherence', state: structureScore != null ? 'Measured' : 'Unavailable', ok: structureScore != null },
   ];
   const commRows = [
-    { m: 'Speaking Speed', s: pacing < 60 ? 'Too fast' : pacing < 80 ? 'Moderate' : 'Excellent', good: pacing >= 70 },
+    { m: 'Speaking Speed', s: pacing == null ? 'Unavailable' : pacing < 60 ? 'Too fast' : pacing < 80 ? 'Moderate' : 'Excellent', good: (pacing ?? 0) >= 70 },
     { m: 'Pause Usage', s: words < 40 ? 'Limited' : 'Moderate', good: words >= 40 },
     { m: 'Structure Flow', s: structureScore == null ? 'Unavailable' : structureScore >= 75 ? 'Strong' : structureScore >= 60 ? 'Moderate' : 'Limited', good: (structureScore ?? 0) >= 70 },
     { m: 'Filler Words', s: fillerCount <= 3 ? 'Excellent' : fillerCount <= 6 ? 'Moderate' : 'Needs work', good: fillerCount <= 3 },
@@ -235,7 +236,7 @@ export default function ExportReport(props: ExportReportProps) {
           <div style={{ width: 270, textAlign: 'center' }}><SemiGauge score={score} size={250} /><div style={{ marginTop: -7, display: 'inline-block', background: '#DCF9E9', color: '#078C5C', borderRadius: 22, padding: '8px 19px', fontSize: 14, fontWeight: 800 }}>{score >= 70 ? 'Solid Delivery' : 'Building Momentum'}</div></div>
           <div style={{ width: 210, padding: 18, borderRadius: 18, background: '#EAF8F2', color: '#1F2937', fontSize: 14, lineHeight: 1.45, fontStyle: 'italic' }}>“{takeaways[0] || 'Keep building on your measured speaking strengths!'}”</div>
         </div>
-        <div style={{ display: 'flex', gap: 15, marginBottom: 15 }}>{metrics.map((metric, index) => { const isUnavail = metric.value == null; const numeric = metric.value ?? 0; const good = numeric >= 70; const accent = isUnavail ? '#94A3B8' : good ? '#16C784' : '#EF4444'; const icon = ['♩', '〰', '♙'][index]; return <div key={metric.label} style={{ ...card, flex: 1, height: 142, boxSizing: 'border-box', padding: 17, borderColor: isUnavail || good ? '#E8F0EC' : '#FDE2E2', background: isUnavail || good ? '#FFFFFF' : '#FFF9F9' }}><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><div style={{ width: 37, height: 37, display: 'grid', placeItems: 'center', borderRadius: '50%', color: accent, background: isUnavail ? '#F1F5F9' : good ? '#EAF8F2' : '#FEECEC', fontSize: 21 }}>{icon}</div><div style={{ fontSize: 17, fontWeight: 800 }}>{metric.label}<div style={{ marginTop: 4, color: accent, fontSize: 10, letterSpacing: 1.2 }}>{isUnavail ? 'UNAVAILABLE' : good ? 'EXCELLENT' : 'NEEDS WORK'}</div></div><div style={{ marginLeft: 'auto', color: accent, fontSize: 28, fontWeight: 800 }}>{isUnavail ? '—' : numeric}<span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 500 }}>{isUnavail ? '' : ' /100'}</span></div></div><div style={{ height: 9, overflow: 'hidden', borderRadius: 8, background: '#E8F0EC', marginTop: 16 }}><div style={{ height: '100%', width: `${isUnavail ? 0 : numeric}%`, borderRadius: 8, background: accent }} /></div><div style={{ marginTop: 10, fontSize: 11.5, color: '#64748B' }}>{metric.label === 'Clarity' ? 'Measured fluency and filler control.' : metric.label === 'Pacing' ? 'Measured speaking pace stability.' : postureAvailable ? 'Frame centering and posture alignment.' : 'Camera posture telemetry unavailable.'}</div></div>; })}</div>
+        <div style={{ display: 'flex', gap: 15, marginBottom: 15 }}>{metrics.map((metric, index) => { const isUnavail = metric.value == null; const numeric = metric.value ?? 0; const good = numeric >= 70; const accent = isUnavail ? '#94A3B8' : good ? '#16C784' : '#EF4444'; const icon = ['♩', '〰', '♙'][index]; return <div key={metric.label} style={{ ...card, flex: 1, height: 142, boxSizing: 'border-box', padding: 17, borderColor: isUnavail || good ? '#E8F0EC' : '#FDE2E2', background: isUnavail || good ? '#FFFFFF' : '#FFF9F9' }}><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><div style={{ width: 37, height: 37, display: 'grid', placeItems: 'center', borderRadius: '50%', color: accent, background: isUnavail ? '#F1F5F9' : good ? '#EAF8F2' : '#FEECEC', fontSize: 21 }}>{icon}</div><div style={{ fontSize: 17, fontWeight: 800 }}>{metric.label}<div style={{ marginTop: 4, color: accent, fontSize: 10, letterSpacing: 1.2 }}>{isUnavail ? 'UNAVAILABLE' : good ? 'EXCELLENT' : 'NEEDS WORK'}</div></div><div style={{ marginLeft: 'auto', color: accent, fontSize: 28, fontWeight: 800 }}>{isUnavail ? '—' : numeric}<span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 500 }}>{isUnavail ? '' : ' /100'}</span></div></div><div style={{ height: 9, overflow: 'hidden', borderRadius: 8, background: '#E8F0EC', marginTop: 16 }}><div style={{ height: '100%', width: `${isUnavail ? 0 : numeric}%`, borderRadius: 8, background: accent }} /></div><div style={{ marginTop: 10, fontSize: 11.5, color: '#64748B' }}>{metric.label === 'Clarity' ? (isUnavail ? 'Vocal fluency telemetry unavailable.' : 'Measured fluency and filler control.') : metric.label === 'Pacing' ? (isUnavail ? 'Insufficient speech windows for pacing stability.' : 'Measured speaking pace stability.') : postureAvailable ? 'Frame centering and posture alignment.' : 'Camera posture telemetry unavailable.'}</div></div>; })}</div>
         <div style={{ ...card, height: 130, boxSizing: 'border-box', padding: '19px 24px', background: 'linear-gradient(110deg,#FFFFFF,#ECFBF4)', borderLeft: '4px solid #16C784', display: 'flex', alignItems: 'center', marginBottom: 15 }}><div style={{ flex: 1 }}><div style={{ fontSize: 20, fontWeight: 800, marginBottom: 10 }}>⚡ &nbsp;Key Takeaways</div>{takeaways.slice(0, 3).map((takeaway) => <div key={takeaway} style={{ color: '#334155', fontSize: 12.5, marginTop: 5 }}><span style={{ color: '#16C784', fontWeight: 900, marginRight: 9 }}>●</span>{takeaway}</div>)}</div><div style={{ width: 250, borderLeft: '1px solid #BFEEDA', paddingLeft: 20, color: '#334155', fontSize: 14, fontStyle: 'italic', lineHeight: 1.45 }}>“Small improvements in pacing and posture can make your message even more powerful.”</div></div>
         <div style={{ ...card, height: 193, boxSizing: 'border-box', padding: '16px 24px', marginBottom: 15 }}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><div><div style={{ fontSize: 19, fontWeight: 800 }}>▥ &nbsp;Emotional Tone</div><div style={{ marginTop: 3, fontSize: 11.5, color: '#6B7280' }}>Multi-emotion analysis across your reflection</div></div><div style={{ borderRadius: 20, padding: '8px 14px', color: '#078C5C', background: '#EAF8F2', fontSize: 12, fontWeight: 800 }}>{dominant} · {score}%</div></div><div style={{ display: 'flex', gap: 10, alignItems: 'stretch', marginTop: 8 }}><div style={{ width: 50, paddingTop: 19, fontSize: 10, color: '#64748B', lineHeight: 3.1 }}>Positive<br />Neutral<br />Negative</div><div style={{ flex: 1 }}><ToneChart data={sentimentData} w={800} h={90} /><div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748B', fontSize: 10 }}>{sentimentData.filter((_, i) => i === 0 || i === sentimentData.length - 1 || i === Math.floor(sentimentData.length / 2)).map(point => <span key={point.time}>{point.time}</span>)}</div></div></div></div>
         <div style={{ ...card, height: 88, boxSizing: 'border-box', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 15, background: '#F5FCF8', marginBottom: 15 }}><div style={{ minWidth: 212 }}><div style={{ fontSize: 18, fontWeight: 800 }}>🏆 &nbsp;Biggest Wins</div><div style={{ fontSize: 11, color: '#6B7280', marginTop: 3 }}>What you did really well</div></div>{biggestWins.map((win) => <div key={win.title} style={{ flex: 1, display: 'flex', gap: 10, alignItems: 'center', background: '#fff', borderRadius: 12, padding: '10px 11px', border: '1px solid #E8F0EC' }}><span style={{ color: '#078C5C', fontWeight: 900, fontSize: 18 }}>✓</span><div><div style={{ fontWeight: 800, fontSize: 12 }}>{win.title}</div><div style={{ fontSize: 10.5, color: '#6B7280' }}>{win.subtitle}</div></div></div>)}</div>
@@ -430,7 +431,7 @@ export default function ExportReport(props: ExportReportProps) {
           <div style={{ display: 'flex', gap: 16, marginTop: 16 }}>
             <div style={{ ...pdfCard, flex: 1 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ fontSize: 15, fontWeight: 800 }}>Clarity · {clarity}/100</div>
+                <div style={{ fontSize: 15, fontWeight: 800 }}>Clarity · {clarity != null ? `${clarity}/100` : 'Unavailable'}</div>
                 <ConfBadge level={clarityConf} />
               </div>
               <div style={{ marginTop: 10 }}>
@@ -441,12 +442,12 @@ export default function ExportReport(props: ExportReportProps) {
             </div>
             <div style={{ ...pdfCard, flex: 1 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ fontSize: 15, fontWeight: 800 }}>Pacing · {pacing}/100</div>
+                <div style={{ fontSize: 15, fontWeight: 800 }}>Pacing · {pacing != null ? `${pacing}/100` : 'Unavailable'}</div>
                 <ConfBadge level={pacingConf} />
               </div>
               <div style={{ marginTop: 10 }}>
-                {pacingConf === 'Insufficient'
-                  ? <Insufficient body="Recording duration was too short to detect a reliable speaking rhythm." need="Record at least 30 seconds to unlock pacing analysis." />
+                {pacingConf === 'Insufficient' || pacing == null
+                  ? <Insufficient body="Insufficient reliable speech windows to evaluate speaking rhythm." need="Record longer reflections (at least two 4s+ speech windows) to unlock pacing analysis." />
                   : <div style={{ fontSize: 12.5, color: '#475569', lineHeight: 1.5 }}>{pacing < 60 ? 'You rush lists and transitions. Slowing 10% on key points will land them harder.' : 'Steady, natural pace - easy to follow.'}</div>}
               </div>
             </div>

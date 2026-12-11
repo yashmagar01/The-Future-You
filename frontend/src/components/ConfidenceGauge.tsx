@@ -3,13 +3,16 @@ import { RadialBarChart, RadialBar, PolarAngleAxis, ResponsiveContainer } from '
 import { Trophy } from 'lucide-react';
 
 interface ConfidenceGaugeProps {
-  score: number;
+  score: number | null;
 }
 
 const ConfidenceGauge: React.FC<ConfidenceGaugeProps> = ({ score }) => {
-  const data = [{ name: 'Confidence', value: score, fill: '#10b981' }];
+  const isAvailable = typeof score === 'number' && Number.isFinite(score);
+  const numericScore = isAvailable ? score : 0;
+  const data = [{ name: 'Confidence', value: numericScore, fill: isAvailable ? '#10b981' : '#cbd5e1' }];
 
-  const getPerformanceTier = (s: number) => {
+  const getPerformanceTier = (s: number | null) => {
+    if (s == null || !Number.isFinite(s)) return "Insufficient Data";
     if (s >= 90) return "Strong Performance";
     if (s >= 80) return "Solid Delivery";
     if (s >= 70) return "Developing Fluency";
@@ -55,8 +58,8 @@ const ConfidenceGauge: React.FC<ConfidenceGaugeProps> = ({ score }) => {
         </ResponsiveContainer>
         
         <div className="absolute inset-0 flex flex-col items-center justify-center pt-8">
-          <span className="text-[56px] font-black text-gray-900 tracking-tighter leading-none">{score}</span>
-          <span className="text-[13px] text-gray-400 font-bold uppercase tracking-widest mt-1">/ 100</span>
+          <span className="text-[56px] font-black text-gray-900 tracking-tighter leading-none">{isAvailable ? numericScore : '—'}</span>
+          <span className="text-[13px] text-gray-400 font-bold uppercase tracking-widest mt-1">{isAvailable ? '/ 100' : 'UNAVAILABLE'}</span>
         </div>
       </div>
 

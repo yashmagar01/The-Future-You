@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="tfy_preferences.xml"/>
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="tfy_preferences.xml"/>
+        <include domain="database" path="thefutureyou.db"/>
+    </device-transfer>
+</data-extraction-rules>

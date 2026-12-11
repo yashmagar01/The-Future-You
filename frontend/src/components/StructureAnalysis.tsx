@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Brain, CheckCircle, AlertCircle, HelpCircle, ChevronDown, ChevronUp, TrendingUp, TrendingDown, Sparkles } from 'lucide-react';
 
 interface StructureAnalysisProps {
-  score: number;
+  score: number | null;
   previousScore?: number;
   details?: {
     sentenceLength?: number;
@@ -16,25 +16,28 @@ const StructureAnalysis: React.FC<StructureAnalysisProps> = ({
   previousScore,
   details = {}
 }) => {
-  const [expanded, setExpanded] = useState(true);
+  const numericScore = typeof score === 'number' ? score : 0;
+  const isAvailable = typeof score === 'number';
 
-  let zone = 'Rambling';
+  let zone = isAvailable ? 'Rambling' : 'Unavailable';
   let colorClasses = {
-    bg: 'bg-red-500',
-    text: 'text-red-600',
-    bgLight: 'bg-red-50',
-    border: 'border-red-200',
-    gradient: 'from-red-400 to-red-600',
+    bg: isAvailable ? 'bg-red-500' : 'bg-gray-400',
+    text: isAvailable ? 'text-red-600' : 'text-gray-500',
+    bgLight: isAvailable ? 'bg-red-50' : 'bg-gray-100',
+    border: isAvailable ? 'border-red-200' : 'border-gray-200',
+    gradient: isAvailable ? 'from-red-400 to-red-600' : 'from-gray-300 to-gray-400',
   };
-  let icon = <AlertCircle className="w-6 h-6 text-red-500" />;
-  let feedback = "Try shorter sentences and clearer transitions.";
+  let icon = <AlertCircle className={`w-6 h-6 ${isAvailable ? 'text-red-500' : 'text-gray-400'}`} />;
+  let feedback = isAvailable
+    ? "Try shorter sentences and clearer transitions."
+    : "Thought structure score was not generated for this recording.";
   let tips = [
     "Break long sentences into 2-3 shorter ones",
     "Use transitional phrases like 'However', 'Moreover', 'Furthermore'",
     "Aim for 12-15 words per sentence on average"
   ];
 
-  if (score >= 80) {
+  if (isAvailable && numericScore >= 80) {
     zone = 'Crystal Clear';
     colorClasses = {
       bg: 'bg-green-500',
@@ -50,7 +53,7 @@ const StructureAnalysis: React.FC<StructureAnalysisProps> = ({
       "Your transitions are smooth and natural",
       "Keep using clear, concise language"
     ];
-  } else if (score >= 60) {
+  } else if (isAvailable && numericScore >= 60) {
     zone = 'Followable';
     colorClasses = {
       bg: 'bg-yellow-500',
@@ -68,12 +71,9 @@ const StructureAnalysis: React.FC<StructureAnalysisProps> = ({
     ];
   }
 
-  const change = previousScore ? score - previousScore : 0;
-  const changePercent = previousScore ? ((change / previousScore) * 100).toFixed(1) : '0';
-
   const radius = 70;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (score / 100) * circumference;
+  const offset = circumference - (numericScore / 100) * circumference;
 
   return (
     <div className="bg-white rounded-[20px] p-6 lg:p-8 relative overflow-hidden font-sans tracking-tight">
@@ -107,7 +107,7 @@ const StructureAnalysis: React.FC<StructureAnalysisProps> = ({
               cx="80"
               cy="80"
               r={radius}
-              stroke={score >= 80 ? '#16C784' : score >= 60 ? '#F59E0B' : '#EF4444'}
+              stroke={!isAvailable ? '#CBD5E1' : numericScore >= 80 ? '#16C784' : numericScore >= 60 ? '#F59E0B' : '#EF4444'}
               strokeWidth="10"
               fill="transparent"
               strokeDasharray={circumference}
@@ -119,7 +119,7 @@ const StructureAnalysis: React.FC<StructureAnalysisProps> = ({
           
           <div className="absolute inset-0 flex flex-col items-center justify-center pb-2">
             <span className={`text-[46px] font-black tracking-tighter ${colorClasses.text}`}>
-              {score}
+              {isAvailable ? numericScore : '—'}
             </span>
           </div>
         </div>
@@ -155,13 +155,14 @@ const StructureAnalysis: React.FC<StructureAnalysisProps> = ({
                   <div className="flex items-center justify-between text-[15px]">
                     <span className="text-gray-600 font-medium">Avg Sentence Length</span>
                     <span className="font-bold text-gray-900">
-                      {details.sentenceLength || 18} words {details.sentenceLength && details.sentenceLength <= 15 ? '✓' : ''}
+                      {details.sentenceLength != null ? `${details.sentenceLength} words` : 'Unavailable'}
+                      {details.sentenceLength != null && details.sentenceLength <= 15 ? ' ✓' : ''}
                     </span>
                   </div>
                   <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
                     <div 
                       className={`h-full bg-gradient-to-r ${colorClasses.gradient} transition-all duration-1000`}
-                      style={{ width: `${Math.min(100, ((details.sentenceLength || 18) / 25) * 100)}%` }}
+                      style={{ width: `${details.sentenceLength != null ? Math.min(100, (details.sentenceLength / 25) * 100) : 0}%` }}
                     />
                   </div>
                 </div>
@@ -170,13 +171,14 @@ const StructureAnalysis: React.FC<StructureAnalysisProps> = ({
                   <div className="flex items-center justify-between text-[15px]">
                     <span className="text-gray-600 font-medium">Transition Words</span>
                     <span className="font-bold text-gray-900">
-                      {details.transitions || 8} used {details.transitions && details.transitions >= 15 ? '✓' : ''}
+                      {details.transitions != null ? `${details.transitions} used` : 'Not measured'}
+                      {details.transitions != null && details.transitions >= 15 ? ' ✓' : ''}
                     </span>
                   </div>
                   <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
                     <div 
                       className={`h-full bg-gradient-to-r ${colorClasses.gradient} transition-all duration-1000`}
-                      style={{ width: `${Math.min(100, ((details.transitions || 8) / 20) * 100)}%` }}
+                      style={{ width: `${details.transitions != null ? Math.min(100, (details.transitions / 20) * 100) : 0}%` }}
                     />
                   </div>
                 </div>
@@ -185,13 +187,14 @@ const StructureAnalysis: React.FC<StructureAnalysisProps> = ({
                   <div className="flex items-center justify-between text-[15px]">
                     <span className="text-gray-600 font-medium">Filler Phrases</span>
                     <span className="font-bold text-gray-900">
-                      {details.fillerPhrases || 23} detected {details.fillerPhrases && details.fillerPhrases < 10 ? '✓' : ''}
+                      {details.fillerPhrases != null ? `${details.fillerPhrases} detected` : 'Unavailable'}
+                      {details.fillerPhrases != null && details.fillerPhrases < 10 ? ' ✓' : ''}
                     </span>
                   </div>
                   <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
                     <div 
                       className="h-full bg-[#EF4444] transition-all duration-1000"
-                      style={{ width: `${Math.min(100, ((details.fillerPhrases || 23) / 50) * 100)}%` }}
+                      style={{ width: `${details.fillerPhrases != null ? Math.min(100, (details.fillerPhrases / 50) * 100) : 0}%` }}
                     />
                   </div>
                 </div>

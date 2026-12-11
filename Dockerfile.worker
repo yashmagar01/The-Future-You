@@ -30,15 +30,12 @@ COPY backend/local-processor/requirements.txt ./requirements.txt
 COPY backend/ai_engine/requirements.txt ./ai_engine_requirements.txt
 
 RUN pip3 install --no-cache-dir -r requirements.txt
-# ai_engine deps: install what we can, skip failures (some need GPU)
-RUN pip3 install --no-cache-dir numpy pandas librosa praat-parselmouth \
-    scikit-learn sentence-transformers || true
-RUN pip3 install --no-cache-dir mediapipe==0.10.9 opencv-python-headless || true
-RUN pip3 install --no-cache-dir spacy || true
+RUN pip3 install --no-cache-dir -r ai_engine_requirements.txt
 
 # ---- Node.js dependencies ----
-COPY backend/local-processor/package*.json ./
-RUN npm ci --omit=dev
+RUN corepack enable
+COPY backend/local-processor/package.json backend/local-processor/pnpm-lock.yaml ./
+RUN pnpm install --prod --frozen-lockfile
 
 # ---- Application source ----
 # Copy both local-processor (runs as the worker root) and ai_engine

@@ -143,7 +143,7 @@ serve(async (req: Request) => {
         .from("recordings")
         .update({ priority: newPriority })
         .eq("user_id", userId)
-        .eq("status", "pending"); // Only update pending recordings
+        .in("status", ["pending", "uploaded"]); // Support both legacy and queued recordings
 
       if (recordingsError) {
         console.error("Warning: Could not update recordings priority:", recordingsError);

@@ -61,13 +61,23 @@ export async function assembleClientContext(userId: string, task?: CompanionTask
       .order('created_at', { ascending: false })
       .limit(1);
 
+    interface FeedbackItem {
+      overall_score?: number;
+      clarity_score?: number;
+      pace_score?: number;
+      tone_score?: number;
+      confidence_score?: number;
+      strengths?: string[];
+      improvements?: string[];
+    }
+
     if (
       recentRecordings &&
       recentRecordings.length > 0 &&
       recentRecordings[0].feedback &&
-      (recentRecordings[0].feedback as any[]).length > 0
+      (recentRecordings[0].feedback as FeedbackItem[]).length > 0
     ) {
-      const fb = (recentRecordings[0].feedback as any[])[0];
+      const fb = (recentRecordings[0].feedback as FeedbackItem[])[0];
       context.recentScores = {
         overall: fb.overall_score || 0,
         clarity: fb.clarity_score || 0,

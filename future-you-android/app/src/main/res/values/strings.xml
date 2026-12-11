@@ -1,0 +1,125 @@
+<resources>
+    <string name="app_name">The Future You</string>
+
+    <!-- Onboarding - Step 0: Welcome -->
+    <string name="onboarding_welcome_title">Welcome to The Future You</string>
+    <string name="onboarding_welcome_subtitle">Practice, improve, repeat. We\'ll craft short prompts you can actually speak. Takes 60–90s.</string>
+    <string name="onboarding_get_started">Get started</string>
+
+    <!-- Onboarding - Step 1: Role & Goal -->
+    <string name="onboarding_role_title">What describes you best?</string>
+    <string name="onboarding_role_student">Student (school/college)</string>
+    <string name="onboarding_role_job_seeker">Job seeker</string>
+    <string name="onboarding_role_competitive">Competitive exam aspirant</string>
+    <string name="onboarding_role_public_speaker">Public speaker / Presenter</string>
+    <string name="onboarding_role_content_creator">Content creator (YouTuber/vlogger)</string>
+    <string name="onboarding_role_professional">Professional (manager/sales)</string>
+    <string name="onboarding_role_personal">Personal development / journaler</string>
+    <string name="onboarding_role_other">Other</string>
+
+    <string name="onboarding_goal_title">What\'s your primary goal?</string>
+    <string name="onboarding_goal_confidence">Build confidence</string>
+    <string name="onboarding_goal_clarity">Improve clarity/pronunciation</string>
+    <string name="onboarding_goal_interviews">Ace interviews</string>
+    <string name="onboarding_goal_presentations">Prepare presentations</string>
+    <string name="onboarding_goal_storytelling">Improve storytelling</string>
+    <string name="onboarding_goal_journaling">Daily journaling</string>
+    <string name="onboarding_goal_nervousness">Reduce nervousness</string>
+    <string name="onboarding_goal_other">Other</string>
+
+    <!-- Onboarding - Step 2: Topics -->
+    <string name="onboarding_topics_title">Pick 2–4 topics you\'d like to practice</string>
+    <string name="onboarding_topic_daily_life">Daily life / personal story</string>
+    <string name="onboarding_topic_course">Course / class topic</string>
+    <string name="onboarding_topic_technical">Technical / project explanation</string>
+    <string name="onboarding_topic_mock_interview_hr">Mock interview (HR)</string>
+    <string name="onboarding_topic_mock_interview_tech">Mock technical interview</string>
+    <string name="onboarding_topic_current_affairs">Current affairs / opinion</string>
+    <string name="onboarding_topic_elevator_pitch">Elevator pitch / career summary</string>
+    <string name="onboarding_topic_motivational">Motivational / storytelling</string>
+    <string name="onboarding_topic_product_demo">Product demo / sales pitch</string>
+    <string name="onboarding_topic_impromptu">Random impromptu</string>
+    <string name="onboarding_topic_custom">Custom topic</string>
+
+    <!-- Onboarding - Step 3: Speaking Style -->
+    <string name="onboarding_style_title">How do you want to sound?</string>
+    <string name="onboarding_style_casual">Casual chat</string>
+    <string name="onboarding_style_formal">Clear &amp; formal</string>
+    <string name="onboarding_style_warm">Warm &amp; friendly</string>
+    <string name="onboarding_style_assertive">Assertive &amp; concise</string>
+    <string name="onboarding_style_storytelling">Storytelling / emotive</string>
+
+    <string name="onboarding_comfort_title">How comfortable are you on camera?</string>
+    <string name="onboarding_comfort_very">Very comfortable</string>
+    <string name="onboarding_comfort_somewhat">Somewhat comfortable</string>
+    <string name="onboarding_comfort_shy">Shy / anxious</string>
+
+    <string name="onboarding_length_title">Typical recording length</string>
+    <string name="onboarding_length_1">1 minute</string>
+    <string name="onboarding_length_2">2 minutes</string>
+    <string name="onboarding_length_3">3 minutes</string>
+    <string name="onboarding_length_5">5+ minutes</string>
+
+    <!-- Onboarding - Step 4: Languages -->
+    <string name="onboarding_languages_title">Languages you speak</string>
+    <string name="onboarding_lang_english">English</string>
+    <string name="onboarding_lang_hindi">Hindi</string>
+    <string name="onboarding_lang_marathi">Marathi</string>
+    <string name="onboarding_lang_other">Other</string>
+
+    <!-- Onboarding - Completion -->
+    <string name="onboarding_complete_title">You\'re all set!</string>
+    <string name="onboarding_complete_subtitle">Your personalized prompts are ready. Let\'s do your first recording.</string>
+    <string name="onboarding_start_recording">Start recording</string>
+
+    <!-- Common -->
+    <string name="continue_action">Continue</string>
+    <string name="skip">Skip</string>
+    <string name="back">Back</string>
+    <string name="next">Next</string>
+    <string name="done">Done</string>
+    <string name="optional">Optional</string>
+    <string name="required">Required</string>
+
+    <!-- Recording Screen -->
+    <string name="recording_title">Record your reflection</string>
+    <string name="recording_prompt">Your prompt will appear here</string>
+    <string name="recording_timer_ready">Tap to start</string>
+    <string name="recording_timer_recording">Recording…</string>
+    <string name="recording_timer_paused">Paused</string>
+    <string name="recording_retake">Retake</string>
+    <string name="recording_save">Save</string>
+    <string name="recording_permission_mic">Microphone permission needed to record</string>
+
+    <!-- Analysis Screen -->
+    <string name="analysis_title">Your Analysis</string>
+    <string name="analysis_score_confidence">Confidence</string>
+    <string name="analysis_score_clarity">Clarity</string>
+    <string name="analysis_score_pacing">Pacing</string>
+    <string name="analysis_score_filler_words">Filler words</string>
+    <string name="analysis_transcript">Transcript</string>
+    <string name="analysis_feedback">Feedback</string>
+    <string name="analysis_share">Share</string>
+    <string name="analysis_try_again">Try again</string>
+
+    <!-- Home/Dashboard -->
+    <string name="home_record_new">Record new</string>
+    <string name="home_recent_recordings">Recent recordings</string>
+    <string name="home_no_recordings">No recordings yet</string>
+    <string name="home_streak">Day streak</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_help">Help &amp; feedback</string>
+    <string name="settings_about">About</string>
+    <string name="settings_logout">Log out</string>
+
+    <!-- Errors -->
+    <string name="error_generic">Something went wrong. Please try again.</string>
+    <string name="error_network">No internet connection.</string>
+    <string name="error_permission">Permission denied.</string>
+    <string name="error_recording_failed">Recording failed. Please try again.</string>
+</resources>

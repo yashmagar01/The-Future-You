@@ -1,6 +1,6 @@
 // Authentication and per-user isolation tests for server.js.
 // The Supabase client is mocked; no real project, users or rows are touched.
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Dummy credentials so server.js can create its (immediately replaced) client.
 process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54321';
@@ -15,13 +15,15 @@ const { app, setSupabaseClient } = serverModule;
 const TOKENS = {
   'token-a': { id: 'user-a', email: 'a@example.test' },
   'token-b': { id: 'user-b', email: 'b@example.test' },
+  'token-c': { id: 'user-c', email: 'c@example.test' },
 };
 
 function seed() {
   return {
     profiles: [
-      { id: 'user-a', full_name: 'User A', bio: '', goals: ['A goal'], anchors: ['A anchor'], avatar_url: null },
-      { id: 'user-b', full_name: 'User B', bio: '', goals: ['B goal'], anchors: ['B anchor'], avatar_url: null },
+      { id: 'user-a', full_name: 'Alice', email: 'a@example.test', bio: 'Private A bio', goals: ['A goal'], anchors: ['A anchor'], avatar_url: null },
+      { id: 'user-b', full_name: 'Bob', email: 'b@example.test', bio: 'Private B bio', goals: ['B goal'], anchors: ['B anchor'], avatar_url: null },
+      { id: 'user-c', full_name: 'c@example.test', email: 'c@example.test', bio: 'Private C bio', goals: ['C goal'], anchors: ['C anchor'], avatar_url: null },
     ],
     habits: [
       { id: 'habit-a', user_id: 'user-a', name: 'A habit', archived: false, created_at: '2026-01-01' },
@@ -34,6 +36,7 @@ function seed() {
     ],
     recordings: [],
     companion_messages: [],
+    play_scores: [],
   };
 }
 
@@ -60,13 +63,14 @@ function createMockSupabase() {
           _op: op,
           _payload: payload,
           _options: options,
+          _select: null,
           _in: null,
           _gte: null,
           _order: null,
           _limit: null,
           _single: false,
           _maybe: false,
-          select() { return q; },
+          select(cols) { if (cols) q._select = cols; return q; },
           eq(col, value) { filters.push([col, value]); return q; },
           in(col, values) { q._in = [col, values]; return q; },
           gte(col, value) { q._gte = [col, value]; return q; },
@@ -105,7 +109,13 @@ function execute(table, q, filters) {
   const rows = db[table] || (db[table] = []);
 
   if (q._op === 'insert' || q._op === 'upsert') {
-    let row = { ...q._payload };
+    const nowIso = new Date().toISOString();
+    let row = {
+      id: q._payload.id || `${table}-${rows.length + 1}`,
+      created_at: q._payload.created_at || nowIso,
+      updated_at: q._payload.updated_at || nowIso,
+      ...q._payload,
+    };
     if (q._op === 'upsert' && q._options && q._options.onConflict) {
       const keys = q._options.onConflict.split(',');
       const existing = rows.find((r) => keys.every((k) => r[k] === row[k]));
@@ -140,9 +150,26 @@ function execute(table, q, filters) {
   let result = matched;
   if (q._order) {
     const [col, descending] = q._order;
-    result = [...result].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (descending ? -1 : 1));
+    result = [...result].sort((a, b) => {
+      const va = a[col];
+      const vb = b[col];
+      if (typeof va === 'number' && typeof vb === 'number') {
+        return (va - vb) * (descending ? -1 : 1);
+      }
+      return String(va).localeCompare(String(vb)) * (descending ? -1 : 1);
+    });
   }
   if (q._limit) result = result.slice(0, q._limit);
+  if (q._select && q._select !== '*') {
+    const allowedCols = q._select.split(',').map((c) => c.trim()).filter(Boolean);
+    result = result.map((row) => {
+      const projected = {};
+      for (const col of allowedCols) {
+        if (col in row) projected[col] = row[col];
+      }
+      return projected;
+    });
+  }
   if (q._single) {
     if (result.length === 0) {
       return { data: null, error: { code: 'PGRST116', message: 'no rows returned' } };
@@ -177,7 +204,9 @@ beforeAll(async () => {
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
 
-afterAll(() => new Promise((resolve) => server.close(resolve)));
+afterAll(async () => {
+  await new Promise((resolve) => server.close(resolve));
+});
 
 beforeEach(() => {
   db = seed();
@@ -298,5 +327,117 @@ describe('per-user isolation', () => {
     });
     expect(res.status).toBe(201);
     expect(res.json.user_id).toBe('user-a');
+  });
+});
+
+describe('play leaderboard & score persistence', () => {
+  it('requires authentication for play score submission and leaderboard', async () => {
+    const postRes = await request('/api/play/score', {
+      method: 'POST',
+      body: { levelId: 'level-1', score: 85 },
+    });
+    expect(postRes.status).toBe(401);
+
+    const getRes = await request('/api/leaderboard/level-1');
+    expect(getRes.status).toBe(401);
+  });
+
+  it('rejects submitting a play score for another userId (403)', async () => {
+    const res = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { userId: 'user-b', levelId: 'level-1', score: 92 },
+    });
+    expect(res.status).toBe(403);
+    expect(db.play_scores).toHaveLength(0);
+  });
+
+  it('ranks multiple users from Supabase, keeps best score, highlights user_id, and never exposes emails/private profile data', async () => {
+    const first = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-2', score: 78, stars: 2, xp: 60, displayName: 'Alice' },
+    });
+    expect(first.status).toBe(200);
+    expect(first.json.ok).toBe(true);
+
+    // Lower replay score should not overwrite best score
+    const replay = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-2', score: 65, stars: 1, xp: 20 },
+    });
+    expect(replay.status).toBe(200);
+    expect(replay.json.entry.score).toBe(78);
+
+    // Second and third users submit scores; User C attempts email displayName + has email full_name in profile
+    await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-b',
+      body: { levelId: 'level-2', score: 91, stars: 3, xp: 100, displayName: 'Bob' },
+    });
+    await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-c',
+      body: { levelId: 'level-2', score: 100, stars: 3, xp: 120, displayName: 'c@example.test' },
+    });
+
+    // Higher replay score for user-a upgrades their persisted Supabase score
+    await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-2', score: 95, stars: 3, xp: 110, displayName: 'Alice' },
+    });
+
+    const board = await request('/api/leaderboard/level-2', { token: 'token-a' });
+    expect(board.status).toBe(200);
+    expect(board.json.entries).toHaveLength(3);
+    expect(board.json.entries.map((e) => [e.user_id, e.score, e.name])).toEqual([
+      ['user-c', 100, 'Member'],
+      ['user-a', 95, 'Alice'],
+      ['user-b', 91, 'Bob'],
+    ]);
+    // Preserves authenticated user_id for highlighting without exposing emails or private fields
+    const serialized = JSON.stringify(board.json);
+    expect(serialized).not.toContain('@example.test');
+    expect(serialized).not.toContain('Private');
+    expect(board.json.entries[0].email).toBeUndefined();
+    expect(db.play_scores.some((row) => row.level_number === 2)).toBe(true);
+  });
+
+  it('persists multi-user leaderboard across server restarts using Supabase instead of local JSON', async () => {
+    await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-5', score: 84, stars: 2, xp: 75, displayName: 'Alice' },
+    });
+    await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-b',
+      body: { levelId: 'level-5', score: 96, stars: 3, xp: 115 }, // tests profiles.full_name fallback
+    });
+
+    // Simulate full backend restart by resetting module registry and re-importing server.js
+    vi.resetModules();
+    const { default: restartedModule } = await import('../server.js');
+    const restartedMock = createMockSupabase();
+    restartedModule.setSupabaseClient(restartedMock);
+
+    const restartedServer = await new Promise((resolve) => {
+      const s = restartedModule.app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    try {
+      const restartedPort = restartedServer.address().port;
+      const res = await fetch(`http://127.0.0.1:${restartedPort}/api/leaderboard/level-5`, {
+        headers: { Authorization: 'Bearer token-a' },
+      });
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.entries).toHaveLength(2);
+      expect(body.entries[0]).toMatchObject({ user_id: 'user-b', name: 'Bob', score: 96, stars: 3, xp: 115 });
+      expect(body.entries[1]).toMatchObject({ user_id: 'user-a', name: 'Alice', score: 84, stars: 2, xp: 75 });
+    } finally {
+      await new Promise((resolve) => restartedServer.close(resolve));
+    }
   });
 });

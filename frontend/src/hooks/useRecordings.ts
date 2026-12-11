@@ -223,13 +223,13 @@ export const useStats = () => {
 
       // Get recordings with feedback for average score
       const { data: recordingsWithFeedback } = await supabase
-        .from('recordings')
-        .select('id, feedback(overall_score)')
-        .eq('user_id', user.id);
+              .from('recordings')
+              .select('id, feedback(overall_score)')
+              .eq('user_id', user.id);
 
-      // Calculate average score
-      const scores: number[] = [];
-      (recordingsWithFeedback || []).forEach((rec: any) => {
+            // Calculate average score
+            const scores: number[] = [];
+            (recordingsWithFeedback || []).forEach((rec: Recording & { feedback: Array<{ overall_score: number }> | null }) => {
         if (Array.isArray(rec.feedback) && rec.feedback.length > 0 && rec.feedback[0].overall_score) {
           scores.push(rec.feedback[0].overall_score);
         }
@@ -340,7 +340,8 @@ export const usePerformanceTrend = () => {
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       const monthlyData: { [key: string]: number[] } = {};
 
-      (data || []).forEach((recording: any) => {
+      (data || []).forEach((recording: { created_at: string | null; feedback: { overall_score: number | null }[] | null }) => {
+        if (!recording.created_at) return;
         const date = new Date(recording.created_at);
         const monthKey = `${months[date.getMonth()]}`;
         
@@ -370,10 +371,21 @@ export const usePerformanceTrend = () => {
 
 // ==================== STORAGE ====================
 
+export const extractStoragePath = (videoUrlOrPath: string): string | null => {
+  if (!videoUrlOrPath) return null;
+  if (!videoUrlOrPath.startsWith('http')) {
+    return videoUrlOrPath.replace(/^\/+/, '');
+  }
+  const marker = '/recordings/';
+  const idx = videoUrlOrPath.indexOf(marker);
+  if (idx === -1) return null;
+  return videoUrlOrPath.slice(idx + marker.length).split('?')[0];
+};
+
 export const uploadRecording = async (
   file: File,
   userId: string,
-  onProgress?: (progress: number) => void
+  _onProgress?: (progress: number) => void
 ): Promise<string> => {
   const fileExt = file.name.split('.').pop();
   const fileName = `${userId}/${Date.now()}.${fileExt}`;
@@ -387,15 +399,12 @@ export const uploadRecording = async (
 
   if (error) throw error;
 
-  const { data: { publicUrl } } = supabase.storage
-    .from('recordings')
-    .getPublicUrl(data.path);
-
-  return publicUrl;
+  // Store the storage object path rather than a public URL since the recordings bucket is private.
+  return data.path;
 };
 
-export const deleteRecordingFile = async (url: string): Promise<void> => {
-  const path = url.split('/recordings/')[1];
+export const deleteRecordingFile = async (urlOrPath: string): Promise<void> => {
+  const path = extractStoragePath(urlOrPath);
   if (!path) return;
 
   const { error } = await supabase.storage

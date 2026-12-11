@@ -223,9 +223,8 @@ export default function Play() {
                 Level {playerLevel.level} of 10 · {playerLevel.currentRank.title}
               </div>
 
-              <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight leading-tight">
-                Build real confidence.
-                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-green-300">One small win at a time.</span>
+              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
+                Build Real Confidence, <span className="text-emerald-300 underline decoration-emerald-400/60 underline-offset-4">Level by Level.</span>
               </h1>
 
               <p className="text-emerald-100/75 text-sm md:text-base leading-relaxed max-w-lg">

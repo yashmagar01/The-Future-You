@@ -25,9 +25,9 @@ const getCTAVariant = (): 'A' | 'B' => {
 const FooterCTA = () => {
   const ctaVariant = getCTAVariant();
   
-  // Variant A: "Start Recording — Free"
+  // Variant A: "Start Recording - Free"
   // Variant B: "Get Started Free"
-  const ctaText = ctaVariant === 'A' ? 'Start Recording — Free' : 'Get Started Free';
+  const ctaText = ctaVariant === 'A' ? 'Start Recording - Free' : 'Get Started Free';
   const ctaIcon = ctaVariant === 'A' ? Video : Sparkles;
   const CtaIcon = ctaIcon;
 

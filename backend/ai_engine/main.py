@@ -134,15 +134,40 @@ def run_analysis(video_path: str, transcript: str = None, text_sentiment: float 
                 "note": "No transcript provided for coherence analysis"
             }
         
-        # 5. Fusion / Incongruence Analysis
-        logging.info("Running fusion analysis...")
-        fusion_input = {
-            "pitch_var": result["vocal"].get("pitch_var", 30),
-            "hnr_mean": result["vocal"].get("hnr_mean", 15),
-            "text_sentiment": text_sentiment,
-            "posture_index": result["kinematic"].get("posture_index", 0.5)
-        }
-        result["fusion"] = analyze_fusion(fusion_input)
+        # 5. Fusion / Incongruence Analysis (only when vocal, kinematic, and transcript inputs are all genuinely present)
+        vocal_ok = (
+            isinstance(result.get("vocal"), dict)
+            and "error" not in result["vocal"]
+            and isinstance(result["vocal"].get("pitch_var"), (int, float))
+            and isinstance(result["vocal"].get("hnr_mean"), (int, float))
+        )
+        kinematic_ok = (
+            isinstance(result.get("kinematic"), dict)
+            and "error" not in result["kinematic"]
+            and isinstance(result["kinematic"].get("posture_index"), (int, float))
+            and result["kinematic"].get("frames_processed", 0) > 0
+        )
+        has_transcript = bool(transcript and transcript.strip())
+
+        if vocal_ok and kinematic_ok and has_transcript:
+            logging.info("Running fusion analysis...")
+            fusion_input = {
+                "pitch_var": result["vocal"]["pitch_var"],
+                "hnr_mean": result["vocal"]["hnr_mean"],
+                "text_sentiment": text_sentiment,
+                "posture_index": result["kinematic"]["posture_index"]
+            }
+            result["fusion"] = analyze_fusion(fusion_input)
+        else:
+            logging.warning("Skipping fusion analysis due to unavailable modalities.")
+            result["fusion"] = {
+                "error": "Insufficient modalities for fusion",
+                "available_modalities": {
+                    "vocal": vocal_ok,
+                    "kinematic": kinematic_ok,
+                    "transcript": has_transcript
+                }
+            }
         
         logging.info("Analysis complete!")
         

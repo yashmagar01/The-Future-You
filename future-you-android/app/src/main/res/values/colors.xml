@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Background - Warm paper (DESIGN.md: 40 20% 98% = #FAF8F5) -->
+    <color name="background">#FAF8F5</color>
+
+    <!-- Primary Green (DESIGN.md: 167 76% 28% = #2E7D32) -->
+    <color name="primary_green">#2E7D32</color>
+    <color name="primary_green_light">#B7E8BA</color>
+    <color name="primary_green_dark">#0A3D0E</color>
+
+    <!-- Ink text (DESIGN.md: 220 20% 12% = #1E1E1E) -->
+    <color name="ink">#1E1E1E</color>
+
+    <!-- Muted foreground (DESIGN.md: 220 10% 38% = #6B6B6B) -->
+    <color name="muted_foreground">#6B6B6B</color>
+
+    <!-- Border (DESIGN.md: 220 14% 88% = #DBD8D5) -->
+    <color name="border">#DBD8D5</color>
+
+    <!-- Warning amber (DESIGN.md: 32 90% 42% = #E8A81A) -->
+    <color name="warning_amber">#E8A81A</color>
+
+    <!-- Destructive red (DESIGN.md: 0 72% 46% = #BA1A1A) -->
+    <color name="destructive_red">#BA1A1A</color>
+
+    <!-- Surface white -->
+    <color name="surface_white">#FFFFFF</color>
+
+    <!-- Surface container (subtle) -->
+    <color name="surface_container">#EEECE7</color>
+</resources>

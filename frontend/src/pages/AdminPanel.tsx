@@ -110,7 +110,7 @@ export default function AdminPanel() {
           id: p.id,
           full_name: p.full_name,
           email: null, // Email not available without admin function
-          role: p.role as any,
+          role: p.role as Profile["role"],
           created_at: p.created_at,
         }));
       }
@@ -130,7 +130,7 @@ export default function AdminPanel() {
         id: p.id,
         full_name: p.full_name,
         email: null,
-        role: p.role as any,
+        role: p.role as Profile["role"],
         created_at: p.created_at,
       })));
       } catch (fallbackError) {
@@ -261,7 +261,7 @@ export default function AdminPanel() {
                 <div className="flex items-center gap-2">
                   <Select
                     value={user.role}
-                    onValueChange={(newRole) => promoteUser(user.id, newRole as any)}
+                    onValueChange={(newRole) => promoteUser(user.id, newRole as Profile["role"])}
                     disabled={promotingUser === user.id}
                   >
                     <SelectTrigger className="w-[140px]">

@@ -37,12 +37,12 @@ export function DebugOnboardingReset() {
                 navigate("/onboarding");
             }, 1000);
 
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error("Reset error:", error);
             toast({
                 variant: "destructive",
                 title: "Error",
-                description: error.message
+                description: error instanceof Error ? error.message : "Failed to reset onboarding",
             });
         } finally {
             setLoading(false);

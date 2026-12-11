@@ -9,11 +9,11 @@ interface ConfidenceGaugeProps {
 const ConfidenceGauge: React.FC<ConfidenceGaugeProps> = ({ score }) => {
   const data = [{ name: 'Confidence', value: score, fill: '#10b981' }];
 
-  const getSocialProof = (s: number) => {
-    if (s >= 90) return "Top 5% of speakers";
-    if (s >= 80) return "Top 15% of speakers";
-    if (s >= 70) return "Better than average";
-    return "Room for growth";
+  const getPerformanceTier = (s: number) => {
+    if (s >= 90) return "Strong Performance";
+    if (s >= 80) return "Solid Delivery";
+    if (s >= 70) return "Developing Fluency";
+    return "Early Practice";
   };
 
   return (
@@ -62,7 +62,7 @@ const ConfidenceGauge: React.FC<ConfidenceGaugeProps> = ({ score }) => {
 
       <div className="mt-[-20px] text-center relative z-10">
         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#EAF8F2] text-[#16C784] font-bold uppercase tracking-widest text-[12px] shadow-sm border border-[#2BCB8A]/30">
-          {getSocialProof(score)}
+          {getPerformanceTier(score)}
         </div>
       </div>
     </div>

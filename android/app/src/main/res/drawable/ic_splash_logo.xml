@@ -1,0 +1,34 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    
+    <!-- Background circle -->
+    <path
+        android:fillColor="#0D9488"
+        android:pathData="M100,100m-100,0a100,100 0,1,1 200,0a100,100 0,1,1 -200,0" />
+    
+    <!-- "TFY" text representation - stylized initials -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60,50 L60,150 M60,50 L100,50 M60,150 L100,150" 
+        android:strokeWidth="12"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M105,50 L145,50 M105,100 L145,100 M105,50 L105,150" 
+        android:strokeWidth="12"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M150,50 L150,150 M150,50 L190,50 M150,150 L190,150 M150,100 L190,100" 
+        android:strokeWidth="12"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    
+</vector>

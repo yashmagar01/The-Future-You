@@ -13,7 +13,7 @@ export interface DetailItem {
 export interface MetricCardProps {
   icon: React.ReactNode;
   title: string;
-  score: number;
+  score: number | null;
   maxScore?: number;
   status: 'excellent' | 'good' | 'average' | 'needs-work';
   details: DetailItem[];
@@ -69,7 +69,8 @@ const getStatusLabel = (status: MetricCardProps['status']) => {
   return labelMap[status];
 };
 
-const getScoreColor = (score: number) => {
+const getScoreColor = (score: number | null) => {
+  if (score == null) return 'text-muted-foreground';
   if (score >= 90) return 'text-green-600';
   if (score >= 75) return 'text-blue-600';
   if (score >= 60) return 'text-amber-600';
@@ -88,7 +89,7 @@ const MetricCard: React.FC<MetricCardProps> = ({
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const colors = getStatusColors(status);
-  const percentage = (score / maxScore) * 100;
+  const percentage = score != null ? (score / maxScore) * 100 : 0;
 
   const getStatusStyles = (status: 'excellent' | 'good' | 'average' | 'needs-work') => {
     switch (status) {
@@ -144,14 +145,14 @@ const MetricCard: React.FC<MetricCardProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-gray-900 text-lg leading-tight">{title}</h3>
-              <span className={`text-[11px] font-bold uppercase tracking-widest ${styles.text}`}>
-                {status.replace('-', ' ')}
+              <span className={`text-[11px] font-bold uppercase tracking-widest ${score == null ? 'text-muted-foreground' : styles.text}`}>
+                {score == null ? 'unavailable' : status.replace('-', ' ')}
               </span>
             </div>
           </div>
           <div className="text-right">
             <span className={`text-[32px] leading-none font-black ${getScoreColor(score)}`}>
-              {score}
+              {score ?? '—'}
             </span>
           </div>
         </div>

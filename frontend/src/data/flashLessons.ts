@@ -55,6 +55,8 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
       { kind: "hook", text: "Your words say confident, but your body says nervous." }, // card 1
       { kind: "concept", text: "Body language shows what people really feel, and helps you understand what they want to say." }, // card 2
       { kind: "flip", question: "Where do your eyes go when you speak to a group?", answer: "Right, left, and center, so everyone feels included." }, // card 3
+      { kind: "flip", question: "Why does eye contact matter?", answer: "It builds trust. People believe you more when you look at them." }, // extra card
+      { kind: "flip", question: "What are common slouch mistakes?", answer: "Rounded shoulders, head pushed forward, and leaning on the desk. Fix it: spine straight, shoulders down." }, // extra card
       { kind: "saythis", dont: "Look at the floor, hide your hands, fidget.", say: "Spine straight, hands visible, face relaxed." }, // card 4
       { kind: "quiz", question: "Which one is a power posture?", options: ["Slouching with hands in pockets.", "Spine straight, hands moving and visible.", "Arms crossed tightly."], answerIndex: 1 }, // card 5 (B = 1)
       { kind: "tryit", task: "Record a 30-second video of yourself speaking. Check your spine, hands, face and eyes." }, // card 6
@@ -70,6 +72,7 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
       { kind: "hook", text: "Same words, different voice, completely different result." }, // card 1
       { kind: "concept", text: "3P = Pitch (high or low), Pace (speed), Pause (silence)." }, // card 2
       { kind: "flip", question: "What does Pitch mean?", answer: "How high or low your voice sounds." }, // card 3
+      { kind: "flip", question: "How do you add energy to your voice?", answer: "Use more volume on key words and smile while you speak. People can hear a smile in your voice." }, // extra card
       { kind: "saythis", dont: "Speak in one flat tone at full speed.", say: "Change your pitch, slow down on key words, and pause after them." }, // card 4
       { kind: "quiz", question: "What does a pause do?", options: ["Wastes time.", "Lets your key point sink in.", "Shows you forgot."], answerIndex: 1 }, // card 5 (B = 1)
       { kind: "tryit", task: "Read a paragraph aloud, record it, and check your 3P." }, // card 6
@@ -130,6 +133,7 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
       { kind: "hook", text: "Your story was long, and nobody remembers the point." }, // card 1
       { kind: "concept", text: "CAR = Conflict, Action, Result." }, // card 2
       { kind: "flip", question: "What does a good story start with?", answer: "The conflict, the problem you faced." }, // card 3
+      { kind: "flip", question: "What is STAR?", answer: "The interview version of CAR: Situation, Task, Action, Result." }, // extra card
       { kind: "saythis", dont: "Start with 5 minutes of background.", say: "\"Our app crashed before the demo. I debugged it all night. It ran perfectly the next morning.\"" }, // card 4
       { kind: "quiz", question: "Which line is the Result?", options: ["\"The app crashed.\"", "\"I fixed the bug.\"", "\"The demo went smoothly.\""], answerIndex: 2 }, // card 5 (C = 2)
       { kind: "tryit", task: "Tell a 30-second CAR story from one of your own projects." }, // card 6
@@ -175,6 +179,7 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
       { kind: "hook", text: "Someone asks a surprise question, and your mind goes blank." }, // card 1
       { kind: "concept", text: "Take a 3-second clarity pause. Then use the 3-2-1 rule: 3 steps, 2 types, 1 thing." }, // card 2
       { kind: "flip", question: "What do you do in the first 3 seconds?", answer: "Pause, and find one solid point." }, // card 3
+      { kind: "flip", question: "How do you handle a curveball question?", answer: "Pause, breathe, then answer in 3 points." }, // extra card
       { kind: "saythis", dont: "\"Uhh, umm, I don't know...\"", say: "(pause) \"There are 2 types. First...\"" }, // card 4
       { kind: "quiz", question: "What is the best daily practice?", options: ["Speak for 2 minutes on a random topic.", "Read silently.", "Avoid questions."], answerIndex: 0 }, // card 5 (A = 0)
       { kind: "tryit", task: "Pick a random topic (chai, rain, your phone) and speak on it for 2 minutes." }, // card 6

@@ -358,7 +358,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     }
   };
 
-  const useUploadedTake = (file: File) => {
+  const handleUploadedTake = (file: File) => {
     setMediaError(null);
     const url = URL.createObjectURL(file);
     setPlaybackUrl((prev) => {
@@ -860,7 +860,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
                       className="hidden"
                       onChange={(event) => {
                         const file = event.target.files?.[0];
-                        if (file) useUploadedTake(file);
+                        if (file) handleUploadedTake(file);
                         event.currentTarget.value = '';
                       }}
                     />

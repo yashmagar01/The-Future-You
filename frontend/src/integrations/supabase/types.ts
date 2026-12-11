@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -51,6 +51,7 @@ export type Database = {
       }
       feedback: {
         Row: {
+          advanced_metrics: Json | null
           clarity_score: number | null
           confidence_score: number | null
           created_at: string | null
@@ -68,6 +69,7 @@ export type Database = {
           tone_score: number | null
         }
         Insert: {
+          advanced_metrics?: Json | null
           clarity_score?: number | null
           confidence_score?: number | null
           created_at?: string | null
@@ -85,6 +87,7 @@ export type Database = {
           tone_score?: number | null
         }
         Update: {
+          advanced_metrics?: Json | null
           clarity_score?: number | null
           confidence_score?: number | null
           created_at?: string | null
@@ -115,7 +118,7 @@ export type Database = {
         Row: {
           anchors: string[] | null
           avatar_url: string | null
-          betaconsent: boolean | null
+          beta_consent: boolean | null
           bio: string | null
           created_at: string | null
           email: string | null
@@ -123,14 +126,13 @@ export type Database = {
           goals: string[] | null
           id: string
           onboarding_data: Json | null
-          priority: number | null
           role: string
           updated_at: string | null
         }
         Insert: {
           anchors?: string[] | null
           avatar_url?: string | null
-          betaconsent?: boolean | null
+          beta_consent?: boolean | null
           bio?: string | null
           created_at?: string | null
           email?: string | null
@@ -138,14 +140,13 @@ export type Database = {
           goals?: string[] | null
           id: string
           onboarding_data?: Json | null
-          priority?: number | null
           role?: string
           updated_at?: string | null
         }
         Update: {
           anchors?: string[] | null
           avatar_url?: string | null
-          betaconsent?: boolean | null
+          beta_consent?: boolean | null
           bio?: string | null
           created_at?: string | null
           email?: string | null
@@ -153,9 +154,47 @@ export type Database = {
           goals?: string[] | null
           id?: string
           onboarding_data?: Json | null
-          priority?: number | null
           role?: string
           updated_at?: string | null
+        }
+        Relationships: []
+      }
+      play_scores: {
+        Row: {
+          created_at: string
+          display_name: string | null
+          id: string
+          level_id: string
+          level_number: number
+          score: number
+          stars: number
+          updated_at: string
+          user_id: string
+          xp: number
+        }
+        Insert: {
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          level_id: string
+          level_number?: number
+          score?: number
+          stars?: number
+          updated_at?: string
+          user_id: string
+          xp?: number
+        }
+        Update: {
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          level_id?: string
+          level_number?: number
+          score?: number
+          stars?: number
+          updated_at?: string
+          user_id?: string
+          xp?: number
         }
         Relationships: []
       }
@@ -425,6 +464,12 @@ export type Database = {
           id: string
           metadata: Json | null
           notified: boolean
+          priority: string
+          processing_lease_until: string | null
+          processing_started_at: string | null
+          processing_worker_id: string | null
+          result_url: string | null
+          source_deleted_at: string | null
           status: string | null
           thumbnail_url: string | null
           title: string | null
@@ -440,6 +485,12 @@ export type Database = {
           id?: string
           metadata?: Json | null
           notified?: boolean
+          priority?: string
+          processing_lease_until?: string | null
+          processing_started_at?: string | null
+          processing_worker_id?: string | null
+          result_url?: string | null
+          source_deleted_at?: string | null
           status?: string | null
           thumbnail_url?: string | null
           title?: string | null
@@ -455,6 +506,12 @@ export type Database = {
           id?: string
           metadata?: Json | null
           notified?: boolean
+          priority?: string
+          processing_lease_until?: string | null
+          processing_started_at?: string | null
+          processing_worker_id?: string | null
+          result_url?: string | null
+          source_deleted_at?: string | null
           status?: string | null
           thumbnail_url?: string | null
           title?: string | null

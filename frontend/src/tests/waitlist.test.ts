@@ -20,7 +20,7 @@ describe('Waitlist API', () => {
         },
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: true,
         json: async () => mockResponse,
       });
@@ -46,7 +46,7 @@ describe('Waitlist API', () => {
         error: 'Invalid email format',
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: false,
         status: 400,
         json: async () => mockResponse,
@@ -72,7 +72,7 @@ describe('Waitlist API', () => {
         error: 'This email is already on the waitlist',
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: false,
         status: 409,
         json: async () => mockResponse,
@@ -99,7 +99,7 @@ describe('Waitlist API', () => {
         error: 'Invalid submission',
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: false,
         status: 400,
         json: async () => mockResponse,
@@ -126,7 +126,7 @@ describe('Waitlist API', () => {
         error: 'Email and role are required',
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: false,
         status: 400,
         json: async () => mockResponse,
@@ -160,7 +160,7 @@ describe('Waitlist API', () => {
         },
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: true,
         json: async () => mockResponse,
       });
@@ -185,7 +185,7 @@ describe('Waitlist API', () => {
         error: 'Invalid or expired confirmation token',
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: false,
         status: 404,
         json: async () => mockResponse,
@@ -219,7 +219,7 @@ describe('Waitlist API', () => {
         },
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: true,
         json: async () => mockResponse,
       });
@@ -248,7 +248,7 @@ describe('Waitlist API', () => {
         error: 'Unauthorized',
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: false,
         status: 401,
         json: async () => mockResponse,
@@ -276,7 +276,7 @@ describe('Waitlist API', () => {
         error: 'User must confirm email before promotion',
       };
 
-      (global.fetch as any).mockResolvedValueOnce({
+      vi.mocked(global.fetch).mockResolvedValueOnce({
         ok: false,
         status: 400,
         json: async () => mockResponse,

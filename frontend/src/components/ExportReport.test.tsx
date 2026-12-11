@@ -50,4 +50,34 @@ describe('ExportReport', () => {
     // Template keeps real dimensions for the capture
     expect((pngRef.current as HTMLElement).style.width).toBe('1080px');
   });
+
+  it('does not invent 0:00, eye contact, or 0/100 when posture, structure, and timestamps are unavailable', () => {
+    const pngRef = React.createRef<HTMLDivElement>();
+    const pdfRef = React.createRef<HTMLDivElement>();
+    render(
+      <ExportReport
+        {...props}
+        analysis={{
+          overall_score: 74,
+          metrics: {
+            clarity: { score: 80, wpm: 138, filler_word_count: 5 },
+            pacing: { score: 70, feedback: 'Steady' },
+            posture: { score: null, available: false },
+            sentiment: { score: 'Optimism' },
+            structure_score: null,
+          },
+        }}
+        actionItems={[{ id: '1', text: 'Reduce filler words.', timestamp: null, completed: false }]}
+        sentimentData={[]}
+        pngRef={pngRef}
+        pdfRef={pdfRef}
+      />
+    );
+
+    const pdfText = pdfRef.current?.textContent || '';
+    expect(pdfText).not.toContain('0:00');
+    expect(pdfText).not.toContain('Eye contact');
+    expect(pdfText).not.toContain('Zero Fillers');
+    expect(pdfText).toContain('Thought Structure · Unavailable');
+  });
 });

@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type PluginOption } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import fs from "fs";
@@ -32,7 +32,7 @@ export default defineConfig({
   // Lighthouse: 104KB charts fetched on Home). Vite defaults keep route-only
   // deps (recharts, jspdf, mediapipe) in async chunks with correct sharing.
   plugins: [
-    react() as any,
+    react() as PluginOption,
     wasmPath ? (viteStaticCopy({
       targets: [
         {
@@ -40,7 +40,7 @@ export default defineConfig({
           dest: "wasm",
         },
       ],
-    }) as any) : null,
+    }) as PluginOption) : null,
   ],
   // Include MediaPipe tasks-vision for Vite's dependency pre-bundling
   optimizeDeps: {

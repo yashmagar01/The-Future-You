@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="futureyou.db" />
+        <exclude domain="sharedpref" path="futureyou_preferences.xml" />
+        <exclude domain="file" path="recordings/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="futureyou.db" />
+        <include domain="sharedpref" path="futureyou_preferences.xml" />
+        <include domain="file" path="recordings/" />
+    </device-transfer>
+</data-extraction-rules>

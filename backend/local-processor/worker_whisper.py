@@ -84,8 +84,8 @@ def analyze_audio(audio_path, model_path_unused):
     timeline = []
     
     chunk_size = 4000
-    bytes_per_second = wf.getframerate() * wf.getsampwidth()
-    chunk_duration = chunk_size / bytes_per_second
+    frame_rate = wf.getframerate()
+    chunk_duration = chunk_size / float(frame_rate)
     current_time = 0.0
     
     while True:
@@ -194,10 +194,11 @@ def analyze_audio(audio_path, model_path_unused):
         pass
 
     # 5. Posture Analysis
-    posture_score = 0.5
-    avg_slope = 0.1
-    avg_offset = 0.1
-    avg_posture_ratio = 0.2
+    posture_available = False
+    posture_score = None
+    avg_slope = None
+    avg_offset = None
+    avg_posture_ratio = None
     
     # Video path is derived from audio path (assuming .wav -> .mp4)
     video_path = audio_path.replace('.wav', '.mp4')
@@ -310,10 +311,15 @@ def analyze_audio(audio_path, model_path_unused):
                     
         cap.release()
         
-        if scores: posture_score = sum(scores) / len(scores)
-        if shoulder_slopes: avg_slope = sum(shoulder_slopes) / len(shoulder_slopes)
-        if centering_offsets: avg_offset = sum(centering_offsets) / len(centering_offsets)
-        if posture_ratios: avg_posture_ratio = sum(posture_ratios) / len(posture_ratios)
+        if scores:
+            posture_available = True
+            posture_score = sum(scores) / len(scores)
+        if shoulder_slopes:
+            avg_slope = sum(shoulder_slopes) / len(shoulder_slopes)
+        if centering_offsets:
+            avg_offset = sum(centering_offsets) / len(centering_offsets)
+        if posture_ratios:
+            avg_posture_ratio = sum(posture_ratios) / len(posture_ratios)
         
     except Exception as e:
         if "No module named" in str(e) or "mediapipe" in str(e).lower():
@@ -373,9 +379,11 @@ def analyze_audio(audio_path, model_path_unused):
 
     return {
         "transcript": transcript,
+        "word_timestamps": all_words,
         "filler_count": filler_count,
         "filler_words_detected": filler_words_detected,  # List of detected fillers
         "stutter_count": stutter_count,
+        "posture_available": posture_available,
         "posture_score": posture_score,
         "average_shoulder_slope": avg_slope,
         "average_centering_offset": avg_offset,

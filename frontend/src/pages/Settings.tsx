@@ -34,7 +34,7 @@ export default function Settings() {
 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
-  const updateSetting = (key: string, value: any) => {
+  const updateSetting = (key: string, value: string | boolean) => {
     setSettings(prev => ({ ...prev, [key]: value }));
     setHasUnsavedChanges(true);
   };
@@ -93,7 +93,7 @@ export default function Settings() {
 
   return (
     <AppLayout>
-      <div className="max-w-4xl mx-auto space-y-6 animate-fade-in">
+      <div className="max-w-4xl mx-auto space-y-6">
         {/* Header */}
         <div className="space-y-2">
           <h1 className="text-4xl font-bold">Settings</h1>
@@ -104,8 +104,8 @@ export default function Settings() {
 
         {/* Unsaved Changes Alert */}
         {hasUnsavedChanges && (
-          <Alert className="border-warning/50 bg-warning/5 animate-slide-up">
-            <Info className="h-4 w-4 text-warning" />
+          <Alert className="border-border bg-muted">
+            <Info className="h-4 w-4 text-muted-foreground" />
             <AlertDescription className="text-foreground">
               You have unsaved changes. Click "Save Preferences" to apply them.
             </AlertDescription>
@@ -113,10 +113,10 @@ export default function Settings() {
         )}
 
         {/* Account Settings - Real, working toggles */}
-        <Card className="hover-lift border-border/50 transition-all duration-300">
+        <Card className="border border-border">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="p-2 bg-primary/10 rounded-lg">
+              <div className="p-2 rounded-lg bg-primary/5">
                 <User className="h-5 w-5 text-primary" />
               </div>
               <div>
@@ -126,7 +126,7 @@ export default function Settings() {
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/5 transition-colors">
+            <div className="flex items-center justify-between p-4 rounded-lg border bg-card">
               <div className="space-y-0.5">
                 <Label className="text-base">Email Notifications</Label>
                 <p className="text-sm text-muted-foreground">
@@ -142,11 +142,11 @@ export default function Settings() {
         </Card>
 
         {/* Privacy Settings - Real options */}
-        <Card className="hover-lift border-border/50 transition-all duration-300">
+        <Card className="border border-border">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="p-2 bg-accent/10 rounded-lg">
-                <Lock className="h-5 w-5 text-accent" />
+              <div className="p-2 rounded-lg bg-primary/5">
+                <Lock className="h-5 w-5 text-primary" />
               </div>
               <div>
                 <CardTitle>Privacy</CardTitle>
@@ -167,14 +167,14 @@ export default function Settings() {
                 onValueChange={(value) => updateSetting('profileVisibility', value)}
                 className="space-y-3"
               >
-                <div className="flex items-center space-x-3 p-3 rounded-md hover:bg-accent/5 transition-colors">
+                <div className="flex items-center space-x-3 p-3 rounded-md bg-card">
                   <RadioGroupItem value="public" id="public" />
                   <Label htmlFor="public" className="flex-1 cursor-pointer font-normal">
                     <span className="font-medium">Public</span>
                     <p className="text-sm text-muted-foreground">Anyone can view your profile</p>
                   </Label>
                 </div>
-                <div className="flex items-center space-x-3 p-3 rounded-md hover:bg-accent/5 transition-colors">
+                <div className="flex items-center space-x-3 p-3 rounded-md bg-card">
                   <RadioGroupItem value="private" id="private" />
                   <Label htmlFor="private" className="flex-1 cursor-pointer font-normal">
                     <span className="font-medium">Private</span>
@@ -190,11 +190,11 @@ export default function Settings() {
         </Card>
 
         {/* Video Settings - Real functionality */}
-        <Card className="hover-lift border-border/50 transition-all duration-300">
+        <Card className="border border-border">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="p-2 bg-success/10 rounded-lg">
-                <Video className="h-5 w-5 text-success" />
+              <div className="p-2 rounded-lg bg-primary/5">
+                <Video className="h-5 w-5 text-primary" />
               </div>
               <div>
                 <CardTitle>Recording Preferences</CardTitle>
@@ -225,7 +225,7 @@ export default function Settings() {
               </Select>
             </div>
 
-            <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/5 transition-colors">
+            <div className="flex items-center justify-between p-4 rounded-lg border bg-card">
               <div className="space-y-0.5">
                 <Label className="text-base">Auto-Save Recordings</Label>
                 <p className="text-sm text-muted-foreground">
@@ -238,7 +238,7 @@ export default function Settings() {
               />
             </div>
 
-            <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/5 transition-colors">
+            <div className="flex items-center justify-between p-4 rounded-lg border bg-card bg-card">
               <div className="space-y-0.5">
                 <Label className="text-base">Webcam Preview</Label>
                 <p className="text-sm text-muted-foreground">
@@ -254,10 +254,10 @@ export default function Settings() {
         </Card>
 
         {/* Notifications - Real toggles */}
-        <Card className="hover-lift border-border/50 transition-all duration-300">
+        <Card className="border border-border">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="p-2 bg-primary/10 rounded-lg">
+              <div className="p-2 rounded-lg bg-primary/5">
                 <Bell className="h-5 w-5 text-primary" />
               </div>
               <CardTitle>Notifications</CardTitle>
@@ -267,7 +267,7 @@ export default function Settings() {
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/5 transition-colors">
+            <div className="flex items-center justify-between p-4 rounded-lg border bg-card bg-card">
               <div className="space-y-0.5">
                 <Label className="text-base">Push Notifications</Label>
                 <p className="text-sm text-muted-foreground">
@@ -280,7 +280,7 @@ export default function Settings() {
               />
             </div>
 
-            <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/5 transition-colors">
+            <div className="flex items-center justify-between p-4 rounded-lg border bg-card bg-card">
               <div className="space-y-0.5">
                 <Label className="text-base">Recording Reminders</Label>
                 <p className="text-sm text-muted-foreground">
@@ -296,10 +296,10 @@ export default function Settings() {
         </Card>
 
         {/* Data & Privacy Settings */}
-        <Card className="hover-lift border-border/50 transition-all duration-300">
+        <Card className="border border-border">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="p-2 bg-primary/10 rounded-lg">
+              <div className="p-2 rounded-lg bg-primary/5">
                 <Shield className="h-5 w-5 text-primary" />
               </div>
               <CardTitle>Data & Privacy</CardTitle>
@@ -309,7 +309,7 @@ export default function Settings() {
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/5 transition-colors">
+            <div className="flex items-center justify-between p-4 rounded-lg border bg-card bg-card">
               <div className="space-y-0.5">
                 <Label className="text-base">Beta Program Consent</Label>
                 <p className="text-sm text-muted-foreground">
@@ -322,7 +322,7 @@ export default function Settings() {
               />
             </div>
 
-            <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/5 transition-colors">
+            <div className="flex items-center justify-between p-4 rounded-lg border bg-card bg-card">
               <div className="space-y-0.5">
                 <Label className="text-base">Export Your Data</Label>
                 <p className="text-sm text-muted-foreground">
@@ -350,8 +350,8 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        {/* Action Footer - Sticky on scroll */}
-        <div className="sticky bottom-0 bg-background/80 backdrop-blur-lg border-t border-border p-4 -mx-4 flex justify-between items-center gap-4 animate-slide-up">
+        {/* Action Footer */}
+        <div className="border-t border-border p-4 flex justify-between items-center gap-4">
           <Button
             variant="outline"
             onClick={handleReset}

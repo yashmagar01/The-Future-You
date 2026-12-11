@@ -1,0 +1,15 @@
+<resources>
+    <!-- Base application theme - Material3 with our customizations -->
+    <style name="Theme.FutureYou" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- Colors are provided via Compose MaterialTheme -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+
+    <!-- Splash theme (if needed) -->
+    <style name="Theme.FutureYou.Splash" parent="Theme.FutureYou">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>

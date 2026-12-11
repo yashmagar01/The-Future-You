@@ -44,7 +44,7 @@ export enum AnalyticsEvent {
 }
 
 interface AnalyticsPayload {
-    [key: string]: any;
+    [key: string]: unknown;
 }
 
 class Analytics {
@@ -111,9 +111,9 @@ class Analytics {
             } else {
                 console.log(`[Analytics] ${eventType}`, payload);
             }
-        } catch (error) {
-            console.error('Analytics error:', error);
-        }
+        } catch (error: Error) {
+                    console.error('Analytics error:', error);
+                }
     }
 
     /**
@@ -140,11 +140,11 @@ class Analytics {
         const anonymousEvents = JSON.parse(localStorage.getItem('anonymous_events') || '[]');
 
         if (anonymousEvents.length > 0) {
-            const eventsWithUserId = anonymousEvents.map((event: any) => ({
-                user_id: userId,
-                event_type: event.event_type,
-                payload: event.payload,
-            }));
+            const eventsWithUserId = anonymousEvents.map((event: Record<string, unknown>) => ({
+                            user_id: userId,
+                            event_type: event.event_type,
+                            payload: event.payload,
+                        }));
 
             await supabase.from('events_analytics').insert(eventsWithUserId);
             localStorage.removeItem('anonymous_events');
@@ -155,7 +155,7 @@ class Analytics {
     /**
      * Helper: Track onboarding step
      */
-    async trackOnboardingStep(stepNumber: number, stepName: string, data?: any) {
+    async trackOnboardingStep(stepNumber: number, stepName: string, data?: Record<string, unknown>) {
         await this.track(AnalyticsEvent.ONBOARD_STEP_COMPLETED, {
             step_number: stepNumber,
             step_name: stepName,

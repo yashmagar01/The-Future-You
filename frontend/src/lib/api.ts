@@ -15,7 +15,7 @@ async function getAuthHeader() {
 }
 
 export const api = {
-    onboard: async (data: any) => {
+    onboard: async (data: Record<string, unknown>) => {
         const headers = await getAuthHeader();
         const response = await fetch(`${supabaseUrl}/functions/v1/onboard`, {
             method: 'POST',

@@ -1,0 +1,347 @@
+import { describe, expect, it } from 'vitest';
+
+process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54321';
+process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'test-service-role-key';
+process.env.ENABLE_QUEUE = 'false';
+
+const { calculateEnergyScore, computeScores } = await import('../scoring.js');
+const { default: serverModule } = await import('../server.js');
+const {
+  claimNextJob,
+  renewLease,
+  completeRecordingWithOwnership,
+  finalizeRecordingFailure,
+  cleanupExpiredStorageVideos,
+  getWorkerId,
+  normalizeStorageObjectPath,
+  setSupabaseClient,
+} = serverModule;
+
+describe('AI scoring calibration & real-shaped Phase 2 contracts', () => {
+  it('normalizes 16-bit PCM RMS via dBFS instead of saturating speech at 100', () => {
+    expect(calculateEnergyScore(0)).toBe(0);
+    const quiet = calculateEnergyScore(250);
+    const conversational = calculateEnergyScore(2500);
+    const loud = calculateEnergyScore(12000);
+    expect(quiet).toBeGreaterThan(20);
+    expect(quiet).toBeLessThan(conversational);
+    expect(conversational).toBeGreaterThan(60);
+    expect(conversational).toBeLessThan(95);
+    expect(loud).toBeGreaterThanOrEqual(80);
+  });
+
+  it('does not invent posture, tone, or structure when models fail or only 1 sentence exists', () => {
+    const scored = computeScores(
+      {
+        duration: 30,
+        transcript: 'Hello world testing clarity and pace.',
+        filler_count: 1,
+        posture_available: false,
+        posture_score: null,
+        average_rms: 2200,
+        wpm_std_dev: 4,
+      },
+      {
+        toneScore: null,
+        phase1StructureScore: null,
+        advancedMetrics: {
+          vocal: { error: 'Audio extraction failed' },
+          kinematic: { error: 'No poses detected in video' },
+          coherence: { flow_score: 1.0, coherence_timeline: [], sentence_count: 1, note: 'Not enough sentences' },
+          fusion: { error: 'Insufficient modalities for fusion' },
+        },
+      }
+    );
+
+    expect(scored.postureAvailable).toBe(false);
+    expect(scored.confidenceScore).toBeNull();
+    expect(scored.toneScore).toBeNull();
+    expect(scored.structureScore).toBeNull();
+    expect(scored.phase2Integrated).toBe(false);
+    expect(scored.overallScore).toBeGreaterThan(40);
+  });
+
+  it('returns null structureScore when SentenceTransformer errors with flow_score 0', () => {
+    const scored = computeScores(
+      {
+        duration: 45,
+        transcript: 'First sentence here. Second sentence follows cleanly.',
+        filler_count: 0,
+        posture_available: false,
+        average_rms: 2400,
+        wpm_std_dev: 2,
+      },
+      {
+        toneScore: 76,
+        phase1StructureScore: null,
+        advancedMetrics: {
+          coherence: {
+            flow_score: 0.0,
+            coherence_timeline: [],
+            sentence_count: 0,
+            error: "No module named 'sentence_transformers'",
+          },
+          fusion: { error: 'Insufficient modalities for fusion' },
+        },
+      }
+    );
+
+    expect(scored.structureScore).toBeNull();
+    expect(scored.phase2Integrated).toBe(false);
+  });
+
+  it('integrates real fusion.py (incongruence_index), kinematic, and coherence outputs', () => {
+    const baseResults = {
+      duration: 60,
+      transcript: 'Structured reflection builds clarity over time. Practicing daily creates momentum.',
+      filler_count: 0,
+      posture_available: true,
+      posture_score: 0.9,
+      average_shoulder_slope: 0.01,
+      average_centering_offset: 0.02,
+      average_rms: 3000,
+      wpm_std_dev: 2,
+    };
+
+    const withoutPhase2 = computeScores(baseResults, {
+      toneScore: 75,
+      phase1StructureScore: 65,
+      advancedMetrics: null,
+    });
+
+    // Real-shaped output contract from audio_analysis.py, video_analysis.py, text_analysis.py, and fusion.py
+    const realPhase2Output = {
+      vocal: {
+        pitch_var: 24.5,
+        hnr_mean: 18.2,
+        pause_ratio: 0.16,
+        pitch_timeline: [142.1, 149.8],
+      },
+      kinematic: {
+        posture_index: 0.78,
+        raw_posture_ratio: 0.351,
+        gesture_energy: 1.4,
+        frames_processed: 45,
+        total_frames: 225,
+        gesture_timeline: [0.03, 0.04],
+      },
+      coherence: {
+        flow_score: 0.84,
+        coherence_timeline: [0.84],
+        sentence_count: 2,
+      },
+      fusion: {
+        incongruence_index: 0.14,
+        authenticity_warning: true,
+        signal_spread: 0.65,
+        strongest_signal: 'text_sentiment',
+        weakest_signal: 'pitch_stability',
+        normalized_scores: {
+          pitch_stability: 0.59,
+          voice_quality: 0.61,
+          text_sentiment: 0.75,
+          body_openness: 0.78,
+        },
+      },
+    };
+
+    const withPhase2 = computeScores(baseResults, {
+      toneScore: 75,
+      phase1StructureScore: 65,
+      advancedMetrics: realPhase2Output,
+    });
+
+    expect(withPhase2.phase2Integrated).toBe(true);
+    expect(withPhase2.structureScore).toBe(84);
+    expect(withPhase2.confidenceScore).toBeLessThan(withoutPhase2.confidenceScore);
+  });
+});
+
+describe('Worker queue atomic claiming, lease renewal, ownership guards & retention', () => {
+  it('normalizes both raw storage paths and Supabase URLs', () => {
+    expect(normalizeStorageObjectPath('user-1/rec-1/video.mp4')).toBe('user-1/rec-1/video.mp4');
+    expect(
+      normalizeStorageObjectPath('https://proj.supabase.co/storage/v1/object/public/recordings/user-1/rec-1/video.mp4?t=123')
+    ).toBe('user-1/rec-1/video.mp4');
+  });
+
+  it('loses race gracefully when another worker already claimed the row', async () => {
+    const fakeClient = {
+      from: () => {
+        let isUpdate = false;
+        const chain = {
+          select: () => chain,
+          update: () => {
+            isUpdate = true;
+            return chain;
+          },
+          eq: () => chain,
+          lt: () => Promise.resolve({ error: null }),
+          order: () => chain,
+          limit: () =>
+            isUpdate
+              ? chain
+              : Promise.resolve({ data: [{ id: 'rec-1', video_url: 'user-1/rec-1.mp4' }], error: null }),
+          maybeSingle: () => Promise.resolve({ data: null, error: null }),
+        };
+        return chain;
+      },
+    };
+    setSupabaseClient(fakeClient);
+    const res = await claimNextJob();
+    expect(res.job).toBeNull();
+    expect(res.lostRace).toBe(true);
+  });
+
+  it('renews lease when owned and rejects stale worker completion/failure writes', async () => {
+    const myWorkerId = getWorkerId();
+    const state = {
+      recordings: [
+        {
+          id: 'rec-owned',
+          status: 'processing',
+          processing_worker_id: myWorkerId,
+          processing_lease_until: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'rec-stolen',
+          status: 'completed',
+          processing_worker_id: 'other-worker-99',
+          processing_lease_until: '2099-01-01T00:00:00.000Z',
+        },
+      ],
+      feedback: [],
+    };
+
+    const fakeClient = {
+      from: (table) => {
+        const filters = [];
+        let op = 'select';
+        let payload = null;
+        const applyFilters = (rows) =>
+          rows.filter((r) => filters.every(([c, v]) => r[c] === v));
+
+        const chain = {
+          select: () => chain,
+          update: (p) => {
+            op = 'update';
+            payload = p;
+            return chain;
+          },
+          upsert: (p) => {
+            op = 'upsert';
+            payload = p;
+            return chain;
+          },
+          eq: (c, v) => {
+            filters.push([c, v]);
+            return chain;
+          },
+          maybeSingle: async () => {
+            const matched = applyFilters(state[table]);
+            if (op === 'update') {
+              matched.forEach((r) => Object.assign(r, payload));
+              return { data: matched[0] || null, error: null };
+            }
+            return { data: matched[0] || null, error: null };
+          },
+          then: (resolve) => {
+            if (op === 'upsert') {
+              state[table].push(payload);
+              resolve({ data: [payload], error: null });
+              return;
+            }
+            const matched = applyFilters(state[table]);
+            if (op === 'update') {
+              matched.forEach((r) => Object.assign(r, payload));
+            }
+            resolve({ data: matched, error: null });
+          },
+        };
+        return chain;
+      },
+    };
+    setSupabaseClient(fakeClient);
+
+    expect(await renewLease('rec-owned')).toBe(true);
+    expect(state.recordings[0].processing_lease_until).not.toBe('2026-01-01T00:00:00.000Z');
+    expect(await renewLease('rec-stolen')).toBe(false);
+
+    const staleWrite = await completeRecordingWithOwnership('rec-stolen', { recording_id: 'rec-stolen', overall_score: 50 });
+    expect(staleWrite).toEqual({ completed: false, stale: true });
+    expect(state.feedback).toHaveLength(0);
+
+    await finalizeRecordingFailure('rec-stolen');
+    expect(state.recordings[1].status).toBe('completed');
+  });
+
+  it('sweeps both completed and failed expired videos while honoring beta_consent 7-day window', async () => {
+    const now = Date.now();
+    const hoursAgo = (h) => new Date(now - h * 60 * 60 * 1000).toISOString();
+    const removedPaths = [];
+    const state = {
+      recordings: [
+        { id: 'rec-std-ok', user_id: 'u-std', video_url: 'u-std/1.webm', status: 'completed', source_deleted_at: null, created_at: hoursAgo(60) },
+        { id: 'rec-std-fail', user_id: 'u-std', video_url: 'u-std/2.webm', status: 'failed', source_deleted_at: null, created_at: hoursAgo(60) },
+        { id: 'rec-beta-wait', user_id: 'u-beta', video_url: 'u-beta/3.webm', status: 'completed', source_deleted_at: null, created_at: hoursAgo(72) },
+      ],
+      profiles: [
+        { id: 'u-std', beta_consent: false },
+        { id: 'u-beta', beta_consent: true },
+      ],
+    };
+
+    const fakeClient = {
+      storage: {
+        from: () => ({
+          remove: async (paths) => {
+            removedPaths.push(...paths);
+            return { error: null };
+          },
+        }),
+      },
+      from: (table) => {
+        const filters = [];
+        let op = 'select';
+        let payload = null;
+        const match = (row) =>
+          filters.every(([type, col, val]) => {
+            if (type === 'eq') return row[col] === val;
+            if (type === 'in') return val.includes(row[col]);
+            if (type === 'is') return row[col] === val;
+            if (type === 'lt') return String(row[col]) < String(val);
+            return true;
+          });
+        const chain = {
+          select: () => chain,
+          update: (p) => {
+            op = 'update';
+            payload = p;
+            return chain;
+          },
+          eq: (c, v) => { filters.push(['eq', c, v]); return chain; },
+          in: (c, v) => { filters.push(['in', c, v]); return chain; },
+          is: (c, v) => { filters.push(['is', c, v]); return chain; },
+          lt: (c, v) => { filters.push(['lt', c, v]); return chain; },
+          limit: () => chain,
+          then: (resolve) => {
+            const matched = state[table].filter(match);
+            if (op === 'update') {
+              matched.forEach((r) => Object.assign(r, payload));
+            }
+            resolve({ data: matched, error: null });
+          },
+        };
+        return chain;
+      },
+    };
+    setSupabaseClient(fakeClient);
+
+    const summary = await cleanupExpiredStorageVideos(true);
+    expect(summary).toEqual({ scanned: 3, deleted: 2 });
+    expect(removedPaths).toEqual(['u-std/1.webm', 'u-std/2.webm']);
+    expect(state.recordings[0].source_deleted_at).toBeTruthy();
+    expect(state.recordings[1].source_deleted_at).toBeTruthy();
+    expect(state.recordings[2].source_deleted_at).toBeNull();
+  });
+});

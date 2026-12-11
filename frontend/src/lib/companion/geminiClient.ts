@@ -1,10 +1,5 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { supabase } from '@/integrations/supabase/client';
 import { ChatMessage, UserContext, CompanionTask } from './types';
-
-// If the client-side key is rejected, don't retry it on every message.
-let clientGeminiDisabledUntil = 0;
-const CLIENT_GEMINI_BACKOFF_MS = 10 * 60 * 1000;
 
 export function buildSystemPrompt(context: UserContext, task?: CompanionTask | null): string {
   const goalsFormatted = context.goals.length > 0
@@ -133,52 +128,11 @@ export async function* streamCompanionResponse(
       return;
     }
   } catch (backendError) {
-    console.warn('Local processor backend not reachable, trying client-side fallback:', backendError);
+    console.warn('Local processor backend not reachable, using local companion fallback:', backendError);
   }
 
-  // Strategy 2: Direct Google Generative AI via client VITE_GEMINI_API_KEY
-  const clientApiKey = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
-  if (
-    clientApiKey &&
-    !clientApiKey.startsWith('your_') &&
-    !clientApiKey.startsWith('xxxx') &&
-    Date.now() >= clientGeminiDisabledUntil
-  ) {
-    try {
-      const genAI = new GoogleGenerativeAI(clientApiKey);
-      const systemInstruction = buildSystemPrompt(context, task);
-      const model = genAI.getGenerativeModel({
-        model: 'gemini-2.0-flash',
-        systemInstruction,
-      });
-
-      const contents = history.map((msg) => ({
-        role: msg.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: msg.content }],
-      }));
-
-      contents.push({
-        role: 'user',
-        parts: [{ text: message }],
-      });
-
-      const result = await model.generateContentStream({ contents });
-      for await (const chunk of result.stream) {
-        yield chunk.text();
-      }
-      return;
-    } catch (geminiError) {
-      const msg = String((geminiError as Error)?.message || geminiError || '');
-      if (/API key not valid|API_KEY_INVALID|invalid api key|permission denied|unauthenticated/i.test(msg)) {
-        clientGeminiDisabledUntil = Date.now() + CLIENT_GEMINI_BACKOFF_MS;
-        console.warn('[Gemini] Client key invalid — using fast local coach for 10 minutes.');
-      } else {
-        console.error('Client Gemini SDK error:', msg);
-      }
-    }
-  }
-
-  // Strategy 3: Local Empathetic Coach fallback generator
+  // Browser-side Gemini API keys are intentionally disallowed so client bundles never expose credentials.
+  // Strategy 2: Local Empathetic Coach fallback generator
   const fallbackText =
     `Thank you for reflecting with me, **${context.name}**.\n\n` +
     `Regarding your thoughts on *"${message.slice(0, 60)}${message.length > 60 ? '...' : ''}"*:\n\n` +

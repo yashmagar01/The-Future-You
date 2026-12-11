@@ -33,9 +33,25 @@ interface SentimentMetrics {
   emotions?: { label: string; confidence: number }[];
 }
 
+interface PostureDetails {
+  alignment_score?: number | null;
+  centering_score?: number | null;
+  visibility_score?: number | null;
+  posture_ratio?: number | null;
+}
+
 interface PostureMetrics {
-  score: number;
+  score: number | null;
+  available?: boolean;
   issues_detected?: string[];
+  details?: PostureDetails | null;
+}
+
+export interface TimelinePoint {
+  time: string;
+  wpm?: number;
+  rms?: number;
+  posture?: string;
 }
 
 export interface AnalysisMetrics {
@@ -43,17 +59,27 @@ export interface AnalysisMetrics {
   pacing?: PacingMetrics;
   sentiment?: SentimentMetrics;
   posture?: PostureMetrics;
-  structure_score?: number;
-  timeline?: { time: string; wpm: number }[];
+  structure_score?: number | null;
+  timeline?: TimelinePoint[];
 }
 
 export interface AdvancedMetrics {
+  vocal?: {
+    pitch_mean?: number;
+    pitch_var?: number;
+    hnr_mean?: number;
+  };
+  kinematic?: {
+    posture_index?: number;
+    stability_score?: number;
+  };
   coherence?: {
     flow_score: number;
     coherence_timeline: number[];
   };
   fusion?: {
     incongruence_index: number;
+    congruence_score?: number;
     authenticity_warning: boolean;
     normalized_scores: {
       pitch_stability: number;
@@ -62,7 +88,6 @@ export interface AdvancedMetrics {
       body_openness: number;
     };
   };
-  // Phase 3 Extensions
   audio?: {
     pitch_timeline?: number[];
   };
@@ -77,50 +102,111 @@ export interface AnalysisData {
   overall_score: number;
   metrics: AnalysisMetrics;
   advanced_metrics?: AdvancedMetrics;
+  strengths?: string[];
+  improvements?: string[];
   transcript_summary?: string;
 }
 
+export interface ActionItem {
+  id: string;
+  text: string;
+  timestamp: number | null;
+  completed: boolean;
+}
+
+export interface SentimentCurvePoint {
+  time: string;
+  score: number;
+  label: string;
+  phrase?: string;
+}
+
+export function buildSentimentSeries(
+  metrics?: AnalysisMetrics & { sentiment?: SentimentMetrics & { timeline?: SentimentCurvePoint[] } },
+  _advanced?: AdvancedMetrics
+): SentimentCurvePoint[] {
+  // Only return a curve when genuine time-series sentiment/emotion points exist;
+  // do not disguise coherence or microphone loudness as emotional tone over time.
+  const sentimentTimeline = metrics?.sentiment?.timeline;
+  if (Array.isArray(sentimentTimeline) && sentimentTimeline.length > 0) {
+    return sentimentTimeline;
+  }
+
+  return [];
+}
+
+export function buildActionItems(
+  metrics?: AnalysisMetrics,
+  improvements?: string[]
+): ActionItem[] {
+  const items: ActionItem[] = [];
+
+  if (Array.isArray(improvements) && improvements.length > 0) {
+    improvements.slice(0, 3).forEach((text, idx) => {
+      items.push({
+        id: String(idx + 1),
+        text,
+        timestamp: null,
+        completed: false,
+      });
+    });
+    return items;
+  }
+
+  const fillerCount = metrics?.clarity?.filler_word_count ?? 0;
+  const wpm = metrics?.clarity?.wpm ?? 0;
+
+  if (fillerCount > 0) {
+    items.push({
+      id: '1',
+      text: `Reduce filler words (${fillerCount} detected) by pausing briefly before key points.`,
+      timestamp: null,
+      completed: false,
+    });
+  }
+  if (wpm > 165) {
+    items.push({
+      id: String(items.length + 1),
+      text: `Slow down slightly from ${wpm} WPM toward the 130-160 WPM target range.`,
+      timestamp: null,
+      completed: false,
+    });
+  } else if (wpm > 0 && wpm < 115) {
+    items.push({
+      id: String(items.length + 1),
+      text: `Pick up speaking pace slightly from ${wpm} WPM to maintain momentum.`,
+      timestamp: null,
+      completed: false,
+    });
+  }
+
+  if (metrics?.posture?.available && (metrics.posture.score ?? 100) < 70) {
+    items.push({
+      id: String(items.length + 1),
+      text: 'Keep shoulders level and stay centered within the camera frame.',
+      timestamp: null,
+      completed: false,
+    });
+  }
+
+  if (items.length === 0) {
+    items.push({
+      id: '1',
+      text: 'Delivery metrics are in a solid range—keep practicing longer reflections to build consistency.',
+      timestamp: null,
+      completed: true,
+    });
+  }
+
+  return items.slice(0, 3);
+}
+
 interface AnalysisResultsProps {
-  analysis?: AnalysisData;
+  analysis?: AnalysisData | null;
   onSeek?: (time: number) => void;
   videoNode?: React.ReactNode;
   transcriptNode?: React.ReactNode;
 }
-
-// --- Default Mock Data ---
-const DEFAULT_ANALYSIS: AnalysisData = {
-  overall_score: 82,
-  metrics: {
-    clarity: { 
-      score: 85, 
-      wpm: 130, 
-      filler_word_count: 3,
-      filler_words_detected: ["um", "like"]
-    },
-    pacing: {
-      score: 80,
-      feedback: "Perfect pace. You spoke clearly without rushing."
-    },
-    sentiment: { 
-      score: "Confident",
-      confidence_level: "High"
-    },
-    posture: { 
-      score: 90,
-      issues_detected: []
-    },
-    structure_score: 75,
-    timeline: [
-      { time: "0-5s", wpm: 120 },
-      { time: "5-10s", wpm: 145 },
-      { time: "10-15s", wpm: 135 },
-      { time: "15-20s", wpm: 155 },
-      { time: "20-25s", wpm: 110 },
-      { time: "25-30s", wpm: 140 },
-    ]
-  },
-  transcript_summary: "You discussed your goals for the year with a clear focus on personal growth."
-};
 
 // --- Helper Functions ---
 
@@ -175,53 +261,21 @@ const getCoachAdvice = (metrics: AnalysisMetrics, advanced?: AdvancedMetrics): s
 
   // Fallback defaults if analysis is sparse
   if (advice.length === 0) {
-    advice.push("Great effort! Keep practicing to improve your confidence score.");
-    advice.push("Focus on maintaining strong eye contact throughout your recording.");
-    advice.push("Try to vary your pitch to keep the audience engaged.");
+    advice.push("Keep practicing short, focused sessions to strengthen vocal clarity.");
+    advice.push("Pause briefly before key points to maintain steady pacing.");
+    advice.push("Vary your pitch and vocal energy to keep listeners engaged.");
   }
 
   return advice.slice(0, 4); // Return top 4 tips
 };
 
-const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis = DEFAULT_ANALYSIS, onSeek, videoNode, transcriptNode }) => {
-  const { overall_score, metrics, advanced_metrics, transcript_summary } = analysis;
-  const [displayScore, setDisplayScore] = useState(0);
+const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis, onSeek, videoNode, transcriptNode }) => {
   const confettiTriggered = useRef(false);
-
-  // Helper to get gradient colors based on score
-  const getGradientColors = (score: number) => {
-    if (score >= 80) return { start: '#10b981', end: '#059669' }; // Green
-    if (score >= 60) return { start: '#3b82f6', end: '#2563eb' }; // Blue
-    if (score >= 40) return { start: '#f59e0b', end: '#d97706' }; // Amber
-    return { start: '#ef4444', end: '#dc2626' }; // Red
-  };
-
-  const gradientColors = getGradientColors(overall_score);
-
-  // Mock Sentiment Data
-  const mockSentimentData = [
-    { time: '0:00', score: 30, label: 'Neutral', phrase: "Alright, uh, today..." },
-    { time: '0:10', score: 45, label: 'Positive', phrase: "meme that we love" },
-    { time: '0:20', score: 60, label: 'Positive', phrase: "super intelligent" },
-    { time: '0:30', score: 80, label: 'High Energy', phrase: "really smart" },
-    { time: '0:40', score: 50, label: 'Neutral', phrase: "launch something quickly" },
-    { time: '0:50', score: 20, label: 'Concern', phrase: "wrong answer is to do" },
-    { time: '1:00', score: 40, label: 'Neutral', phrase: "distract yourself" },
-    { time: '1:10', score: 70, label: 'Positive', phrase: "start learning" },
-  ];
-
-  // Dynamic AI Coach Data
-  const takeaways = getCoachAdvice(metrics, advanced_metrics);
-
-  const mockActionItems = [
-    { id: '1', text: "Replace 'actually' with a pause for emphasis.", timestamp: 35, completed: false },
-    { id: '2', text: "Slow down when explaining the 'wrong answer' list.", timestamp: 50, completed: false },
-    { id: '3', text: "Maintain eye contact during the transition.", timestamp: 12, completed: true },
-  ];
+  const overall_score = analysis?.overall_score ?? 0;
 
   // Trigger confetti for high scores
   useEffect(() => {
-    if (overall_score >= 80 && !confettiTriggered.current) {
+    if (analysis && overall_score >= 80 && !confettiTriggered.current) {
       confetti({
         particleCount: 150,
         spread: 70,
@@ -231,7 +285,38 @@ const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis = DEFAULT_AN
       });
       confettiTriggered.current = true;
     }
-  }, [overall_score]);
+  }, [analysis, overall_score]);
+
+  if (!analysis) {
+    return (
+      <div className="rounded-[20px] border border-border bg-card p-8 text-center text-muted-foreground">
+        Analysis metrics are not available yet for this recording.
+      </div>
+    );
+  }
+
+  const { metrics, advanced_metrics, transcript_summary, improvements } = analysis;
+  const sentimentSeries = buildSentimentSeries(metrics, advanced_metrics);
+  const takeaways = getCoachAdvice(metrics, advanced_metrics);
+  const actionItems = buildActionItems(metrics, improvements);
+
+  const postureAvailable = metrics.posture?.available !== false && metrics.posture?.score != null;
+  const postureScore = postureAvailable ? (metrics.posture?.score ?? null) : null;
+  const visibilityScore = metrics.posture?.details?.visibility_score;
+  const paceSummary = metrics.pacing?.feedback || (metrics.clarity?.wpm ? `${metrics.clarity.wpm} WPM` : 'Unavailable');
+
+  const cleanTranscript = (transcript_summary || '').trim();
+  const sentenceList = cleanTranscript ? (cleanTranscript.match(/[^.!?]+[.!?]+/g) || [cleanTranscript]) : [];
+  const totalWords = cleanTranscript ? cleanTranscript.split(/\s+/).filter(Boolean).length : 0;
+  const avgSentenceLength = sentenceList.length > 0 && totalWords > 0
+    ? Math.round(totalWords / sentenceList.length)
+    : undefined;
+  const resolvedStructureScore =
+    metrics.structure_score ??
+    metrics.sentiment?.structure_score ??
+    (advanced_metrics?.coherence?.flow_score != null && (advanced_metrics?.coherence?.coherence_timeline?.length ?? 0) > 0
+      ? Math.round(advanced_metrics.coherence.flow_score <= 1 ? advanced_metrics.coherence.flow_score * 100 : advanced_metrics.coherence.flow_score)
+      : null);
 
   return (
     <div className="space-y-7 animate-in fade-in duration-500 font-sans tracking-tight">
@@ -268,7 +353,7 @@ const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis = DEFAULT_AN
         </div>
       </div>
 
-      {/* SECTION 1.5: ADVANCED INSIGHTS (Phase 2 & 3 extensions, optional for now, we'll keep them flowing naturally if they exist) */}
+      {/* SECTION 1.5: ADVANCED INSIGHTS (Phase 2 & 3 extensions) */}
       {advanced_metrics && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {advanced_metrics.coherence && (
@@ -309,16 +394,22 @@ const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis = DEFAULT_AN
           score={metrics.pacing?.score || 0}
           status={getMetricStatus(metrics.pacing?.score || 0)}
           details={[
-            { label: 'Pace', value: 'Steady', good: true },
+            { label: 'Pace', value: paceSummary, good: (metrics.pacing?.score || 0) >= 70 },
           ]}
         />
         <MetricCard
           icon={<User className="w-5 h-5 text-amber-500" />}
           title="Posture"
-          score={metrics.posture?.score || 0}
-          status={getMetricStatus(metrics.posture?.score || 0)}
+          score={postureScore}
+          status={postureScore != null ? getMetricStatus(postureScore) : 'average'}
           details={[
-            { label: 'Eye Contact', value: 'Good', good: true },
+            {
+              label: 'Framing',
+              value: postureAvailable
+                ? (visibilityScore != null ? `${Math.round(visibilityScore)}% visible` : 'Tracked')
+                : 'Unavailable',
+              good: postureAvailable && (postureScore ?? 0) >= 70,
+            },
           ]}
         />
       </div>
@@ -330,7 +421,7 @@ const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis = DEFAULT_AN
         </div>
         <div className="lg:col-span-7 bg-white rounded-[20px] border border-[#E8F0EC] shadow-sm h-[500px]">
           <SentimentGraph 
-            data={mockSentimentData} 
+            data={sentimentSeries} 
             dominantEmotion={metrics.sentiment?.score || 'Neutral'}
             emotions={metrics.sentiment?.emotions || []}
           />
@@ -339,7 +430,13 @@ const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis = DEFAULT_AN
 
       {/* SECTION 4: THOUGHT STRUCTURE */}
       <div className="w-full bg-white rounded-[20px] border border-[#E8F0EC] shadow-sm">
-        <StructureAnalysis score={metrics.structure_score || 0} />
+        <StructureAnalysis
+          score={resolvedStructureScore}
+          details={{
+            sentenceLength: avgSentenceLength,
+            fillerPhrases: metrics.clarity?.filler_word_count,
+          }}
+        />
       </div>
 
       {/* SECTION 5: ACTIONABLE FIXES */}
@@ -352,12 +449,12 @@ const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis = DEFAULT_AN
             Actionable Fixes
           </h3>
           <span className="text-[13px] text-[#EF4444] font-bold bg-white px-3 py-1.5 rounded-full border border-red-100 shadow-sm transition-all duration-200 uppercase tracking-widest">
-            {mockActionItems.filter(i => !i.completed).length} Priority
+            {actionItems.filter(i => !i.completed).length} Priority
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {mockActionItems.map((item) => (
+          {actionItems.map((item) => (
             <div 
               key={item.id} 
               className="group bg-white border border-[#E8F0EC] shadow-sm hover:shadow-md transition-all duration-200 rounded-[20px] p-5 lg:p-6 flex flex-col justify-between"
@@ -380,17 +477,19 @@ const AnalysisResults: React.FC<AnalysisResultsProps> = ({ analysis = DEFAULT_AN
                 </p>
               </div>
               
-              <button
-                onClick={() => onSeek && onSeek(item.timestamp)}
-                className={`w-full flex items-center justify-center gap-2 text-[14px] font-semibold py-3 rounded-xl transition-colors ${
-                  item.completed 
-                    ? 'text-[#16C784] bg-[#EAF8F2] hover:bg-[#D4F1E4]' 
-                    : 'text-white bg-[#EF4444] hover:bg-red-600 shadow-sm'
-                }`}
-              >
-                <Play className="w-4 h-4 fill-current" />
-                Jump to {Math.floor(item.timestamp / 60)}:{(item.timestamp % 60).toString().padStart(2, '0')}
-              </button>
+              {item.timestamp != null && onSeek && (
+                <button
+                  onClick={() => onSeek(item.timestamp!)}
+                  className={`w-full flex items-center justify-center gap-2 text-[14px] font-semibold py-3 rounded-xl transition-colors ${
+                    item.completed 
+                      ? 'text-[#16C784] bg-[#EAF8F2] hover:bg-[#D4F1E4]' 
+                      : 'text-white bg-[#EF4444] hover:bg-red-600 shadow-sm'
+                  }`}
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  Jump to {Math.floor(item.timestamp / 60)}:{(item.timestamp % 60).toString().padStart(2, '0')}
+                </button>
+              )}
             </div>
           ))}
         </div>

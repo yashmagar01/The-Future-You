@@ -1,10 +1,9 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { Sparkles, Loader2, AlertCircle, CheckCircle2, Video, Eye, EyeOff } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
@@ -103,49 +102,35 @@ const Signup = () => {
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
       {/* Left Side - Register Form */}
-      <div className="flex items-center justify-center p-8 bg-gray-50 lg:order-1">
-        <motion.div
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5 }}
-          className="w-full max-w-md"
-        >
-          <div className="bg-white rounded-2xl shadow-xl p-8 space-y-6">
+      <div className="flex items-center justify-center p-6 bg-muted/40 lg:order-1">
+        <div className="w-full max-w-md">
+          <div className="bg-card rounded-lg border border-border shadow-soft p-8 space-y-6">
             {/* Mobile Logo */}
             <div className="lg:hidden text-center mb-6">
-              <Link to="/" className="inline-flex items-center gap-2 text-primary group">
-                <Video className="h-7 w-7 group-hover:scale-110 transition-transform" />
-                <span className="text-xl font-bold">The Future You</span>
+              <Link to="/" className="text-xl font-semibold tracking-tight">
+                The Future <span className="text-brand-green">You</span>
               </Link>
             </div>
 
-            <div className="text-center space-y-2">
-              <h1 className="text-3xl font-bold text-gray-900">Create Account</h1>
-              <p className="text-gray-600">Start your journey to confident communication</p>
+            <div className="space-y-1">
+              <h1 className="text-2xl font-semibold text-foreground">Create account</h1>
+              <p className="text-sm text-muted-foreground">Start with one short reflection.</p>
             </div>
 
             {error && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2"
-              >
-                <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-red-600">{error}</p>
-              </motion.div>
+              <div className="p-3 bg-destructive/5 border border-destructive/25 rounded-md flex items-start gap-2">
+                <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="text-sm text-destructive">{error}</p>
+              </div>
             )}
 
             {success && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="p-3 bg-green-50 border border-green-200 rounded-lg flex items-start gap-2"
-              >
-                <CheckCircle2 className="h-5 w-5 text-green-600 flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-green-600">
-                  Account created! Redirecting to login...
+              <div className="p-3 bg-secondary border border-primary/25 rounded-md flex items-start gap-2">
+                <CheckCircle2 className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="text-sm text-secondary-foreground">
+                  Account created. Redirecting to sign in...
                 </p>
-              </motion.div>
+              </div>
             )}
 
             {/* Google Sign In Button */}
@@ -153,14 +138,14 @@ const Signup = () => {
               type="button"
               variant="outline"
               size="lg"
-              className="w-full h-12 border-2 border-gray-300 hover:bg-gray-50 hover:border-gray-400 transition-all"
+              className="w-full h-12 border-border hover:bg-muted transition-colors"
               onClick={handleGoogleSignIn}
               disabled={googleLoading || loading || success}
             >
               {googleLoading ? (
                 <>
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin text-gray-600" />
-                  <span className="text-gray-600">Connecting...</span>
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin text-muted-foreground" />
+                  <span className="text-muted-foreground">Connecting...</span>
                 </>
               ) : (
                 <>
@@ -182,7 +167,7 @@ const Signup = () => {
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                     />
                   </svg>
-                  <span className="text-gray-700 font-medium">Continue with Google</span>
+                  <span className="font-medium">Continue with Google</span>
                 </>
               )}
             </Button>
@@ -192,35 +177,38 @@ const Signup = () => {
                 <Separator className="w-full" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-white px-2 text-gray-500">Or sign up with email</span>
+                <span className="bg-card px-2 text-muted-foreground">Or sign up with email</span>
               </div>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
-                <label htmlFor="name" className="text-sm font-medium text-gray-700">
-                  Full Name <span className="text-gray-400">(Optional)</span>
+                <label htmlFor="name" className="text-sm font-medium text-foreground">
+                  Full name
                 </label>
                 <Input
                   id="name"
                   type="text"
+                  autoComplete="name"
                   placeholder="Your name"
-                  className="h-11 border-gray-300 focus:border-primary focus:ring-primary"
+                  className="h-11"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={loading || success || googleLoading}
+                  required
                 />
               </div>
 
               <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium text-gray-700">
+                <label htmlFor="email" className="text-sm font-medium text-foreground">
                   Email
                 </label>
                 <Input
                   id="email"
                   type="email"
+                  autoComplete="email"
                   placeholder="your.email@example.com"
-                  className="h-11 border-gray-300 focus:border-primary focus:ring-primary"
+                  className="h-11"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={loading || success || googleLoading}
@@ -229,15 +217,16 @@ const Signup = () => {
               </div>
 
               <div className="space-y-2">
-                <label htmlFor="password" className="text-sm font-medium text-gray-700">
+                <label htmlFor="password" className="text-sm font-medium text-foreground">
                   Password
                 </label>
                 <div className="relative">
                   <Input
                     id="password"
                     type={showPassword ? "text" : "password"}
-                    placeholder="Create a password (min. 6 characters)"
-                    className="h-11 border-gray-300 focus:border-primary focus:ring-primary pr-10"
+                    autoComplete="new-password"
+                    placeholder="At least 6 characters"
+                    className="h-11 pr-10"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     disabled={loading || success || googleLoading}
@@ -246,85 +235,85 @@ const Signup = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 focus:outline-none focus:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-md before:absolute before:-inset-3 before:content-['']"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-md before:absolute before:-inset-3 before:content-['']"
                     aria-label={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? (
-                      <EyeOff className="h-5 w-5" />
+                      <EyeOff className="h-5 w-5" aria-hidden="true" />
                     ) : (
-                      <Eye className="h-5 w-5" />
+                      <Eye className="h-5 w-5" aria-hidden="true" />
                     )}
                   </button>
                 </div>
               </div>
 
-              <Button 
-                className="w-full h-11 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-medium shadow-lg hover:shadow-xl transition-all" 
-                type="submit"
-                disabled={loading || success || googleLoading}
-              >
+              <Button className="w-full h-11 font-medium" type="submit" disabled={loading || success || googleLoading}>
                 {loading ? (
                   <>
                     <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                    Creating Account...
+                    Creating account...
                   </>
                 ) : (
-                  "Create Account"
+                  "Create account"
                 )}
               </Button>
             </form>
 
-            <p className="text-xs text-center text-gray-500 pt-3">
-              By creating an account, you agree to our Terms of Service
+            <p className="text-xs text-center text-muted-foreground pt-3">
+              By creating an account you agree to the{" "}
+              <Link to="/terms" className="underline hover:text-foreground">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link to="/privacy-policy" className="underline hover:text-foreground">
+                Privacy Policy
+              </Link>
+              .
             </p>
 
             <div className="text-center text-sm pt-4">
-              <span className="text-gray-600">Already have an account? </span>
+              <span className="text-muted-foreground">Already have an account? </span>
               <Link to="/login" className="text-primary font-semibold hover:underline">
-                Sign In
+                Sign in
               </Link>
             </div>
           </div>
-        </motion.div>
+        </div>
       </div>
 
       {/* Right Side - Branding */}
-      <div className="hidden lg:flex flex-col justify-between p-12 bg-gradient-to-br from-purple-600 via-pink-500 to-orange-400 lg:order-2">
+      <div className="hidden lg:flex flex-col justify-between p-12 bg-foreground text-background lg:order-2">
         <div>
-          <Link to="/" className="inline-flex items-center gap-2 text-white group">
-            <Video className="h-8 w-8 group-hover:scale-110 transition-transform" />
-            <span className="text-2xl font-bold">The Future You</span>
+          <Link to="/" className="text-2xl font-semibold tracking-tight">
+            The Future <span className="text-brand-green">You</span>
           </Link>
         </div>
-        
-        <div className="space-y-6 text-white">
-          <h1 className="text-4xl font-bold leading-tight">
-            Your Journey to Confident Communication Starts Here
-          </h1>
-          <p className="text-lg text-white/90">
-            Join thousands of users building confidence through daily video reflections. 
-            Get personalized AI feedback and track your progress over time.
+
+        <div className="space-y-6">
+          <h2 className="text-4xl font-semibold leading-tight">
+            Start where you actually are.
+          </h2>
+          <p className="text-lg text-background/70">
+            Your first reflection gives you a baseline. Every one after that shows whether the
+            practice is working.
           </p>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <CheckCircle2 className="h-5 w-5 flex-shrink-0" />
-              <span>Record daily video reflections</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <CheckCircle2 className="h-5 w-5 flex-shrink-0" />
-              <span>AI-powered feedback & insights</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <CheckCircle2 className="h-5 w-5 flex-shrink-0" />
-              <span>Track your communication progress</span>
-            </div>
-          </div>
+          <ul className="space-y-3 text-sm text-background/70">
+            <li className="flex items-center gap-3">
+              <CheckCircle2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+              Record a short video reflection
+            </li>
+            <li className="flex items-center gap-3">
+              <CheckCircle2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+              Read the measured report
+            </li>
+            <li className="flex items-center gap-3">
+              <CheckCircle2 className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+              Compare it with last week
+            </li>
+          </ul>
         </div>
 
-        <div className="text-white/80 text-sm">
-          <Sparkles className="h-4 w-4 inline mr-2" />
-          Trusted by communication professionals worldwide
-        </div>
+        <p className="text-sm text-background/60">One measured line per reflection.</p>
       </div>
     </div>
   );

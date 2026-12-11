@@ -85,7 +85,7 @@ const WaitlistSuccessModal = ({
         <div className="mt-6 space-y-4">
           <div className="text-center">
             <p className="text-sm font-medium mb-3">
-              Help us grow — Share with friends:
+              Help us grow - Share with friends:
             </p>
             <div className="flex gap-2 justify-center flex-wrap">
               <Button

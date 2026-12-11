@@ -83,6 +83,8 @@ def analyze_video(video_path):
         return {"error": "No poses detected in video"}
 
     avg_openness = float(np.mean(torso_areas)) if torso_areas else 0.0
+    # Calibrate geometric triangle ratio (area / shoulder_width^2, typical ~0.10-0.45) to normalized [0, 1] openness
+    calibrated_posture_index = max(0.0, min(1.0, avg_openness / 0.45)) if torso_areas else 0.0
     
     # --- Timeline Generation ---
     # Aggregate into ~20 points
@@ -95,7 +97,8 @@ def analyze_video(video_path):
                 gesture_timeline.append(round(float(np.mean(window)), 4))
 
     return {
-        "posture_index": round(avg_openness, 4),
+        "posture_index": round(calibrated_posture_index, 4),
+        "raw_posture_ratio": round(avg_openness, 4),
         "gesture_energy": round(gesture_energy, 4),
         "frames_processed": processed_frames,
         "total_frames": frame_count,

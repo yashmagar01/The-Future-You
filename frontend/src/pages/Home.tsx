@@ -10,13 +10,12 @@ const TechCards = lazy(() => import("@/components/home/TechCards"));
 const TechStackSummary = lazy(() => import("@/components/TechStackSummary"));
 const MVPFeatureGrid = lazy(() => import("@/components/MVPFeatureGrid"));
 const ProductRoadmap = lazy(() => import("@/components/home/ProductRoadmap"));
-const TestimonialGrid = lazy(() => import("@/components/home/TestimonialGrid"));
 const FooterCTA = lazy(() => import("@/components/home/FooterCTA"));
 
 const Home = () => {
   return (
     <Layout>
-      <main role="main" aria-label="Homepage content">
+      <div aria-label="Homepage content">
         {/* 1. Hero Section */}
         <Hero />
 
@@ -57,13 +56,10 @@ const Home = () => {
       {/* 6b. Product Roadmap Timeline */}
       <ProductRoadmap userRole="user" />
 
-      {/* 8. Testimonials / Social Proof */}
-      <TestimonialGrid />
-
-      {/* 9. Footer CTA */}
+      {/* 7. Footer CTA */}
       <FooterCTA />
       </Suspense>
-      </main>
+      </div>
     </Layout>
   );
 };

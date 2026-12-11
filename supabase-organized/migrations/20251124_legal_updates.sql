@@ -16,7 +16,7 @@ USING (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "Users insert own insights" ON public.insights;
 CREATE POLICY "Users insert own insights"
-ON public.insights FOR INSERTgit 
+ON public.insights FOR INSERT
 WITH CHECK (auth.uid() = user_id);
 
 -- Videos Policies

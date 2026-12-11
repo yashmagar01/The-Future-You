@@ -18,6 +18,8 @@ import { useRecordings, useDeleteRecording, deleteRecordingFile } from "@/hooks/
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 
+import { Recording } from '@/hooks/useRecordings';
+
 const Gallery = () => {
   const { data: recordings, isLoading, error } = useRecordings();
   const deleteRecording = useDeleteRecording();
@@ -32,7 +34,7 @@ const Gallery = () => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const handleDelete = async (e: React.MouseEvent, recording: any) => {
+  const handleDelete = async (e: React.MouseEvent, recording: Recording) => {
     e.preventDefault(); // Prevent navigation if clicking inside a link
     e.stopPropagation();
     
@@ -94,7 +96,7 @@ const Gallery = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-            <Select value={filterStatus} onValueChange={(value: any) => setFilterStatus(value)}>
+            <Select value={filterStatus} onValueChange={(value: "all" | "completed" | "processing") => setFilterStatus(value)}>
               <SelectTrigger className="w-full sm:w-40">
                 <Filter className="h-4 w-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Filter" />
@@ -134,9 +136,7 @@ const Gallery = () => {
             {filteredRecordings.map((recording, index) => (
               <Card 
                 key={recording.id} 
-                className={`overflow-hidden hover-lift group border-2 border-transparent hover:border-primary/10 transition-all duration-300 ${
-                  recording.status === 'completed' ? 'cursor-pointer' : ''
-                }`}
+                className={`overflow-hidden border-border hover-lift group ${recording.status === 'completed' ? '' : 'opacity-60'}`}
                 style={{ animationDelay: `${index * 75}ms` }}
               >
                 <div className="aspect-video bg-muted relative flex items-center justify-center overflow-hidden">
@@ -146,7 +146,7 @@ const Gallery = () => {
                       alt={recording.title || 'Recording'}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="w-full h-full object-cover"
                     />
                   ) : (
                     <>
@@ -158,22 +158,22 @@ const Gallery = () => {
                               <Loader2 className="h-6 w-6 text-primary animate-spin absolute -bottom-1 -right-1" />
                             </div>
                           </div>
-                          <div className="absolute inset-0 bg-gradient-to-tr from-primary/5 to-accent/5" />
+                          <div className="absolute inset-0 bg-secondary" />
                         </>
                       ) : (
                         <>
                           <Video className="h-12 w-12 text-muted-foreground/50 z-10" />
-                          <div className="absolute inset-0 bg-gradient-to-tr from-primary/5 to-accent/5" />
+                          <div className="absolute inset-0 bg-secondary" />
                         </>
                       )}
                     </>
                   )}
                   
                   {recording.status === 'completed' && (
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-all duration-300 flex items-center justify-center backdrop-blur-[2px]">
+                    <div className="absolute inset-0 bg-background/80 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
                       <Button 
                         size="icon" 
-                        className="h-12 w-12 rounded-full bg-white text-primary hover:bg-white/90 hover:scale-110 transition-all duration-300 shadow-xl"
+                        className="h-12 w-12 rounded-full bg-card text-primary hover:bg-primary hover:text-primary-foreground shadow-sm"
                         asChild
                       >
                         <Link to={`/analysis/${recording.id}`} aria-label={`View analysis of ${recording.title || 'recording'}`}>
@@ -183,19 +183,19 @@ const Gallery = () => {
                     </div>
                   )}
                   
-                  <Badge className="absolute top-3 right-3 bg-black/60 backdrop-blur-md hover:bg-black/70 transition-colors border-0">
+                  <Badge className="absolute top-3 right-3 bg-primary text-primary-foreground border-0">
                     {formatDuration(recording.duration_seconds)}
                   </Badge>
                   
                   {recording.status === 'processing' && (
-                    <Badge className="absolute top-3 left-3 bg-yellow-500/90 hover:bg-yellow-500 text-white border-0 flex items-center gap-1.5 shadow-sm">
+                    <Badge className="absolute top-3 left-3 bg-warning text-warning-foreground border-0 flex items-center gap-1.5 shadow-sm">
                       <Loader2 className="h-3 w-3 animate-spin" />
                       Processing
                     </Badge>
                   )}
                   
                   {recording.status === 'completed' && (
-                    <Badge className="absolute top-3 left-3 bg-green-500/90 hover:bg-green-500 text-white border-0 flex items-center gap-1.5 shadow-sm">
+                    <Badge className="absolute top-3 left-3 bg-success text-success-foreground border-0 flex items-center gap-1.5 shadow-sm">
                       <CheckCircle2 className="h-3 w-3" />
                       Ready
                     </Badge>
@@ -213,9 +213,9 @@ const Gallery = () => {
                       })}
                     </div>
                     {recording.feedback && recording.feedback.overall_score && (
-                      <div className="flex items-center gap-1.5 bg-green-500/10 px-2 py-1 rounded-md">
-                        <TrendingUp className="h-3.5 w-3.5 text-green-600" />
-                        <span className="font-bold text-green-700 text-sm">{recording.feedback.overall_score}</span>
+                      <div className="flex items-center gap-1.5 bg-secondary px-2 py-1 rounded-md">
+                        <TrendingUp className="h-3.5 w-3.5 text-primary" />
+                        <span className="font-bold text-primary text-sm">{recording.feedback.overall_score}</span>
                       </div>
                     )}
                   </div>
@@ -280,7 +280,7 @@ const Gallery = () => {
             ))}
           </div>
         ) : (
-          <div className="text-center py-20 animate-scale-in">
+          <div className="text-center py-20">
             <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mx-auto mb-6">
               <Video className="h-10 w-10 text-muted-foreground" />
             </div>
@@ -297,7 +297,7 @@ const Gallery = () => {
                 Clear Filters
               </Button>
             ) : (
-              <Button asChild size="lg" className="rounded-full px-8">
+              <Button asChild size="lg" className="px-8">
                 <Link to="/record">Record Your First Video</Link>
               </Button>
             )}

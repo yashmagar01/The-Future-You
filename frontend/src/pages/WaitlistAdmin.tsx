@@ -395,7 +395,7 @@ const WaitlistAdmin = () => {
               {entries.map((entry) => (
                 <TableRow key={entry.id}>
                   <TableCell className="font-medium">{entry.email}</TableCell>
-                  <TableCell>{entry.name || "—"}</TableCell>
+                  <TableCell>{entry.name || "Not provided"}</TableCell>
                   <TableCell className="capitalize">
                     {entry.role_interest.replace("_", " ")}
                   </TableCell>

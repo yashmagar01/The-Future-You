@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Sparkles, Users, Zap, Shield, TrendingUp, Rocket, Star /*, Clock */ } from "lucide-react";
+import { Sparkles, Users, Zap, Shield, TrendingUp, Rocket, Star } from "lucide-react";
 import Layout from "@/components/Layout";
 import WaitlistForm from "@/components/WaitlistForm";
 import WaitlistSuccessModal from "@/components/WaitlistSuccessModal";
@@ -10,7 +10,6 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { logEvent, ANALYTICS_EVENTS } from "@/utils/analytics";
-import confetti from "canvas-confetti";
 
 // Countdown Component — commented out
 // const Countdown = ({ targetDate }: { targetDate: Date }) => {
@@ -57,7 +56,6 @@ import confetti from "canvas-confetti";
 const Waitlist = () => {
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState("");
-  const [waitlistCount, setWaitlistCount] = useState(0);
 
   useEffect(() => {
     // Log page view
@@ -66,57 +64,12 @@ const Waitlist = () => {
       title: "Join Waitlist",
     });
 
-    // Animate count up to fixed authentic number (35)
-    const targetCount = 35; // Fixed number in 20-50 range
-    let currentCount = 0;
-    const increment = 1;
-    
-    const counter = setInterval(() => {
-      currentCount += increment;
-      if (currentCount >= targetCount) {
-        setWaitlistCount(targetCount);
-        clearInterval(counter);
-      } else {
-        setWaitlistCount(currentCount);
-      }
-    }, 30); // Faster animation
-
-    return () => clearInterval(counter);
+    return () => {};
   }, []);
 
   const handleSuccess = (email: string) => {
     setSubmittedEmail(email);
     setShowSuccessModal(true);
-    
-    // Trigger confetti animation
-    const duration = 3 * 1000;
-    const animationEnd = Date.now() + duration;
-    const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 1000 };
-
-    const randomInRange = (min: number, max: number) => {
-      return Math.random() * (max - min) + min;
-    };
-
-    const interval: any = setInterval(() => {
-      const timeLeft = animationEnd - Date.now();
-
-      if (timeLeft <= 0) {
-        return clearInterval(interval);
-      }
-
-      const particleCount = 50 * (timeLeft / duration);
-
-      confetti({
-        ...defaults,
-        particleCount,
-        origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 }
-      });
-      confetti({
-        ...defaults,
-        particleCount,
-        origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 }
-      });
-    }, 250);
   };
 
   const handleCloseModal = () => {
@@ -127,155 +80,129 @@ const Waitlist = () => {
   // const launchDate = new Date('2025-12-22T00:00:00');
 
   return (
-    <Layout>
-      <div className="min-h-screen bg-background">
-      {/* Hero Section */}
-      <section className="py-20 px-4 bg-gradient-to-b from-primary/10 via-primary/5 to-background relative overflow-hidden">
-        {/* Decorative elements */}
-        <div className="absolute top-20 left-10 w-32 h-32 bg-primary/5 rounded-full blur-3xl" />
-        <div className="absolute bottom-20 right-10 w-40 h-40 bg-accent/5 rounded-full blur-3xl" />
-        
-        <div className="container mx-auto max-w-4xl text-center relative z-10">
-          {/* Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6 animate-fade-in">
-            <Sparkles className="h-4 w-4" />
-            Early Access Waitlist
-          </div>
-
-          {/* Branded Illustration */}
-          <div className="flex items-center justify-center gap-3 mb-6 animate-bounce-slow">
-            <div className="relative">
-              <Rocket className="h-12 w-12 text-primary rotate-45" />
-              <Star className="h-4 w-4 text-yellow-500 absolute -top-1 -right-1 animate-pulse" />
+      <Layout>
+        <div className="min-h-screen bg-background">
+        {/* Hero Section */}
+        <section className="py-20 px-4 relative overflow-hidden">
+          <div className="container mx-auto max-w-4xl text-center relative z-10">
+            {/* Badge */}
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6 animate-fade-in">
+              <Sparkles className="h-4 w-4" />
+              Early Access Waitlist
             </div>
-            <Sparkles className="h-10 w-10 text-accent animate-pulse" style={{ animationDelay: '0.2s' }} />
-            <div className="relative">
-              <Users className="h-12 w-12 text-primary" />
-              <Star className="h-4 w-4 text-yellow-500 absolute -bottom-1 -left-1 animate-pulse" style={{ animationDelay: '0.4s' }} />
+
+            {/* Title */}
+            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 leading-tight">
+              Join the Future You Early Access Waitlist
+            </h1>
+
+            {/* Subtitle */}
+            <p className="text-lg md:text-xl text-muted-foreground mb-8 leading-relaxed max-w-2xl mx-auto">
+              Be first to try your personal <strong className="text-foreground">AI Expert Mentor</strong> that helps you master public speaking,
+              job interviews, and everyday conversations through daily video practice.
+            </p>
+
+            {/* Social Proof */}
+            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground mb-12">
+              <Users className="h-4 w-4" />
+              <span>Reserve your early-access spot on the waitlist</span>
             </div>
           </div>
-
-          {/* Title */}
-          <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 leading-tight bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
-            Join the Future You Early Access Waitlist
-          </h1>
-
-          {/* Subtitle */}
-          <p className="text-lg md:text-xl text-muted-foreground mb-8 leading-relaxed max-w-2xl mx-auto">
-            Be first to try your personal <strong className="text-foreground">AI Expert Mentor</strong> that helps you master public speaking,
-            job interviews, and everyday conversations through daily video practice.
-          </p>
-
-          {/* Countdown — commented out */}
-          {/* <div className="mb-8">
-            <div className="flex items-center justify-center gap-2 mb-4">
-              <Clock className="h-5 w-5 text-primary" />
-              <p className="text-sm font-semibold text-red-600 uppercase tracking-wide">🔥 Beta Signups Close In</p>
-            </div>
-            <Countdown targetDate={launchDate} />
-          </div> */}
-
-          {/* Social Proof */}
-          <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground mb-12">
-            <Users className="h-4 w-4" />
-            <span>Join <strong className="text-foreground text-lg">{waitlistCount}+</strong> people already on the waitlist</span>
-          </div>
-        </div>
-      </section>
+        </section>
 
       {/* Benefits Section */}
-      <section className="py-12 px-4 border-y bg-gradient-to-r from-muted/40 via-muted/30 to-muted/40">
-        <div className="container mx-auto max-w-5xl">
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="text-center space-y-3">
-              <div className="inline-flex h-12 w-12 rounded-full bg-green-500/10 items-center justify-center">
-                <Zap className="h-6 w-6 text-green-600" />
+            <section className="py-12 px-4 border-y bg-muted/30">
+              <div className="container mx-auto max-w-5xl">
+                <div className="grid md:grid-cols-3 gap-8">
+                  <div className="text-center space-y-3">
+                    <div className="inline-flex h-12 w-12 rounded-full bg-primary/10 items-center justify-center mx-auto">
+                      <Zap className="h-6 w-6 text-primary" />
+                    </div>
+                    <h3 className="font-semibold">Early Access</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Limited spots - signups close Dec 22nd, then we go heads-down building!
+                    </p>
+                  </div>
+                  <div className="text-center space-y-3">
+                    <div className="inline-flex h-12 w-12 rounded-full bg-primary/10 items-center justify-center mx-auto">
+                      <Shield className="h-6 w-6 text-primary" />
+                    </div>
+                    <h3 className="font-semibold">Shape the Product</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Your feedback will directly influence features and improvements
+                    </p>
+                  </div>
+                  <div className="text-center space-y-3">
+                    <div className="inline-flex h-12 w-12 rounded-full bg-primary/10 items-center justify-center mx-auto">
+                      <TrendingUp className="h-6 w-6 text-primary" />
+                    </div>
+                    <h3 className="font-semibold">Lifetime Benefits</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Special perks and discounts for early supporters
+                    </p>
+                  </div>
+                </div>
               </div>
-              <h3 className="font-semibold">Early Access</h3>
-              <p className="text-sm text-muted-foreground">
-                Limited spots — signups close Dec 22nd, then we go heads-down building!
-              </p>
-            </div>
-            <div className="text-center space-y-3">
-              <div className="inline-flex h-12 w-12 rounded-full bg-blue-500/10 items-center justify-center">
-                <Shield className="h-6 w-6 text-blue-600" />
-              </div>
-              <h3 className="font-semibold">Shape the Product</h3>
-              <p className="text-sm text-muted-foreground">
-                Your feedback will directly influence features and improvements
-              </p>
-            </div>
-            <div className="text-center space-y-3">
-              <div className="inline-flex h-12 w-12 rounded-full bg-purple-500/10 items-center justify-center">
-                <TrendingUp className="h-6 w-6 text-purple-600" />
-              </div>
-              <h3 className="font-semibold">Lifetime Benefits</h3>
-              <p className="text-sm text-muted-foreground">
-                Special perks and discounts for early supporters
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+            </section>
 
-      {/* Form Section */}
-      <section className="py-20 px-4 bg-gradient-to-b from-background to-muted/20">
-        <div className="container mx-auto max-w-3xl">
-          <div className="bg-card border rounded-2xl shadow-lg p-8 md:p-12">
-            <div className="text-center mb-8">
-              <h2 className="text-2xl md:text-3xl font-bold mb-3">
-                Reserve Your Spot
-              </h2>
-              <p className="text-muted-foreground">
-                Fill out the form below to join. We'll email you when it's your turn!
-              </p>
-            </div>
+            {/* Form Section */}
+            <section className="py-20 px-4 bg-muted/20">
+              <div className="container mx-auto max-w-3xl">
+                <div className="bg-card border rounded-2xl shadow-soft p-8 md:p-12">
+                  <div className="text-center mb-8">
+                    <h2 className="text-2xl md:text-3xl font-bold mb-3">
+                      Reserve Your Spot
+                    </h2>
+                    <p className="text-muted-foreground">
+                      Fill out the form below to join. We'll email you when it's your turn!
+                    </p>
+                  </div>
 
-            <WaitlistForm onSuccess={handleSuccess} source="waitlist_page" />
-          </div>
-        </div>
-      </section>
+                  <WaitlistForm onSuccess={handleSuccess} source="waitlist_page" />
+                </div>
+              </div>
+            </section>
 
       {/* What Happens Next Section */}
-      <section className="py-16 px-4 bg-gradient-to-b from-muted/40 via-muted/30 to-muted/20">
-        <div className="container mx-auto max-w-4xl">
-          <h2 className="text-2xl md:text-3xl font-bold text-center mb-12">
-            What Happens Next?
-          </h2>
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="space-y-3">
-              <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
-                1
+            <section className="py-16 px-4 bg-muted/30">
+              <div className="container mx-auto max-w-4xl">
+                <h2 className="text-2xl md:text-3xl font-bold text-center mb-12">
+                  What Happens Next?
+                </h2>
+                <div className="grid md:grid-cols-3 gap-8">
+                  <div className="space-y-3">
+                    <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
+                      1
+                    </div>
+                    <h3 className="font-semibold">Confirm Your Email</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Click the confirmation link we send to verify your email address
+                    </p>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
+                      2
+                    </div>
+                    <h3 className="font-semibold">Wait for Your Invite</h3>
+                    <p className="text-sm text-muted-foreground">
+                      We'll email you when it's your turn - invites go out in small batches
+                    </p>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
+                      3
+                    </div>
+                    <h3 className="font-semibold">Start Practicing</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Get full access to Future You and start improving your communication skills
+                    </p>
+                  </div>
+                </div>
               </div>
-              <h3 className="font-semibold">Confirm Your Email</h3>
-              <p className="text-sm text-muted-foreground">
-                Click the confirmation link we send to verify your email address
-              </p>
-            </div>
-            <div className="space-y-3">
-              <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
-                2
-              </div>
-              <h3 className="font-semibold">Wait for Your Invite</h3>
-              <p className="text-sm text-muted-foreground">
-                We'll email you when it's your turn — invites go out in small batches
-              </p>
-            </div>
-            <div className="space-y-3">
-              <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
-                3
-              </div>
-              <h3 className="font-semibold">Start Practicing</h3>
-              <p className="text-sm text-muted-foreground">
-                Get full access to Future You and start improving your communication skills
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+            </section>
 
-      {/* FAQ Section */}
-      <section className="py-16 px-4 bg-gradient-to-b from-accent/5 via-background to-muted/30">
+            {/* FAQ Section */}
+            <section className="py-16 px-4 bg-muted/30">
         <div className="container mx-auto max-w-3xl">
           <div className="text-center mb-12">
             <h2 className="text-2xl md:text-3xl font-bold mb-3">

@@ -194,15 +194,15 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
             }
 
             // Prepare the JSONB object based on tier
-            const onboardingPayload: any = {
-                tier: data.userTier,
-                completed_at: new Date().toISOString(),
-                confidence_level: data.confidenceLevel, // Shared closing step
-                // Legacy fields
-                experience_level: data.experienceLevel,
-                primary_goal: data.primaryGoal,
-                reflection_style: data.reflectionStyle,
-            };
+            const onboardingPayload: Record<string, unknown> = {
+                            tier: data.userTier,
+                            completed_at: new Date().toISOString(),
+                            confidence_level: data.confidenceLevel, // Shared closing step
+                            // Legacy fields
+                            experience_level: data.experienceLevel,
+                            primary_goal: data.primaryGoal,
+                            reflection_style: data.reflectionStyle,
+                        };
 
             if (data.userTier === 'standard') {
                 onboardingPayload.user_context = data.userContext;
@@ -246,13 +246,13 @@ export function OnboardingWizard({ onComplete }: { onComplete: () => void }) {
 
             onComplete();
 
-        } catch (error: any) {
-            console.error('Onboarding error:', error);
-            toast({
-                variant: "destructive",
-                title: "Error",
-                description: error.message || "Failed to save profile.",
-            });
+        } catch (error: Error) {
+                    console.error('Onboarding error:', error);
+                    toast({
+                        variant: "destructive",
+                        title: "Error",
+                        description: error.message || "Failed to save profile.",
+                    });
         } finally {
             setIsSubmitting(false);
         }

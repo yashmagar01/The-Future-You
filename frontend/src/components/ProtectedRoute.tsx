@@ -4,6 +4,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 
+interface OnboardingData {
+  [key: string]: unknown;
+}
+
+interface ProfileData {
+  onboarding_data: OnboardingData | null;
+}
+
 interface ProtectedRouteProps {
   children: React.ReactNode;
 }
@@ -34,7 +42,7 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
           .eq("id", user.id)
           .single();
 
-        const profile = data as unknown as { onboarding_data: any } | null;
+        const profile = data as ProfileData | null;
 
         if (error) {
           // If profile doesn't exist (PGRST116), treat as needing onboarding
@@ -44,7 +52,7 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
             setCheckingOnboarding(false);
             return;
           }
-          
+
           console.error("Error fetching profile:", error);
           setCheckingOnboarding(false);
           return;
@@ -52,12 +60,12 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
 
         // Check if onboarding is complete
         // User needs onboarding if: onboarding_data is null, empty object, or missing required fields
-        
+
         const onboardingData = profile?.onboarding_data;
-        
-        const hasOnboardingData = 
-          onboardingData && 
-          typeof onboardingData === 'object' && 
+
+        const hasOnboardingData =
+          onboardingData &&
+          typeof onboardingData === 'object' &&
           Object.keys(onboardingData).length > 0;
 
         setNeedsOnboarding(!hasOnboardingData);

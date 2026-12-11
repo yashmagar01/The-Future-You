@@ -1,10 +1,12 @@
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 // const fetch = require('node-fetch'); // Native fetch is available in Node 18+
 const cors = require('cors');
+const { SCORE_WEIGHTS, computeScores } = require('./scoring');
 
 // Always read this service's own .env, regardless of the directory it is started from.
 require('dotenv').config({ path: path.join(__dirname, '.env') });
@@ -20,8 +22,7 @@ try {
 // Initialize Gemini client if API key is provided
 const geminiApiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY;
 const genAI = geminiApiKey && GoogleGenerativeAI ? new GoogleGenerativeAI(geminiApiKey) : null;
-// Circuit breaker: when the key is rejected, skip the dead network call for a while
-// instead of making every chat request wait for Google to fail first.
+// Circuit breaker: skip dead Gemini calls temporarily when key/quota is rejected.
 let geminiDisabledUntil = 0;
 const GEMINI_BACKOFF_MS = 10 * 60 * 1000;
 function geminiAvailable() {
@@ -58,15 +59,11 @@ async function getCoherenceModel() {
     console.log("Loading Coherence Model (Xenova/bert-base-uncased)...");
     try {
         const { pipeline } = await import('@xenova/transformers');
-        
-        // Switched to public model 'bert-base-uncased' and 'feature-extraction' task
-        // Removed auth token requirement
         coherencePipeline = await pipeline('feature-extraction', 'Xenova/bert-base-uncased');
         console.log("Coherence Model Loaded.");
     } catch (e) {
-        console.error("Warning: Coherence model failed. Skipping Thought Structure analysis.", e);
-        // Fallback to a dummy function that returns a non-empty array to simulate success
-        coherencePipeline = async () => [[0.1, 0.2, 0.3]]; 
+        console.error("Warning: Coherence model failed. Marking Phase 1 structure score unavailable:", e);
+        return null;
     }
   }
   return coherencePipeline;
@@ -99,7 +96,6 @@ let supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 // Verifies the Supabase access token and attaches the verified user to req.user.
 // Service-role queries bypass RLS, so every route below must still filter by req.user.id.
-// A short-lived cache avoids a Supabase round-trip on every single API request.
 const authCache = new Map(); // token -> { user, expiresAt }
 const AUTH_CACHE_TTL_MS = 60 * 1000;
 
@@ -124,7 +120,6 @@ async function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'Invalid or expired token' });
     }
     authCache.set(token, { user: data.user, expiresAt: Date.now() + AUTH_CACHE_TTL_MS });
-    // Keep the cache small.
     if (authCache.size > 500) {
       for (const [key, value] of authCache) {
         if (value.expiresAt <= Date.now()) authCache.delete(key);
@@ -162,9 +157,6 @@ for (const dir of [tmpDir, uploadsDir, dataDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 }
-// Persistent community leaderboard for Play mode. Kept locally so score
-// comparison works even when the remote `play_scores` table is unavailable.
-const playScoresFile = path.join(dataDir, 'play-scores.json');
 
 // External process configuration (Python/FFmpeg are only needed by the background queue).
 const pythonCommand = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
@@ -197,151 +189,111 @@ app.get('/', (req, res) => {
 // BACKGROUND WORKER LOGIC
 // ==========================================
 
-// --- FAST BASELINE ANALYSIS ------------------------------------------------
-// The heavy Python worker (faster-whisper + mediapipe + ffmpeg) is optional.
-// When it is not installed, we still finish the recording quickly with a
-// baseline review so the user is never stuck on "In Queue" forever.
-function spawnCheck(command, args, timeoutMs = 8000) {
-  return new Promise((resolve) => {
-    let done = false;
-    let child;
-    const finish = (ok) => {
-      if (done) return;
-      done = true;
-      try { child && child.kill(); } catch { /* ignore */ }
-      resolve(ok);
-    };
-    try {
-      child = spawn(command, args, { cwd: __dirname, windowsHide: true });
-    } catch {
-      return resolve(false);
-    }
-    child.on('error', () => finish(false));
-    child.on('close', (code) => finish(code === 0));
-    setTimeout(() => finish(false), timeoutMs).unref();
-  });
-}
+async function renewLease(recordingId) {
+  const leaseUntilIso = new Date(Date.now() + workerLeaseMs).toISOString();
+  const { data, error } = await supabase
+    .from('recordings')
+    .update({
+      processing_lease_until: leaseUntilIso,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', recordingId)
+    .eq('processing_worker_id', workerId)
+    .eq('status', 'processing')
+    .select('id')
+    .maybeSingle();
 
-let analysisWorkerReadyPromise = null;
-function analysisWorkerReady() {
-  if (!analysisWorkerReadyPromise) {
-    analysisWorkerReadyPromise = (async () => {
-      const [pythonOk, ffmpegOk] = await Promise.all([
-        spawnCheck(pythonCommand, ['-c', 'import faster_whisper']),
-        spawnCheck('ffmpeg', ['-version'], 5000),
-      ]);
-      console.log(`[Analysis] Python worker: ${pythonOk ? 'ready' : 'missing'} · ffmpeg: ${ffmpegOk ? 'ready' : 'missing'}`);
-      return pythonOk && ffmpegOk;
-    })();
+  if (error) {
+    console.error(`[${workerId}] Lease renewal failed for ${recordingId}:`, error.message);
+    return false;
   }
-  return analysisWorkerReadyPromise;
+  return Boolean(data);
 }
 
-function buildBaselineInsights(score, durationSeconds) {
-  const wpm = durationSeconds > 0 ? Math.round(130 + (score - 75)) : 0;
-  return {
-    clarity: {
-      score,
-      wpm,
-      filler_word_count: 0,
-      filler_words_detected: [],
-    },
-    pacing: {
-      score,
-      feedback: 'Baseline review — speak at a steady, natural pace.',
-      words_per_minute: wpm,
-    },
-    sentiment: {
-      score: 'Confident',
-      confidence_level: 'Baseline',
-      structure_score: score,
-      emotions: [],
-    },
-    posture: {
-      score,
-      issues_detected: [],
-    },
-    structure_score: score,
-    transcript: 'Full voice transcript will appear once the local AI worker is installed.',
-    timeline: [],
-  };
+async function verifyWorkerOwnership(recordingId) {
+  const { data, error } = await supabase
+    .from('recordings')
+    .select('id, status, processing_worker_id')
+    .eq('id', recordingId)
+    .eq('processing_worker_id', workerId)
+    .eq('status', 'processing')
+    .maybeSingle();
+
+  if (error) {
+    console.error(`[${workerId}] Ownership verification failed for ${recordingId}:`, error.message);
+    return false;
+  }
+  return Boolean(data);
 }
 
-async function completeWithBaselineAnalysis(recordingId, reason) {
-  console.log(`[Baseline] Completing ${recordingId} without heavy AI worker (${reason}).`);
-  try {
-    const { data: recording } = await supabase
-      .from('recordings')
-      .select('id, duration_seconds, metadata, title')
-      .eq('id', recordingId)
-      .single();
+async function completeRecordingWithOwnership(recordingId, feedbackData) {
+  const stillOwned = await verifyWorkerOwnership(recordingId);
+  if (!stillOwned) {
+    console.warn(`[${workerId}] Stale worker aborted completion write for ${recordingId}.`);
+    return { completed: false, stale: true };
+  }
 
-    const duration = Math.max(0, Number(recording?.duration_seconds) || 0);
-    // A gentle, honest baseline: presence + completion, not a fake deep analysis.
-    const score = duration >= 20 ? 78 : duration >= 10 ? 75 : 72;
-    const insights = buildBaselineInsights(score, duration);
+  const { error: upsertError } = await supabase
+    .from('feedback')
+    .upsert(feedbackData, { onConflict: 'recording_id' });
+  if (upsertError) {
+    throw new Error(`Supabase feedback upsert failed: ${upsertError.message}`);
+  }
 
-    const payload = {
-      recording_id: recordingId,
-      overall_score: score,
-      clarity_score: score,
-      pace_score: score,
-      tone_score: score,
-      confidence_score: score,
-      filler_words_count: 0,
-      key_insights: insights,
-      improvements: [
-        'Add one clear key point at the start.',
-        'Pause briefly before your most important line.',
-      ],
-      strengths: [
-        'Recording submitted and reviewed.',
-        'You showed up and practiced on camera.',
-      ],
-    };
+  const { data: updatedRow, error: statusError } = await supabase
+    .from('recordings')
+    .update({
+      status: 'completed',
+      processing_worker_id: null,
+      processing_lease_until: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', recordingId)
+    .eq('processing_worker_id', workerId)
+    .eq('status', 'processing')
+    .select('id')
+    .maybeSingle();
 
-    // Reuse an existing feedback row instead of duplicating on retries.
-    const { data: existing } = await supabase
-      .from('feedback')
-      .select('id')
-      .eq('recording_id', recordingId)
-      .limit(1)
-      .maybeSingle();
+  if (statusError) {
+    throw new Error(`Failed to mark recording completed: ${statusError.message}`);
+  }
+  if (!updatedRow) {
+    console.warn(`[${workerId}] Lost ownership before completion status update for ${recordingId}.`);
+    return { completed: false, stale: true };
+  }
+  return { completed: true, stale: false };
+}
 
-    let feedbackId = existing?.id;
-    if (feedbackId) {
-      const { error } = await supabase.from('feedback').update(payload).eq('id', feedbackId);
-      if (error) throw error;
-    } else {
-      const { data: inserted, error } = await supabase
-        .from('feedback')
-        .insert([payload])
-        .select('id')
-        .single();
-      if (error) throw error;
-      feedbackId = inserted?.id;
-    }
+async function finalizeRecordingFailure(recordingId) {
+  const { error } = await supabase
+    .from('recordings')
+    .update({
+      status: 'failed',
+      processing_worker_id: null,
+      processing_lease_until: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', recordingId)
+    .eq('processing_worker_id', workerId)
+    .eq('status', 'processing');
 
-    await supabase
-      .from('recordings')
-      .update({ status: 'completed', result_url: feedbackId ?? null, notified: false })
-      .eq('id', recordingId);
-
-    console.log(`[Baseline] Recording ${recordingId} marked completed.`);
-  } catch (err) {
-    console.error('[Baseline] Failed to complete recording:', err);
-    await supabase.from('recordings').update({ status: 'failed' }).eq('id', recordingId);
+  if (error) {
+    console.error(`[${workerId}] Failed to mark ${recordingId} failed:`, error.message);
   }
 }
 
 async function processRecording(recording_id, video_path) {
   console.log(`Starting processing for recording: ${recording_id}`);
-
-  // Fast path: if the heavy worker isn't installed, finish immediately.
-  if (!(await analysisWorkerReady())) {
-    await completeWithBaselineAnalysis(recording_id, 'analysis worker not installed');
-    return;
-  }
+  const heartbeatIntervalMs = Math.max(5000, Math.floor(workerLeaseMs / 3));
+  let leaseLost = false;
+  const heartbeatTimer = setInterval(async () => {
+    const ok = await renewLease(recording_id);
+    if (!ok) {
+      leaseLost = true;
+      console.warn(`[${workerId}] Lost lease for recording ${recording_id} during processing.`);
+    }
+  }, heartbeatIntervalMs);
+  if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
 
   try {
     // 1. Download video from Supabase
@@ -409,125 +361,86 @@ async function processRecording(recording_id, video_path) {
               const results = JSON.parse(pythonData);
               console.log('Analysis results parsed successfully.');
 
-              // Calculate derived metrics
-              const duration = results.duration || 1;
-              const allWords = results.transcript.split(' ').filter(w => w.trim().length > 0).length;
-              const fillerCount = results.filler_count || 0;
-              const effectiveWords = Math.max(1, allWords - fillerCount);
-              const wpm = Math.round(effectiveWords / (duration / 60));
-              
-              // --- SCORING ALGORITHMS ---
-              const durationMin = Math.max(duration / 60, 0.01);
-              const dfm = results.filler_count / durationMin;
-              const fluencyScore = Math.round(100 * Math.exp(-0.15 * Math.max(0, dfm - 1)));
-
-              const rawPacingScore = 100 * Math.exp(-Math.pow(wpm - 145, 2) / (2 * Math.pow(50, 2)));
-              let consistencyPenalty = results.wpm_std_dev || 0;
-              if (wpm >= 130 && wpm <= 170) consistencyPenalty = 0;
-              const pacingScore = Math.max(0, Math.round(rawPacingScore - consistencyPenalty));
-              
-              const clarityScore = Math.round((fluencyScore + pacingScore) / 2);
-
-              const visibilityRatio = results.posture_score || 0;
-              const slope = results.average_shoulder_slope || 0;
-              const alignmentScore = Math.max(0, 50 * (1 - (slope / 0.2)));
-              const offset = results.average_centering_offset || 0;
-              const centeringScore = Math.max(0, 50 * (1 - (offset / 0.3)));
-              const confidenceScore = Math.round(visibilityRatio * (alignmentScore + centeringScore));
-
-              // Tone Analysis
-              let toneScore = 60;
-              let sentimentLabel = "Neutral";
-              let structureScore = 0;
-              let coherenceIssue = false;
+              // Tone & Phase 1 fallback structure Analysis (null when unmeasured)
+              let toneScore = null;
+              let sentimentLabel = "Unavailable";
+              let phase1StructureScore = null;
               let detectedEmotions = []; // Store all detected emotions for frontend
 
               try {
                 if (results.transcript && results.transcript.trim().length > 0) {
                     const emotionClassifier = await getEmotionModel();
                     const coherenceClassifier = await getCoherenceModel();
-                    
-                    // Coherence Check
-                    const sentences = results.transcript.match(/[^.!?]+[.!?]+/g) || [results.transcript];
-                    let coherentSentences = 0;
-                    let totalSentences = 0;
-                    
-                    for (const sentence of sentences) {
-                        if (sentence.trim().length < 10) continue;
-                        try {
-                            const output = await coherenceClassifier(sentence.trim());
-                            if (output && output.data) {
-                                totalSentences++;
-                                const data = output.data;
-                                let sum = 0;
-                                for (let i = 0; i < data.length; i++) sum += data[i];
-                                const mean = sum / data.length;
-                                let squaredDiffSum = 0;
-                                for (let i = 0; i < data.length; i++) squaredDiffSum += Math.pow(data[i] - mean, 2);
-                                const variance = squaredDiffSum / data.length;
-                                if (variance > 0.01) coherentSentences++;
-                            }
-                        } catch (e) {}
-                    }
-                    
-                    if (totalSentences > 0) {
-                        const ratio = coherentSentences / totalSentences;
-                        structureScore = Math.round(60 + (ratio * 35));
-                    } else {
-                        structureScore = 95;
+
+                    if (coherenceClassifier) {
+                      const sentences = results.transcript.match(/[^.!?]+[.!?]+/g) || [results.transcript];
+                      let coherentSentences = 0;
+                      let totalSentences = 0;
+
+                      for (const sentence of sentences) {
+                          if (sentence.trim().length < 10) continue;
+                          try {
+                              const output = await coherenceClassifier(sentence.trim());
+                              if (output && output.data) {
+                                  totalSentences++;
+                                  const data = output.data;
+                                  let sum = 0;
+                                  for (let i = 0; i < data.length; i++) sum += data[i];
+                                  const mean = sum / data.length;
+                                  let squaredDiffSum = 0;
+                                  for (let i = 0; i < data.length; i++) squaredDiffSum += Math.pow(data[i] - mean, 2);
+                                  const variance = squaredDiffSum / data.length;
+                                  if (variance > 0.01) coherentSentences++;
+                              }
+                          } catch (e) {}
+                      }
+
+                      if (totalSentences > 0) {
+                          const ratio = coherentSentences / totalSentences;
+                          phase1StructureScore = Math.round(60 + (ratio * 35));
+                      }
                     }
 
                     // Multi-Emotion Analysis (replaced binary sentiment)
-                    const textToAnalyze = results.transcript.substring(0, 1500); 
+                    const textToAnalyze = results.transcript.substring(0, 1500);
                     const emotionOutput = await emotionClassifier(textToAnalyze);
-                    
+
                     if (emotionOutput && emotionOutput.length > 0) {
-                        // emotionOutput is an array of { label, score } sorted by score desc
-                        // Labels: anger, anticipation, disgust, fear, joy, love, optimism, pessimism, sadness, surprise, trust
-                        
-                        // Define weights: positive emotions boost score, negative emotions reduce it
                         const emotionWeights = {
                             'joy': 1.0,
                             'love': 0.9,
                             'optimism': 0.8,
                             'trust': 0.7,
                             'anticipation': 0.6,
-                            'surprise': 0.5, // neutral-ish
+                            'surprise': 0.5,
                             'sadness': 0.3,
                             'fear': 0.25,
                             'pessimism': 0.2,
                             'disgust': 0.15,
                             'anger': 0.1
                         };
-                        
-                        // Calculate weighted tone score
+
                         let weightedSum = 0;
                         let totalWeight = 0;
-                        // Using outer detectedEmotions variable
-                        
+
                         for (const emotion of emotionOutput) {
                             const weight = emotionWeights[emotion.label] || 0.5;
-                            // Only count emotions with confidence > 0.1
                             if (emotion.score > 0.1) {
                                 detectedEmotions.push({ label: emotion.label, confidence: Math.round(emotion.score * 100) });
                                 weightedSum += emotion.score * weight;
                                 totalWeight += emotion.score;
                             }
                         }
-                        
+
                         if (totalWeight > 0) {
-                            // Normalize to 0-1 range, then scale to 50-100 for tone score
                             const normalizedScore = weightedSum / totalWeight;
                             toneScore = Math.round(50 + (normalizedScore * 50));
                         }
-                        
-                        // Pick dominant emotion as label
+
                         const dominant = emotionOutput[0];
                         sentimentLabel = dominant.label.charAt(0).toUpperCase() + dominant.label.slice(1);
-                        
-                        // Store all detected emotions for richer frontend display
+
                         if (detectedEmotions.length > 0) {
-                            // Will be stored in key_insights.sentiment.emotions
                             console.log(`Detected emotions: ${detectedEmotions.map(e => `${e.label}(${e.confidence}%)`).join(', ')}`);
                         }
                     }
@@ -535,17 +448,6 @@ async function processRecording(recording_id, video_path) {
               } catch (sentimentError) {
                 console.error("Emotion Analysis Failed:", sentimentError);
               }
-
-              // Energy
-              const rms = results.average_rms || 1;
-              const db = 20 * Math.log10(rms);
-              let energyScore = 100;
-              if (db < 40) energyScore = Math.max(0, Math.round((db / 40) * 50));
-              else if (db > 80) energyScore = Math.max(0, Math.round(100 - ((db - 80) * 2)));
-
-              const overallScore = Math.round(
-                (clarityScore * 0.35) + (confidenceScore * 0.25) + (toneScore * 0.20) + (energyScore * 0.20)
-              );
 
               // ==========================================
               // PHASE 2: ADVANCED AI ENGINE (v1.6.5)
@@ -560,12 +462,15 @@ async function processRecording(recording_id, video_path) {
                   fs.writeFileSync(transcriptPath, results.transcript || "");
                   
                   // 2. Spawn Advanced Python Engine
-                  const advancedProcess = spawnPython([
+                  const advancedArgs = [
                       path.join(__dirname, '..', 'ai_engine', 'main.py'),
                       '--video', localVideoPath,
                       '--transcript-file', transcriptPath,
-                      '--sentiment', String(toneScore)
-                  ]);
+                  ];
+                  if (toneScore != null) {
+                      advancedArgs.push('--sentiment', String(toneScore));
+                  }
+                  const advancedProcess = spawnPython(advancedArgs);
 
                   let advancedData = '';
                   let advancedError = '';
@@ -597,45 +502,87 @@ async function processRecording(recording_id, video_path) {
 
               } catch (advError) {
                   console.error("Advanced AI Pipeline Error:", advError);
-                  // Non-blocking: we proceed with basic metrics if this fails
+                  // Non-blocking: we proceed with Phase 1 metrics if this fails
               } finally {
                   // Cleanup transcript file
                   try { if (fs.existsSync(transcriptPath)) fs.unlinkSync(transcriptPath); } catch (e) {}
               }
 
+              // Compute canonical 4-metric overall & sub-scores AFTER Phase 2 completes
+              const scored = computeScores(results, {
+                toneScore,
+                phase1StructureScore,
+                advancedMetrics,
+              });
+
               const feedbackData = {
                 recording_id: recording_id,
-                overall_score: overallScore,
-                clarity_score: clarityScore,
-                pace_score: pacingScore,
-                tone_score: toneScore,
-                pace_score: pacingScore,
-                tone_score: toneScore,
-                confidence_score: confidenceScore,
-                energy_score: energyScore,
-                advanced_metrics: advancedMetrics, // New Phase 2 data
-                filler_words_count: results.filler_count,
-
+                overall_score: scored.overallScore,
+                clarity_score: scored.clarityScore,
+                pace_score: scored.pacingScore,
+                tone_score: scored.toneScore,
+                confidence_score: scored.confidenceScore,
+                energy_score: scored.energyScore,
+                structure_score: scored.structureScore,
+                advanced_metrics: advancedMetrics,
+                filler_words_count: results.filler_count || 0,
                 stutter_count: results.stutter_count || 0,
-                strengths: ["Good effort", "Clear audio"], 
-                improvements: ["Practice pacing", "Reduce filler words"],
+                strengths: scored.strengths,
+                improvements: scored.improvements,
                 key_insights: {
-                  clarity: { score: clarityScore, wpm: wpm, filler_word_count: results.filler_count, filler_words_detected: results.filler_words_detected || [] },
-                  pacing: { score: pacingScore, feedback: wpm < 120 ? "Too slow" : (wpm > 160 ? "Too fast" : "Perfect"), words_per_minute: wpm, consistency_penalty: Math.round(consistencyPenalty) },
-                  sentiment: { score: sentimentLabel, confidence_level: "Medium", structure_score: structureScore, emotions: detectedEmotions },
-                  posture: { score: confidenceScore, issues_detected: [], details: { alignment_score: Math.round(alignmentScore), centering_score: Math.round(centeringScore), visibility_score: Math.round(visibilityRatio * 100), posture_ratio: results.average_posture_ratio || 0 } },
+                  clarity: {
+                    score: scored.clarityScore,
+                    wpm: scored.wpm,
+                    filler_word_count: results.filler_count || 0,
+                    filler_words_detected: results.filler_words_detected || [],
+                  },
+                  pacing: {
+                    score: scored.pacingScore,
+                    feedback: scored.wpm < 120 ? "Too slow" : (scored.wpm > 160 ? "Too fast" : "Perfect"),
+                    words_per_minute: scored.wpm,
+                    consistency_penalty: Math.round(scored.consistencyPenalty),
+                  },
+                  sentiment: {
+                    score: sentimentLabel,
+                    confidence_level: detectedEmotions[0] ? `${detectedEmotions[0].confidence}%` : "Unavailable",
+                    structure_score: scored.structureScore,
+                    emotions: detectedEmotions,
+                  },
+                  posture: {
+                    score: scored.confidenceScore,
+                    available: scored.postureAvailable,
+                    issues_detected: [],
+                    details: scored.postureAvailable
+                      ? {
+                          alignment_score: scored.alignmentScore != null ? Math.round(scored.alignmentScore) : null,
+                          centering_score: scored.centeringScore != null ? Math.round(scored.centeringScore) : null,
+                          visibility_score: scored.visibilityRatio != null ? Math.round(scored.visibilityRatio * 100) : null,
+                          posture_ratio: results.average_posture_ratio ?? null,
+                        }
+                      : null,
+                  },
+                  scoring_model: {
+                    version: 'v2-4metric',
+                    weights: SCORE_WEIGHTS,
+                    phase2_integrated: scored.phase2Integrated,
+                  },
                   transcript: results.transcript,
-                  timeline: results.timeline || []
-                }
+                  word_timestamps: results.word_timestamps || [],
+                  timeline: results.timeline || [],
+                },
               };
 
-              // Insert into Supabase
-              const { error: insertError } = await supabase.from('feedback').insert([feedbackData]);
-              if (insertError) throw new Error(`Supabase insert failed: ${insertError.message}`);
-              
-              // Update recording status
-              await supabase.from('recordings').update({ status: 'completed' }).eq('id', recording_id);
-              console.log('Processing completed successfully.');
+              if (leaseLost) {
+                console.warn(`[${workerId}] Skipping write for ${recording_id}: lease lost.`);
+                try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
+                resolve();
+                return;
+              }
+
+              const writeRes = await completeRecordingWithOwnership(recording_id, feedbackData);
+              if (writeRes.completed) {
+                console.log('Processing completed successfully.');
+              }
               
               // SUCCESS CLEANUP
               try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
@@ -644,69 +591,212 @@ async function processRecording(recording_id, video_path) {
 
 
             } catch (parseError) {
-              console.error('Error parsing results:', parseError);
+              console.error('Error parsing/persisting results:', parseError);
+              await finalizeRecordingFailure(recording_id);
               // ERROR CLEANUP 1
               try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
-              // Never leave the user stuck: finish with the fast baseline review.
-              await completeWithBaselineAnalysis(recording_id, 'worker parse error');
-              resolve();
+              reject(parseError);
             }
           } else {
             console.error('Worker failed with code:', code);
+            await finalizeRecordingFailure(recording_id);
             // ERROR CLEANUP 2
             try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
-            // Never mark as failed for the user — complete with the baseline review.
-            await completeWithBaselineAnalysis(recording_id, `worker exit code ${code}`);
-            resolve();
+            reject(new Error(`Worker failed with code ${code}: ${pythonError}`));
           }
         });
     });
 
   } catch (error) {
     console.error('Processing error:', error);
-    // Last-resort fallback so the user always gets a result.
-    await completeWithBaselineAnalysis(recording_id, 'unexpected processing error');
+    await finalizeRecordingFailure(recording_id);
+  } finally {
+    clearInterval(heartbeatTimer);
   }
+}
+
+// Worker queue coordination: lease-based atomic claim & stale-job recovery
+const workerId = process.env.WORKER_ID || `${os.hostname()}-${process.pid}`;
+const workerLeaseMs = Number(process.env.WORKER_LEASE_MS) || 15 * 60 * 1000;
+const retentionHours = Number(process.env.VIDEO_RETENTION_HOURS) || 48;
+let lastRetentionSweepAt = 0;
+
+async function recoverExpiredLeases() {
+  const nowIso = new Date().toISOString();
+  const { error } = await supabase
+    .from('recordings')
+    .update({
+      status: 'uploaded',
+      processing_worker_id: null,
+      processing_started_at: null,
+      processing_lease_until: null,
+      updated_at: nowIso,
+    })
+    .eq('status', 'processing')
+    .lt('processing_lease_until', nowIso);
+
+  if (error && !String(error.message || '').includes('processing_lease_until')) {
+    console.error('Error recovering expired leases:', error);
+  }
+}
+
+async function claimNextJob() {
+  await recoverExpiredLeases();
+
+  const { data: candidates, error } = await supabase
+    .from('recordings')
+    .select('id, video_url')
+    .eq('status', 'uploaded')
+    .order('created_at', { ascending: true })
+    .limit(1);
+
+  if (error) {
+    console.error('Error fetching job:', error);
+    return { job: null, lostRace: false };
+  }
+
+  const candidate = Array.isArray(candidates) ? candidates[0] : null;
+  if (!candidate) {
+    return { job: null, lostRace: false };
+  }
+
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const leaseUntilIso = new Date(now + workerLeaseMs).toISOString();
+
+  // Conditional update acts as compare-and-swap on status='uploaded' so multiple workers cannot double-claim.
+  const { data: claimed, error: claimError } = await supabase
+    .from('recordings')
+    .update({
+      status: 'processing',
+      processing_worker_id: workerId,
+      processing_started_at: nowIso,
+      processing_lease_until: leaseUntilIso,
+      updated_at: nowIso,
+    })
+    .eq('id', candidate.id)
+    .eq('status', 'uploaded')
+    .select('id, video_url')
+    .maybeSingle();
+
+  if (claimError) {
+    console.error('Error claiming job:', claimError);
+    return { job: null, lostRace: false };
+  }
+
+  if (!claimed) {
+    return { job: null, lostRace: true };
+  }
+
+  return { job: claimed, lostRace: false };
+}
+
+function normalizeStorageObjectPath(videoUrl) {
+  if (!videoUrl || typeof videoUrl !== 'string') return null;
+  if (!videoUrl.startsWith('http')) return videoUrl.replace(/^\/+/, '');
+  const marker = '/recordings/';
+  const idx = videoUrl.indexOf(marker);
+  if (idx === -1) return null;
+  return videoUrl.slice(idx + marker.length).split('?')[0];
+}
+
+const betaRetentionHours = Number(process.env.BETA_VIDEO_RETENTION_HOURS) || 7 * 24;
+
+async function cleanupExpiredStorageVideos(force = false) {
+  const now = Date.now();
+  if (!force && now - lastRetentionSweepAt < 30 * 60 * 1000) return { scanned: 0, deleted: 0 };
+  lastRetentionSweepAt = now;
+
+  let scanned = 0;
+  let deleted = 0;
+
+  try {
+    const standardCutoffIso = new Date(now - retentionHours * 60 * 60 * 1000).toISOString();
+    const { data: expired, error } = await supabase
+      .from('recordings')
+      .select('id, user_id, video_url, status, created_at')
+      .in('status', ['completed', 'failed'])
+      .is('source_deleted_at', null)
+      .lt('created_at', standardCutoffIso)
+      .limit(20);
+
+    if (error || !Array.isArray(expired) || expired.length === 0) return { scanned: 0, deleted: 0 };
+
+    const userIds = Array.from(new Set(expired.map((r) => r.user_id).filter(Boolean)));
+    const betaConsentByUser = new Map();
+    if (userIds.length > 0) {
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, beta_consent')
+        .in('id', userIds);
+      for (const p of profiles || []) {
+        betaConsentByUser.set(p.id, Boolean(p.beta_consent));
+      }
+    }
+
+    for (const rec of expired) {
+      scanned += 1;
+      const isBetaUser = betaConsentByUser.get(rec.user_id) === true;
+      const userRetentionMs = (isBetaUser ? betaRetentionHours : retentionHours) * 60 * 60 * 1000;
+      const createdAtMs = rec.created_at ? new Date(rec.created_at).getTime() : 0;
+      if (Number.isFinite(createdAtMs) && now - createdAtMs < userRetentionMs) {
+        continue;
+      }
+
+      const storagePath = normalizeStorageObjectPath(rec.video_url);
+      if (storagePath) {
+        const { error: rmError } = await supabase.storage.from('recordings').remove([storagePath]);
+        if (rmError) {
+          console.error(`Retention delete failed for ${rec.id}:`, rmError.message);
+          continue;
+        }
+      }
+      const { error: markError } = await supabase
+        .from('recordings')
+        .update({ source_deleted_at: new Date().toISOString() })
+        .eq('id', rec.id)
+        .is('source_deleted_at', null);
+
+      if (!markError) {
+        deleted += 1;
+      }
+    }
+  } catch (err) {
+    console.error('Retention sweep error:', err);
+  }
+  return { scanned, deleted };
 }
 
 // Polling Loop
 let isProcessing = false;
+let activeJobId = null;
 async function processQueue() {
   if (isProcessing) return;
-  
-  try {
-    // Fetch next job
-    const { data: job, error } = await supabase
-      .from('recordings')
-      .select('id, video_url')
-      .eq('status', 'uploaded')
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle();
 
-    if (error) {
-        console.error('Error fetching job:', error);
-    }
+  try {
+    await cleanupExpiredStorageVideos();
+    const { job, lostRace } = await claimNextJob();
 
     if (job) {
       isProcessing = true;
-      console.log(`Picking up job: ${job.id}`);
-      
-      // Mark as processing
-      await supabase.from('recordings').update({ status: 'processing' }).eq('id', job.id);
-      
-      // Process
-      await processRecording(job.id, job.video_url);
-      
-      isProcessing = false;
-      // Check immediately for next job
-      processQueue(); 
+      activeJobId = job.id;
+      console.log(`[${workerId}] Claimed job: ${job.id}`);
+
+      try {
+        await processRecording(job.id, job.video_url);
+      } finally {
+        activeJobId = null;
+        isProcessing = false;
+      }
+      setImmediate(processQueue);
+    } else if (lostRace) {
+      setImmediate(processQueue);
     } else {
-        // No jobs, check again quickly so uploads are picked up fast.
-        setTimeout(processQueue, 2000);
+      setTimeout(processQueue, 5000);
     }
   } catch (err) {
     console.error('Worker loop error:', err);
+    activeJobId = null;
     isProcessing = false;
     setTimeout(processQueue, 5000);
   }
@@ -742,7 +832,6 @@ async function assembleUserContext(userId) {
   try {
     const todayStr = new Date().toISOString().split('T')[0];
 
-    // Fetch independent data in parallel to avoid slow sequential round-trips.
     const [profileRes, habitsRes, recordingsRes, memoriesRes] = await Promise.all([
       supabase
         .from('profiles')
@@ -780,6 +869,7 @@ async function assembleUserContext(userId) {
     if (habits && habits.length > 0) {
       context.habits = habits;
       const habitIds = habits.map(h => h.id);
+
       const { data: todayLogs } = await supabase
         .from('habit_logs')
         .select('habit_id, completed')
@@ -841,7 +931,7 @@ Task Type: ${task.type}
 Task Duration: ${task.durationSec} seconds
 Task Instruction: ${task.instruction}
 
-You are now the Task Coach for this task. Deliver this task clearly and warmly when asked, keep all guidance focused on helping them complete this task safely and effectively, and stay encouraging. When they report progress or ask for help while doing this task, respond supportively and concisely. When the user is starting this task, deliver the task instructions warmly to the user now as your opening message and then wait for their response before giving further coaching.
+You are now the Task Coach for this task. Deliver this task clearly and warmly when asked, keep all guidance focused on helping them complete this task safely and effectively, and stay encouraging.
 
 `
     : '';
@@ -849,8 +939,7 @@ You are now the Task Coach for this task. Deliver this task clearly and warmly w
   return `You are ${context.name}'s personal AI Diary & Communication Growth Companion on "The Future You" platform.
 Your mission is to help ${context.name} reflect on their daily experiences, track their habits, improve speaking and vocal presence, and stay grounded in their core values.
 
-${taskSection}
---- User Profile Context ---
+${taskSection}--- User Profile Context ---
 Name: ${context.name}
 Bio: ${context.bio || 'Growth-minded individual'}
 
@@ -882,7 +971,6 @@ function withTimeout(promise, ms, label) {
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
   });
-  // Swallow late rejections from the timed-out promise so they never crash the process.
   promise.catch(() => {});
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
@@ -945,7 +1033,6 @@ app.post('/api/chat', async (req, res) => {
           res.write('data: [DONE]\n\n');
           res.end();
 
-          // Save assistant message to Supabase
           if (userId && fullResponseText) {
             supabase.from('companion_messages').insert({
               user_id: userId,
@@ -956,7 +1043,7 @@ app.post('/api/chat', async (req, res) => {
           }
           return;
         } else {
-          const result = await withTimeout(model.generateContent({ contents }), 20000, 'Gemini response');
+          const result = await withTimeout(model.generateContent({ contents }), 15000, 'Gemini generate');
           const responseText = result.response.text();
 
           if (userId) {
@@ -971,21 +1058,20 @@ app.post('/api/chat', async (req, res) => {
           return res.json({ response: responseText });
         }
       } catch (geminiError) {
-        const message = String(geminiError?.message || geminiError || '');
-        if (/API key not valid|API_KEY_INVALID|invalid api key|permission denied|unauthenticated/i.test(message)) {
+        const msg = String(geminiError?.message || geminiError || '');
+        if (/API key not valid|API_KEY_INVALID|invalid api key|permission denied|unauthenticated/i.test(msg)) {
           geminiDisabledUntil = Date.now() + GEMINI_BACKOFF_MS;
-          console.warn('[Gemini] Invalid API key — skipping Gemini for 10 minutes, using fast local coach.');
+          console.warn('[Gemini] Backing off rejected key for 10 minutes.');
         } else {
-          console.error('Gemini streaming error, falling back:', message);
+          console.error('Gemini streaming error, falling back:', msg);
         }
-        // If headers were already streamed, the client needs a clean end.
         if (res.headersSent && !res.writableEnded) {
           try {
             const fallback = `Thank you for sharing, ${context.name}. I'm here with you. What feels most important to work on right now?`;
             res.write(`data: ${JSON.stringify({ chunk: fallback })}\n\n`);
             res.write('data: [DONE]\n\n');
             res.end();
-          } catch { /* ignore */ }
+          } catch {}
           return;
         }
       }
@@ -1017,90 +1103,164 @@ app.post('/api/chat', async (req, res) => {
     }
   } catch (error) {
     console.error('[API/CHAT ERROR]:', error);
-    res.status(500).json({ error: 'Internal Server Error' });
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Internal Server Error' });
+    }
   }
 });
 
-// --- PLAY LEADERBOARD & SCORECARDS API ---
-// Persistent, real community board: one row per member with their best score.
-// Stored locally so a missing remote table never blocks score comparison.
-function loadPlayStore() {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(playScoresFile, 'utf8'));
-    if (!parsed || typeof parsed !== 'object') throw new Error('invalid store');
-    if (!parsed.scores || typeof parsed.scores !== 'object') parsed.scores = {};
-    return parsed;
-  } catch {
-    return { scores: {} };
-  }
+// --- PLAY LEADERBOARD & SCORECARDS API (Supabase source of truth) ---
+const PLAY_SCORES_SELECT_FULL = 'id, user_id, level_id, level_number, score, stars, xp, display_name, created_at, updated_at';
+const PLAY_SCORES_SELECT_BASE = 'id, user_id, level_id, level_number, score, stars, xp, created_at, updated_at';
+
+function sanitizeLeaderboardDisplayName(rawName) {
+  if (typeof rawName !== 'string') return '';
+  const cleaned = rawName.trim().slice(0, 40);
+  // Never store or expose email-like strings on community leaderboards.
+  if (!cleaned || cleaned.includes('@')) return '';
+  return cleaned;
 }
 
-function savePlayStore(store) {
-  try {
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(playScoresFile, JSON.stringify(store, null, 2));
-  } catch (error) {
-    console.error('[PLAY STORE WRITE ERROR]:', error);
+function isMissingColumnError(error, columnName) {
+  if (!error) return false;
+  const msg = `${error.message || ''} ${error.details || ''} ${error.hint || ''}`;
+  return error.code === 'PGRST204' || error.code === '42703' || msg.includes(columnName);
+}
+
+async function fetchPlayScoreRowsForLevel(levelId, userIdFilter = null) {
+  const buildQuery = (columns) => {
+    let q = supabase.from('play_scores').select(columns).eq('level_id', levelId);
+    if (userIdFilter) q = q.eq('user_id', userIdFilter);
+    return q.order('score', { ascending: false });
+  };
+
+  let res = await buildQuery(PLAY_SCORES_SELECT_FULL);
+  if (res.error && isMissingColumnError(res.error, 'display_name')) {
+    res = await buildQuery(PLAY_SCORES_SELECT_BASE);
   }
+  return res;
 }
 
 app.post('/api/play/score', async (req, res) => {
   try {
-    const { userId, levelId, score, stars = 0, xp = 0, displayName } = req.body || {};
+    const { userId, levelId, levelNumber, score, stars = 0, xp = 0, displayName } = req.body || {};
 
-    if (!levelId) {
+    if (!levelId || typeof levelId !== 'string' || !levelId.trim()) {
       return res.status(400).json({ error: 'levelId is required' });
     }
+    const cleanLevelId = levelId.trim();
 
-    // Trust the verified session, not a client-supplied id.
     const authedUserId = resolveUserId(req, res, userId);
     if (!authedUserId) return;
 
     const safeScore = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
     const safeStars = Math.max(0, Math.min(3, Math.round(Number(stars) || 0)));
     const safeXp = Math.max(0, Math.round(Number(xp) || 0));
-    const cleanName =
-      typeof displayName === 'string' && displayName.trim()
-        ? displayName.trim().slice(0, 40)
-        : undefined;
+    const safeLevelNum = Number.isFinite(Number(levelNumber))
+      ? Number(levelNumber)
+      : Number(cleanLevelId.match(/\d+/)?.[0] || 0);
+    const cleanName = sanitizeLeaderboardDisplayName(displayName);
+    const nowIso = new Date().toISOString();
 
-    const store = loadPlayStore();
-    const bucket = (store.scores[levelId] ||= {});
-    const prev = bucket[authedUserId];
-
-    // One row per member: keep their best score.
-    if (!prev || safeScore >= prev.score) {
-      bucket[authedUserId] = {
-        userId: authedUserId,
-        name: cleanName || prev?.name || 'You',
-        score: safeScore,
-        stars: safeStars,
-        xp: safeXp,
-        recordedAt: new Date().toISOString(),
-      };
-    } else if (cleanName && prev.name !== cleanName) {
-      prev.name = cleanName;
+    const { data: existingRows, error: lookupError } = await fetchPlayScoreRowsForLevel(cleanLevelId, authedUserId);
+    if (lookupError) {
+      console.error('[PLAY SCORE LOOKUP ERROR]:', lookupError.message);
+      return res.status(500).json({ error: 'Failed to load existing play score' });
     }
-    savePlayStore(store);
 
-    // Best-effort mirror to Supabase if the table has been provisioned.
-    // The local board stays authoritative so a missing table never blocks play.
-    try {
-      const { error } = await supabase.from('play_scores').insert({
+    const bestExisting = Array.isArray(existingRows) && existingRows.length > 0
+      ? [...existingRows].sort((a, b) => Number(b.score ?? 0) - Number(a.score ?? 0))[0]
+      : null;
+
+    let persistedRow = bestExisting;
+
+    if (!bestExisting) {
+      const insertPayload = {
         user_id: authedUserId,
-        level_id: levelId,
+        level_id: cleanLevelId,
+        level_number: safeLevelNum,
         score: safeScore,
         stars: safeStars,
         xp: safeXp,
-      });
-      if (error && error.code !== 'PGRST205') {
-        console.error('[PLAY SCORE MIRROR]:', error.message);
+        updated_at: nowIso,
+        ...(cleanName ? { display_name: cleanName } : {}),
+      };
+      let { data: inserted, error: insertError } = await supabase
+        .from('play_scores')
+        .insert(insertPayload)
+        .select()
+        .single();
+
+      if (insertError && isMissingColumnError(insertError, 'display_name')) {
+        const { display_name: _ignored, ...basePayload } = insertPayload;
+        ({ data: inserted, error: insertError } = await supabase
+          .from('play_scores')
+          .insert(basePayload)
+          .select()
+          .single());
       }
-    } catch (mirrorError) {
-      // Ignore — remote mirror is optional.
+      if (insertError) {
+        console.error('[PLAY SCORE INSERT ERROR]:', insertError.message);
+        return res.status(500).json({ error: 'Failed to persist play score' });
+      }
+      persistedRow = inserted || insertPayload;
+    } else if (safeScore >= Number(bestExisting.score ?? 0)) {
+      const updatePayload = {
+        level_number: safeLevelNum,
+        score: safeScore,
+        stars: safeStars,
+        xp: safeXp,
+        updated_at: nowIso,
+        ...(cleanName ? { display_name: cleanName } : {}),
+      };
+      const applyUpdate = async (payload) => {
+        let q = supabase.from('play_scores').update(payload);
+        if (bestExisting.id) {
+          q = q.eq('id', bestExisting.id);
+        } else {
+          q = q.eq('user_id', authedUserId).eq('level_id', cleanLevelId);
+        }
+        return q.select().single();
+      };
+
+      let { data: updated, error: updateError } = await applyUpdate(updatePayload);
+      if (updateError && isMissingColumnError(updateError, 'display_name')) {
+        const { display_name: _ignored, ...basePayload } = updatePayload;
+        ({ data: updated, error: updateError } = await applyUpdate(basePayload));
+      }
+      if (updateError) {
+        console.error('[PLAY SCORE UPDATE ERROR]:', updateError.message);
+        return res.status(500).json({ error: 'Failed to update play score' });
+      }
+      persistedRow = updated || { ...bestExisting, ...updatePayload };
+    } else if (cleanName && cleanName !== sanitizeLeaderboardDisplayName(bestExisting.display_name)) {
+      const nameUpdate = { display_name: cleanName, updated_at: nowIso };
+      let q = supabase.from('play_scores').update(nameUpdate);
+      q = bestExisting.id
+        ? q.eq('id', bestExisting.id)
+        : q.eq('user_id', authedUserId).eq('level_id', cleanLevelId);
+      const { data: renamed, error: renameError } = await q.select().single();
+      if (!renameError && renamed) {
+        persistedRow = renamed;
+      }
     }
 
-    return res.json({ ok: true, entry: bucket[authedUserId] });
+    const responseName =
+      sanitizeLeaderboardDisplayName(persistedRow?.display_name) ||
+      cleanName ||
+      'You';
+
+    return res.json({
+      ok: true,
+      entry: {
+        userId: authedUserId,
+        name: responseName,
+        score: Number(persistedRow?.score ?? safeScore),
+        stars: Number(persistedRow?.stars ?? safeStars),
+        xp: Number(persistedRow?.xp ?? safeXp),
+        recordedAt: persistedRow?.updated_at || persistedRow?.created_at || nowIso,
+      },
+    });
   } catch (error) {
     console.error('[API/PLAY SCORE ERROR]:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
@@ -1109,28 +1269,80 @@ app.post('/api/play/score', async (req, res) => {
 
 app.get('/api/leaderboard/:levelId', async (req, res) => {
   try {
-    const { levelId } = req.params;
-    const store = loadPlayStore();
-    const bucket = store.scores[levelId] || {};
+    const levelId = String(req.params.levelId || '').trim();
+    if (!levelId) {
+      return res.status(400).json({ error: 'levelId is required' });
+    }
 
-    const entries = Object.values(bucket)
-      .filter((entry) => entry && typeof entry === 'object')
-      // Real members only — never show legacy seeded/demo rows in the community board.
-      .filter((entry) => entry.demo !== true && !String(entry.userId || '').startsWith('demo-'))
+    const { data: rows, error } = await fetchPlayScoreRowsForLevel(levelId);
+    if (error) {
+      console.error('[API/LEADERBOARD QUERY ERROR]:', error.message);
+      return res.status(500).json({ error: 'Failed to fetch leaderboard' });
+    }
+
+    const bestByUser = new Map();
+    for (const row of rows || []) {
+      if (!row || typeof row !== 'object' || !row.user_id) continue;
+      if (String(row.user_id).startsWith('demo-')) continue;
+
+      const score = Number(row.score ?? 0);
+      const prev = bestByUser.get(row.user_id);
+      if (!prev) {
+        bestByUser.set(row.user_id, row);
+        continue;
+      }
+      const prevScore = Number(prev.score ?? 0);
+      if (score > prevScore) {
+        bestByUser.set(row.user_id, row);
+      } else if (score === prevScore) {
+        const curTime = String(row.created_at || row.updated_at || '');
+        const prevTime = String(prev.created_at || prev.updated_at || '');
+        if (curTime && (!prevTime || curTime < prevTime)) {
+          bestByUser.set(row.user_id, row);
+        }
+      }
+    }
+
+    const topRows = Array.from(bestByUser.values())
       .sort((a, b) => {
         const byScore = Number(b.score ?? 0) - Number(a.score ?? 0);
         if (byScore !== 0) return byScore;
-        return String(a.recordedAt || '').localeCompare(String(b.recordedAt || ''));
+        return String(a.created_at || a.updated_at || '').localeCompare(
+          String(b.created_at || b.updated_at || '')
+        );
       })
-      .slice(0, 20)
-      .map((entry) => ({
-        user_id: entry.userId,
-        name: entry.name || 'Member',
-        score: Number(entry.score ?? 0),
-        stars: Number(entry.stars ?? 0),
-        xp: Number(entry.xp ?? 0),
-        recorded_at: entry.recordedAt,
-      }));
+      .slice(0, 20);
+
+    // Fetch public display names (full_name only — never select email or private columns).
+    const profileNames = new Map();
+    const lookupIds = topRows
+      .filter((row) => !sanitizeLeaderboardDisplayName(row.display_name))
+      .map((row) => row.user_id);
+
+    if (lookupIds.length > 0) {
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, full_name')
+        .in('id', lookupIds);
+      for (const profile of profiles || []) {
+        const safeFullName = sanitizeLeaderboardDisplayName(profile?.full_name);
+        if (safeFullName) {
+          profileNames.set(profile.id, safeFullName);
+        }
+      }
+    }
+
+    const entries = topRows.map((row) => ({
+      user_id: row.user_id,
+      name:
+        sanitizeLeaderboardDisplayName(row.display_name) ||
+        profileNames.get(row.user_id) ||
+        'Member',
+      score: Number(row.score ?? 0),
+      stars: Number(row.stars ?? 0),
+      xp: Number(row.xp ?? 0),
+      recorded_at: row.updated_at || row.created_at || null,
+    }));
 
     return res.json({ levelId, entries });
   } catch (error) {
@@ -1500,10 +1712,26 @@ if (require.main === module) {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-function shutdown(signal) {
+async function shutdown(signal) {
   console.log(`${signal} received, shutting down.`);
   for (const child of activeChildren) {
     try { child.kill('SIGTERM'); } catch (e) {}
+  }
+  if (activeJobId) {
+    try {
+      await supabase
+        .from('recordings')
+        .update({
+          status: 'uploaded',
+          processing_worker_id: null,
+          processing_started_at: null,
+          processing_lease_until: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', activeJobId)
+        .eq('processing_worker_id', workerId)
+        .eq('status', 'processing');
+    } catch {}
   }
   if (!server) return;
   server.close(() => process.exit(0));
@@ -1511,4 +1739,19 @@ function shutdown(signal) {
 }
 
 // Exported for tests; the server only listens when this file is run directly.
-module.exports = { app, setSupabaseClient: (client) => { supabase = client; } };
+module.exports = {
+  app,
+  setSupabaseClient: (client) => {
+    supabase = client;
+    authCache.clear();
+  },
+  getWorkerId: () => workerId,
+  claimNextJob,
+  recoverExpiredLeases,
+  renewLease,
+  verifyWorkerOwnership,
+  completeRecordingWithOwnership,
+  finalizeRecordingFailure,
+  cleanupExpiredStorageVideos,
+  normalizeStorageObjectPath,
+};

@@ -2,113 +2,105 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
+/* Design system tokens. Direction and reasons live in DESIGN.md.
+   All colors are HSL. Two core colors (ink, paper) plus one accent (green). */
 
 @layer base {
   :root {
-    --background: 0 0% 98%;
-    --foreground: 220 13% 13%;
+    --background: 40 20% 98%;
+    --foreground: 220 20% 12%;
 
     --card: 0 0% 100%;
-    --card-foreground: 220 13% 13%;
+    --card-foreground: 220 20% 12%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 220 13% 13%;
+    --popover-foreground: 220 20% 12%;
 
-    --primary: 160 84% 39%;
+    --primary: 167 76% 28%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 160 60% 95%;
-    --secondary-foreground: 160 84% 25%;
+    --secondary: 167 30% 94%;
+    --secondary-foreground: 167 60% 22%;
 
-    --muted: 220 13% 96%;
-    --muted-foreground: 220 9% 46%;
+    --muted: 40 15% 95%;
+    --muted-foreground: 220 10% 38%;
 
-    --accent: 217 91% 60%;
+    --accent: 205 70% 38%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 46%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 160 84% 39%;
+    --border: 220 14% 88%;
+    --input: 220 14% 84%;
+    --ring: 167 76% 28%;
 
-    --radius: 0.75rem;
-    
-    /* Brand Colors */
-    --brand-green: 167 76% 39%;
-    --brand-green-light: 167 76% 89%;
-    --brand-green-dark: 167 76% 29%;
-    
-    --success: 160 84% 39%;
-    --warning: 38 92% 50%;
-    --info: 217 91% 60%;
-    
-    --gradient-hero: linear-gradient(135deg, hsl(160 84% 39% / 0.05), hsl(217 91% 60% / 0.05));
-    --shadow-soft: 0 2px 8px -2px hsl(220 13% 13% / 0.08);
-    --shadow-medium: 0 4px 16px -4px hsl(220 13% 13% / 0.12);
-    --shadow-strong: 0 8px 24px -6px hsl(220 13% 13% / 0.16);
-    
-    --transition-smooth: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    --radius: 0.625rem;
 
-    --sidebar-background: 0 0% 98%;
+    --brand-green: 167 76% 28%;
+    --brand-green-light: 167 40% 92%;
+    --brand-green-dark: 167 76% 22%;
 
-    --sidebar-foreground: 240 5.3% 26.1%;
+    --success: 167 76% 28%;
+    --warning: 32 90% 38%;
+    --info: 205 70% 38%;
 
-    --sidebar-primary: 240 5.9% 10%;
+    /* Elevation is reserved for surfaces that float above the page. */
+    --shadow-soft: 0 1px 2px 0 hsl(220 20% 12% / 0.05);
+    --shadow-medium: 0 4px 12px -2px hsl(220 20% 12% / 0.10);
+    --shadow-strong: 0 12px 32px -8px hsl(220 20% 12% / 0.18);
 
-    --sidebar-primary-foreground: 0 0% 98%;
+    --transition-smooth: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 
-    --sidebar-accent: 240 4.8% 95.9%;
-
-    --sidebar-accent-foreground: 240 5.9% 10%;
-
-    --sidebar-border: 220 13% 91%;
-
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 40 20% 98%;
+    --sidebar-foreground: 220 20% 12%;
+    --sidebar-primary: 167 76% 28%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 40 15% 94%;
+    --sidebar-accent-foreground: 220 20% 12%;
+    --sidebar-border: 220 14% 88%;
+    --sidebar-ring: 167 76% 28%;
   }
 
+  /* Kept in sync with light mode. No toggle is exposed today, so the light
+     theme is the supported surface. */
   .dark {
-    --background: 220 13% 9%;
-    --foreground: 220 13% 98%;
+    --background: 220 16% 10%;
+    --foreground: 40 20% 96%;
 
-    --card: 220 13% 11%;
-    --card-foreground: 220 13% 98%;
+    --card: 220 16% 13%;
+    --card-foreground: 40 20% 96%;
 
-    --popover: 220 13% 11%;
-    --popover-foreground: 220 13% 98%;
+    --popover: 220 16% 13%;
+    --popover-foreground: 40 20% 96%;
 
-    --primary: 160 84% 39%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 167 60% 45%;
+    --primary-foreground: 220 20% 10%;
 
-    --secondary: 220 13% 15%;
-    --secondary-foreground: 220 13% 98%;
+    --secondary: 220 14% 18%;
+    --secondary-foreground: 40 20% 96%;
 
-    --muted: 220 13% 15%;
-    --muted-foreground: 220 9% 65%;
+    --muted: 220 14% 18%;
+    --muted-foreground: 40 10% 72%;
 
-    --accent: 217 91% 60%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 205 70% 58%;
+    --accent-foreground: 220 20% 10%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 13% 20%;
-    --input: 220 13% 20%;
-    --ring: 160 84% 39%;
-    
-    --gradient-hero: linear-gradient(135deg, hsl(160 84% 39% / 0.1), hsl(217 91% 60% / 0.1));
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --border: 220 14% 24%;
+    --input: 220 14% 28%;
+    --ring: 167 60% 45%;
+
+    --sidebar-background: 220 16% 10%;
+    --sidebar-foreground: 40 20% 96%;
+    --sidebar-primary: 167 60% 45%;
+    --sidebar-primary-foreground: 220 20% 10%;
+    --sidebar-accent: 220 14% 18%;
+    --sidebar-accent-foreground: 40 20% 96%;
+    --sidebar-border: 220 14% 24%;
+    --sidebar-ring: 167 60% 45%;
   }
 }
 
@@ -119,15 +111,48 @@ All colors MUST be HSL.
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    /* Prevent horizontal scroll on mobile */
-    overflow-x: hidden;
   }
-  
-  h1, h2, h3, h4, h5, h6 {
+
+  h1 {
     @apply font-bold tracking-tight;
   }
-  
-  /* Prevent zoom on input focus on iOS */
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-semibold tracking-tight;
+  }
+
+  /* One base layer for the pointer affordance, so no component has to repeat it. */
+  a[href],
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="switch"],
+  summary,
+  select:not(:disabled),
+  label[for],
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"],
+  select:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Visible keyboard focus everywhere. Never removed without a replacement. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  /* Prevent zoom on input focus on iOS without disabling zoom. */
   @media screen and (max-width: 768px) {
     input[type="text"],
     input[type="email"],
@@ -135,7 +160,18 @@ All colors MUST be HSL.
     input[type="number"],
     textarea,
     select {
-      font-size: 16px !important;
+      font-size: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
   }
 }
@@ -144,92 +180,45 @@ All colors MUST be HSL.
   .text-balance {
     text-wrap: balance;
   }
-  
+
   .hover-lift {
-    @apply transition-all duration-200 hover:-translate-y-1 hover:shadow-medium;
+    @apply transition-colors duration-150 hover:border-foreground/25;
   }
-  
+
   .focus-ring {
-    @apply focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2;
+    @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2;
   }
-  
-  /* Brand green utility classes */
+
   .bg-brand-green {
     background-color: hsl(var(--brand-green));
   }
-  
+
   .text-brand-green {
     color: hsl(var(--brand-green));
   }
-  
+
   .border-brand-green {
     border-color: hsl(var(--brand-green));
   }
-  
-  /* Animation utilities */
-  @keyframes float {
-    0%, 100% {
-      transform: translateY(0px);
-    }
-    50% {
-      transform: translateY(-10px);
-    }
+
+  /* The measured line: marks where a real measured fact is reported. */
+  .measured-line {
+    @apply border-t border-border;
   }
-  
-  .animate-float {
-    animation: float 3s ease-in-out infinite;
-  }
-  
-  @keyframes shimmer {
-    0% {
-      transform: translateX(-100%);
-    }
-    100% {
-      transform: translateX(100%);
-    }
-  }
-  
-  .animate-shimmer {
-    animation: shimmer 3s ease-in-out infinite;
-  }
-  
-  .gradient-hero {
-    background: var(--gradient-hero);
-  }
-  
-  /* Mobile Touch Optimizations */
-  .touch-manipulation {
-    touch-action: manipulation;
-  }
-  
-  .touch-pan-y {
-    touch-action: pan-y;
-  }
-  
-  /* Prevent text selection on buttons and interactive elements */
-  button,
-  [role="button"] {
-    -webkit-tap-highlight-color: transparent;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  
-  /* Smooth scrolling for mobile */
+
   @media (prefers-reduced-motion: no-preference) {
     html {
       scroll-behavior: smooth;
     }
   }
-  
-  /* Container max-width adjustments for mobile */
+
   @media (max-width: 320px) {
     .container {
       padding-left: 1rem;
       padding-right: 1rem;
     }
   }
-  
-  /* Ensure videos don't cause horizontal scroll */
+
   video,
   iframe {
     max-width: 100%;

@@ -11,16 +11,15 @@ import { MemoriesList } from '@/components/companion/MemoriesList';
 import { Button } from '@/components/ui/button';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getLevelById } from '@/data/playLevels';
-import { 
-  Sparkles, 
-  MessageSquare, 
-  CheckSquare, 
-  Target, 
-  Bookmark, 
-  Video, 
-  TrendingUp, 
+import {
+  MessageSquare,
+  CheckSquare,
+  Target,
+  Bookmark,
+  Video,
+  TrendingUp,
   Mic2,
-  Loader2 
+  Loader2
 } from 'lucide-react';
 
 export default function Companion() {
@@ -63,33 +62,29 @@ export default function Companion() {
     <AppLayout>
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Top Header Banner */}
-        <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+        <div className="bg-primary text-white rounded-2xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-xs text-xs font-semibold px-2.5 py-0.5 rounded-full">
-              <Sparkles className="h-3.5 w-3.5" />
-              AI Reflection Companion
-            </div>
             <h1 className="text-2xl font-bold tracking-tight">
               Welcome to Your Reflection Hub, {context.name}
             </h1>
-            <p className="text-emerald-100 text-sm max-w-xl leading-relaxed">
+            <p className="text-primary-foreground/80 text-sm max-w-xl leading-relaxed">
               Your personalized AI coach synthesizes your speech clarity, daily habit consistency, and life anchors to keep your growth steady.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             {context.recentScores && (
-              <div className="bg-white/10 backdrop-blur-xs border border-white/20 rounded-xl px-4 py-2.5 text-center">
-                <span className="text-[11px] text-emerald-100 uppercase tracking-wider block font-medium">
+              <div className="bg-primary/10 border border-primary/20 rounded-xl px-4 py-2.5 text-center">
+                <span className="text-[11px] text-primary-foreground/80 uppercase tracking-wider block font-medium">
                   Latest Speech Score
                 </span>
                 <span className="text-xl font-bold">{context.recentScores.overall}/100</span>
               </div>
             )}
 
-            <Button asChild className="bg-white text-emerald-800 hover:bg-emerald-50 font-semibold shadow-sm text-xs">
+            <Button asChild className="bg-white text-primary hover:bg-primary-foreground/10 font-semibold text-xs">
               <Link to="/record">
-                <Video className="h-4 w-4 mr-1.5 text-emerald-700" />
+                <Video className="h-4 w-4 mr-1.5 text-primary" />
                 Record Reflection Video
               </Link>
             </Button>

@@ -24,8 +24,14 @@ interface PacingGraphProps {
   data: PacingData[];
 }
 
+interface TooltipProps {
+  active?: boolean;
+  payload?: Array<{ value: number; name: string }>;
+  label?: string;
+}
+
 // Enhanced custom tooltip with status badge
-const CustomTooltip = ({ active, payload, label }: any) => {
+const CustomTooltip = ({ active, payload, label }: TooltipProps) => {
   if (active && payload && payload.length) {
     const wpm = payload[0].value;
     let status = 'Optimal';

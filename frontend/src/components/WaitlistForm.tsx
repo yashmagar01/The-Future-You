@@ -202,7 +202,7 @@ const WaitlistForm = ({ onSuccess, source = "homepage" }: WaitlistFormProps) => 
 
       // Show success toast
       toast({
-        title: "Thanks — you're on the list!",
+        title: "Thanks - you're on the list!",
         description: "Check your email to confirm. We'll invite testers in batches.",
         duration: 5000,
       });

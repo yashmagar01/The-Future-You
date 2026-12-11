@@ -21,7 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Progress } from "@/components/ui/progress";
 import { supabase, supabaseUrl } from "@/integrations/supabase/client";
 import { useCreateRecording } from "@/hooks/useRecordings";
-import { getLevelById, type PlayTask, getTaskDurationSec, formatTaskDuration } from "@/data/playLevels";
+import { getLevelById, getTaskDurationSec, formatTaskDuration } from "@/data/playLevels";
 import { usePlay } from "@/contexts/PlayContext";
 import { ProcessingTips } from "@/components/ProcessingTips";
 
@@ -33,7 +33,7 @@ const Record = () => {
   // ... (rest of state items are unchanged, just showing context)
 
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [processingProgress, setProcessingProgress] = useState(75);
+  const [processingProgress, setProcessingProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState("");
   const [userRole, setUserRole] = useState<'tester' | 'user' | 'admin'>('user');
   const [loadingRole, setLoadingRole] = useState(true);
@@ -89,23 +89,9 @@ const Record = () => {
     fetchUserRole();
   }, [user]);
 
-  // Helper to simulate processing progress with phases
+  // Poll the real processing status. The backend gives us three states, not a
+  // percentage, so the UI shows an indeterminate bar instead of a fake number.
   const pollForStatus = (recordingId: string) => {
-    // Phase 1 (0-50%): Fast initial processing
-    // Phase 2 (50-90%): Slower advanced analysis
-    
-    let phase = 1;
-    let messageIndex = 0;
-    
-    const messages = [
-      "Analyzing audio patterns...", 
-      "Detecting facial micro-expressions...",
-      "Analyzing semantic coherence... (Deep Think)",
-      "Cross-referencing multimodal signals...",
-      "Generating coaching insights...",
-      "Finalizing sophisticated metrics..."
-    ];
-
     const interval = setInterval(async () => {
       try {
         const { data, error } = await supabase
@@ -120,23 +106,9 @@ const Record = () => {
         }
 
         if (data.status === 'processing') {
-          setProcessingProgress((prev) => {
-            // Decaying progress curve
-            if (prev < 30) return prev + 5;        // Fast start
-            if (prev < 50) return prev + 2;        // Phase 1 ending
-            if (prev < 70) return prev + 0.5;      // Phase 2 starting (Model load)
-            if (prev < 90) return prev + 0.2;      // Phase 2 crunching (slowest)
-            return prev; // Cap at 90 until done
-          });
-          
-          // Rotate messages every few seconds
-          if (Math.random() > 0.7) {
-            messageIndex = (messageIndex + 1) % messages.length;
-            setStatusMessage(messages[messageIndex]);
-          }
-          
+          setStatusMessage("Analysis in progress.");
         } else if (data.status === 'completed') {
-          setStatusMessage("Analysis complete!");
+          setStatusMessage("Analysis complete.");
           setProcessingProgress(100);
           clearInterval(interval);
           setTimeout(() => {
@@ -240,7 +212,9 @@ const Record = () => {
         duration_seconds: duration,
         file_size_bytes: blob.size,
         status: 'uploaded', // Set to 'uploaded' for the backend worker
-        title: activeLevel ? `Level ${activeLevel.level}: ${activeLevel.task.title}` : `Recording ${new Date().toLocaleDateString()}`,
+        title: activeLevel
+          ? `Level ${activeLevel.level}: ${activeLevel.task?.title || activeLevel.title}`
+          : `Recording ${new Date().toLocaleDateString()}`,
         metadata: {
           level_id: activeLevel?.id ?? null,
           level_number: activeLevel?.level ?? null,
@@ -254,10 +228,10 @@ const Record = () => {
       pollForStatus(recordingData.id);
 
     } catch (error) {
-      console.error('Upload failed:', error);
-      const errorMessage = error instanceof Error 
-        ? error.message 
-        : (error as any)?.message || (error as any)?.error_description || JSON.stringify(error) || 'Unknown error occurred';
+          console.error('Upload failed:', error);
+          const errorMessage = error instanceof Error
+            ? error.message
+            : (error as { message?: string; error_description?: string } | unknown)?.message || (error as { message?: string; error_description?: string } | unknown)?.error_description || JSON.stringify(error) || 'Unknown error occurred';
       toast({
         title: "Upload Failed",
         description: errorMessage,
@@ -340,7 +314,7 @@ const Record = () => {
         file_size_bytes: file.size,
         status: 'uploaded',
         title: activeLevel
-          ? `Level ${activeLevel.level}: ${activeLevel.title}`
+          ? `Level ${activeLevel.level}: ${activeLevel.task?.title || activeLevel.title}`
           : file.name || `Uploaded ${new Date().toLocaleDateString()}`,
         metadata: {
           level_id: activeLevel?.id ?? null,
@@ -355,10 +329,10 @@ const Record = () => {
       pollForStatus(recordingData.id);
 
     } catch (error) {
-      console.error('Upload error:', error);
-      const errorMessage = error instanceof Error 
-        ? error.message 
-        : (error as any)?.message || (error as any)?.error_description || JSON.stringify(error) || 'Unknown error occurred';
+          console.error('Upload error:', error);
+          const errorMessage = error instanceof Error
+            ? error.message
+            : (error as { message?: string; error_description?: string } | unknown)?.message || (error as { message?: string; error_description?: string } | unknown)?.error_description || JSON.stringify(error) || 'Unknown error occurred';
       toast({
         title: "Upload Failed",
         description: errorMessage,
@@ -387,85 +361,58 @@ const Record = () => {
           <>
             {/* Role-based banner */}
             {!loadingRole && (
-              <Alert
-                className={`mb-6 sm:mb-8 animate-slide-up ${userRole === 'tester' || userRole === 'admin'
-                    ? 'border-primary bg-primary/5'
-                    : 'border-accent bg-accent/5'
-                  }`}
-              >
-                {userRole === 'tester' || userRole === 'admin' ? (
-                  <>
-                    <Zap className="h-4 w-4 text-primary" aria-hidden="true" />
-                    <AlertDescription className="text-sm">
-                      <strong className="text-primary">Tester Priority:</strong> Your analysis will be ready soon.
-                      You'll receive an email notification when it's complete.
-                    </AlertDescription>
-                  </>
-                ) : (
-                  <>
-                    <Clock className="h-4 w-4 text-accent" aria-hidden="true" />
-                    <AlertDescription className="text-sm">
-                      <strong className="text-accent">Standard Processing:</strong> Your analysis will be ready in 2–3 days.
-                      You'll receive an email when it's done.
-                    </AlertDescription>
-                  </>
-                )}
+              <Alert className="mb-4 border-border sm:mb-6">
+                <Clock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <AlertDescription className="text-sm">
+                  <strong>Processing time:</strong>{" "}
+                  {userRole === 'tester' || userRole === 'admin'
+                    ? "your account is on the priority queue, so analysis usually starts within a minute."
+                    : "analysis usually starts within a few minutes."}{" "}
+                  You can leave this page; processing continues in the background.
+                </AlertDescription>
               </Alert>
             )}
 
-            <div className="grid md:grid-cols-2 gap-4 mb-6 sm:mb-8 animate-slide-up">
-              <Alert className="border-blue-500/20 bg-blue-500/5">
-                <Info className="h-4 w-4 text-blue-500" aria-hidden="true" />
-                <AlertDescription className="text-sm">
-                  <strong className="text-blue-600 block mb-1">AI Rapid Analysis:</strong>
-                  Your recording is processed automatically by our private cloud engine.
-                  Results are typically ready in 2–5 minutes.
-                </AlertDescription>
-              </Alert>
-
-              <Alert className="border-brand-green/20 bg-brand-green/5">
-                <Shield className="h-4 w-4 text-brand-green" aria-hidden="true" />
-                <AlertDescription className="text-sm">
-                  <strong className="text-brand-green block mb-1">Private Cloud Security:</strong>
-                  Video data is encrypted at rest and processed in a secure, isolated environment.
-                  We perform zero-data-retention on processing nodes.
-                </AlertDescription>
-              </Alert>
-            </div>
+            <Alert className="mb-6 border-border sm:mb-8">
+              <Shield className="h-4 w-4 text-brand-green" aria-hidden="true" />
+              <AlertDescription className="text-sm">
+                <strong>Where the video goes:</strong> it is stored in your private account bucket
+                and sent to the analysis service. There is no public feed and no sharing.
+              </AlertDescription>
+            </Alert>
           </>
         )}
 
         {/* Play Mode Level Banner */}
         {!isUploading && activeLevel && (
-          <div className="mb-6 rounded-3xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-emerald-500/10 p-5 md:p-6 animate-fade-in shadow-sm">
+          <div className="mb-6 rounded-lg border border-border bg-card p-5 md:p-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-start gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-3xl flex-shrink-0">
+                <div className="w-14 h-14 rounded-md bg-primary/10 border border-primary/20 flex items-center justify-center text-3xl flex-shrink-0">
                   {activeLevel.emoji}
                 </div>
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500 text-white uppercase tracking-wider">
-                      Level {activeLevel.level} Quest
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-primary text-primary-foreground uppercase tracking-wider">
+                      Level {activeLevel.level}
                     </span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                      Target: ~{activeLevel.durationTargetSec}s
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
+                      Target ~{activeLevel.durationTargetSec}s
                     </span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 font-mono">
-                      Pass: {activeLevel.unlockAfterScore}+ score
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
+                      Pass at {activeLevel.unlockAfterScore}+
                     </span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-primary/10 text-primary">
                       +{activeLevel.xpReward} XP
                     </span>
                   </div>
-                  <h2 className="font-bold text-xl text-foreground">
-                    {activeLevel.title} — <span className="font-normal text-muted-foreground text-sm">{activeLevel.tagline}</span>
+                  <h2 className="font-semibold text-xl text-foreground">
+                    {activeLevel.title}{" "}
+                    <span className="font-normal text-muted-foreground text-sm">{activeLevel.tagline}</span>
                   </h2>
                   <p className="text-sm text-foreground/90 leading-relaxed pt-1">
                     "{activeLevel.prompt}"
                   </p>
-
-                  {/* Bot Task — the level's video-upload challenge */}
                   {activeLevel.task && (
                     <div className="mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
                       <div className="flex items-center gap-2">
@@ -483,9 +430,9 @@ const Record = () => {
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-xs font-semibold text-muted-foreground mr-1">Focus Areas:</span>
+                    <span className="text-xs font-semibold text-muted-foreground mr-1">Focus areas:</span>
                     {activeLevel.focusMetrics.map((m) => (
-                      <span key={m} className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 capitalize">
+                      <span key={m} className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-secondary text-secondary-foreground capitalize">
                         {m}
                       </span>
                     ))}
@@ -495,7 +442,7 @@ const Record = () => {
 
               <div className="flex-shrink-0 self-start md:self-center">
                 <Button variant="outline" size="sm" onClick={() => navigate('/play')} className="text-xs">
-                  Change Level
+                  Change level
                 </Button>
                 {activeLevel?.task && (
                   <Button
@@ -513,95 +460,50 @@ const Record = () => {
         )}
 
         {isUploading ? (
-          <div className="space-y-6 animate-in fade-in duration-500">
-             {/* Single Unified Card for Upload/Processing */}
-            {/* Single Unified Card for Upload/Processing */}
-            <Card className="p-6 sm:p-12 shadow-lg border-zinc-200 dark:border-zinc-800 min-h-[400px] flex flex-col justify-center items-center relative overflow-hidden bg-white/50 dark:bg-zinc-900/50 backdrop-blur-sm">
-              
-              {/* Background Accents (Subtle) */}
-              <div className="absolute top-0 right-0 -mr-32 -mt-32 w-80 h-80 bg-brand-green/5 rounded-full blur-3xl opacity-60" />
-              <div className="absolute bottom-0 left-0 -ml-32 -mb-32 w-80 h-80 bg-blue-500/5 rounded-full blur-3xl opacity-60" />
-
-              <div className="relative z-10 w-full max-w-xl space-y-10 text-center">
-                
-                {/* STATE A: Uploading */}
+          <div>
+            <Card className="flex min-h-[400px] flex-col items-center justify-center p-6 sm:p-12">
+              <div className="w-full max-w-xl space-y-10 text-center">
+                {/* STATE A: Uploading (real byte progress) */}
                 {uploadProgress < 100 ? (
-                  <div className="space-y-8 animate-in fade-in duration-500">
+                  <div className="space-y-8">
                     <div className="relative mb-6">
                       <div className="absolute inset-0 flex items-center justify-center">
-                        <span className="text-xl font-bold font-nano text-foreground/80">{uploadProgress}%</span>
+                        <span className="text-xl font-semibold tabular-nums text-foreground/80">{uploadProgress}%</span>
                       </div>
-                      <Loader2 className="h-24 w-24 animate-spin mx-auto text-primary/20" aria-hidden="true" />
+                      <Loader2 className="mx-auto h-24 w-24 animate-spin text-primary/20" aria-hidden="true" />
                     </div>
                     <div>
-                      <h3 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-foreground to-foreground/70 mb-2">
-                        Uploading your video...
-                      </h3>
-                      <p className="text-muted-foreground font-medium">Please hold tight, almost there.</p>
+                      <h3 className="text-2xl font-semibold mb-2">Uploading your video</h3>
+                      <p className="text-muted-foreground">The percentage above is the real upload progress.</p>
                     </div>
-                    {/* Standard Progress Bar for Upload */}
-                    <Progress value={uploadProgress} className="w-full h-3 bg-zinc-100 dark:bg-zinc-800" />
+                    <Progress value={uploadProgress} className="w-full h-3" />
                   </div>
                 ) : (
-                  /* STATE B & C: Processing (Queued or Analyzing) */
-                  <div className="space-y-8 animate-in fade-in duration-700">
-                    
-                    {/* Status Header */}
+                  /* STATE B: Queued or processing. The backend reports state, not a percentage. */
+                  <div className="space-y-8">
                     <div className="space-y-4">
-                      <div className={cn(
-                        "w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 transition-all duration-500",
-                         processingProgress > 0 ? "bg-brand-green/10 animate-pulse" : "bg-zinc-100 dark:bg-zinc-800"
-                      )}>
-                        {processingProgress > 0 ? (
-                          <Zap className="h-10 w-10 text-brand-green" aria-hidden="true" />
-                        ) : (
-                          <Clock className="h-10 w-10 text-muted-foreground" aria-hidden="true" />
-                        )}
+                      <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-primary/10">
+                        <Zap className="h-10 w-10 text-primary" aria-hidden="true" />
                       </div>
-                      
-                      <h3 className="text-xl sm:text-3xl font-bold text-[#333333] dark:text-zinc-200 transition-all duration-500">
-                        {processingProgress > 0 ? (
-                          <span className="flex items-center justify-center gap-2 animate-pulse">
-                            Status: AI Core Active
-                          </span>
-                        ) : (
-                          <span className="flex items-center justify-center gap-2">
-                            Status: Preparing review
-                          </span>
-                        )}
+
+                      <h3 className="text-xl font-semibold sm:text-3xl">
+                        {statusMessage || "Waiting for the analysis service"}
                       </h3>
-                      
-                      <p className="text-muted-foreground font-medium text-base sm:text-lg">
-                        {processingProgress > 0 
-                          ? "Analyzing video data..." 
-                          : "Securing your session — this only takes a moment..."}
+
+                      <p className="text-base text-muted-foreground sm:text-lg">
+                        The analysis runs in the background. You will be taken to the report when it finishes.
                       </p>
                     </div>
 
-                    {/* Progress Bar - Same as Upload */}
-                    <div className="space-y-3">
-                      <Progress value={processingProgress} className="w-full h-3 bg-zinc-100 dark:bg-zinc-800" />
-                      <div className="flex justify-end">
-                        <span className="text-xs sm:text-sm font-bold text-[#333333] dark:text-zinc-400">
-                          {Math.round(processingProgress)}%
-                        </span>
-                      </div>
+                    <div className="h-3 w-full overflow-hidden rounded-full bg-muted" role="status" aria-label="Analysis in progress">
+                      <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
                     </div>
 
-                    {/* Cyclical Tips (Below Progress Bar) */}
-                    <div className="pt-2">
-                      <ProcessingTips />
-                    </div>
+                    <ProcessingTips />
 
-                    {/* Footer: Disclaimer & Privacy */}
-                    <div className="space-y-4 pt-6 border-t border-border/40">
-                      <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground uppercase tracking-wider font-semibold">
-                        <Shield className="w-3 h-3" />
-                        <span>Private • Secure • Local</span>
-                      </div>
-                      <p className="text-sm font-medium text-muted-foreground/80 px-4">
-                        ( Fast baseline review now — deeper AI insights arrive as the local worker is upgraded. )
-                      </p>
+                    <div className="flex items-center justify-center gap-2 border-t border-border pt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <Shield className="h-3 w-3" aria-hidden="true" />
+                      <span>Private · Encrypted · No public feed</span>
                     </div>
                   </div>
                 )}

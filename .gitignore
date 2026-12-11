@@ -61,3 +61,24 @@ backend/local-processor/tmp/
 supabase-organized/supabase/.temp/
 .vercel
 .env*.local
+
+# Android / Gradle build artifacts, caches, local SDK config, and large binaries
+.gradle/
+.kotlin/
+**/build/
+local.properties
+*.apk
+*.apks
+*.aab
+*.jks
+*.keystore
+android/gradle-*.zip
+future-you-android/gradle-*.zip
+future-you-android/gradle-8.5/
+com.javiersantos.mlmanager/
+supabase-organized/supabase/functions/.env
+
+
+# Python bytecode caches
+__pycache__/
+*.pyc

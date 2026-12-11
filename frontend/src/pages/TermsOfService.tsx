@@ -6,7 +6,7 @@ export default function TermsOfService() {
       <div className="max-w-4xl mx-auto bg-white shadow-md rounded-lg p-8">
         <header className="mb-6">
           <h1 className="text-3xl font-semibold">Terms of Service</h1>
-          <p className="mt-2 text-gray-600">The Future You — AI Personal Communication Coach</p>
+          <p className="mt-2 text-gray-600">The Future You - AI Personal Communication Coach</p>
           <p className="mt-1 text-sm text-gray-500">Effective date: 24 November 2025</p>
         </header>
 

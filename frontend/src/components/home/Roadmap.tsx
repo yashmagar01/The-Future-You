@@ -126,7 +126,7 @@ const Roadmap = () => {
           </div>
           <h2 className="text-4xl font-bold mb-4">Our Journey</h2>
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-            From MVP to dream features — here's what we're building
+            From MVP to dream features - here's what we're building
           </p>
         </div>
 

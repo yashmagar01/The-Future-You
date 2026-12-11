@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="camera_cache" path="camera/" />
+    <files-path name="camera_files" path="camera/" />
+    <external-files-path name="camera_external" path="Pictures/TheFutureYou/" />
+    <external-files-path name="recordings_external" path="Movies/TheFutureYou/" />
+    <external-cache-path name="external_cache" path="." />
+</paths>

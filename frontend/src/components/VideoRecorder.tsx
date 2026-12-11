@@ -150,7 +150,8 @@ export const VideoRecorder = ({
       setIsPreviewing(true);
 
       // Setup audio analysis
-      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const audioContext = new AudioCtx();
       const analyser = audioContext.createAnalyser();
       const source = audioContext.createMediaStreamSource(mediaStream);
       source.connect(analyser);
@@ -252,7 +253,7 @@ export const VideoRecorder = ({
       setTimeout(() => {
         toast({
           title: 'Recording started',
-          description: task ? task.instruction : 'Speak clearly and maintain eye contact.',
+          description: task ? task.instruction : 'Speak clearly at a natural, steady pace.',
         });
       }, 0);
     } catch (err) {
@@ -497,9 +498,9 @@ export const VideoRecorder = ({
                   ))}
                 </div>
 
-                {/* Confidence Meter Preview (Mock) */}
+                {/* Live Mic Level Meter */}
                 <div className="flex flex-col items-end gap-1">
-                  <span className="text-[10px] uppercase tracking-wider text-white/70 font-semibold">Confidence Detect</span>
+                  <span className="text-[10px] uppercase tracking-wider text-white/70 font-semibold">Mic Level</span>
                   <div className="h-1.5 w-24 bg-white/20 rounded-full overflow-hidden">
                     <div 
                       className="h-full bg-blue-500 transition-all duration-300"

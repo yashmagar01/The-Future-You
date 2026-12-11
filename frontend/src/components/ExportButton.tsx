@@ -4,8 +4,20 @@ import { Check, Download, FileText, Image as ImageIcon, LoaderCircle, Sparkles }
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import ExportReport from './ExportReport';
+import { buildActionItems, buildSentimentSeries, type AnalysisData } from './AnalysisResults';
 
-interface Props { analysisData: any; transcript: { time: number; text: string }[]; recording: any; }
+interface Recording {
+  id: string;
+  title?: string;
+  created_at: string;
+  duration_seconds?: number;
+}
+
+interface Props {
+  analysisData: AnalysisData;
+  transcript: { time: number; text: string }[];
+  recording: Recording;
+}
 const EXPORT_STEPS = ['Analyzing performance', 'Rendering charts', 'Optimizing image', 'Finalizing download'];
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -21,8 +33,14 @@ export default function ExportButton({ analysisData, transcript, recording }: Pr
     const fillers = metrics.clarity?.filler_word_count ?? 0;
     return [fillers > 5 ? `Reduce filler words (${fillers} detected) by letting key moments breathe.` : 'Crystal-clear delivery with minimal filler words.', (metrics.pacing?.score ?? 70) < 60 ? (metrics.pacing?.feedback || 'Slow down slightly to make key points land.') : 'Your pacing kept the message easy to follow.', 'Vary your pitch around important ideas to sustain attention.'];
   }, [analysisData]);
-  const actionItems = useMemo(() => [{ id: '1', text: "Replace 'actually' with a pause for emphasis.", timestamp: 35, completed: false }, { id: '2', text: 'Slow down when explaining key lists.', timestamp: 50, completed: false }, { id: '3', text: 'Maintain eye contact during transitions.', timestamp: 12, completed: true }], []);
-  const sentimentData = useMemo(() => [{ time: '0:00', score: 30, label: 'Neutral' }, { time: '0:10', score: 45, label: 'Positive' }, { time: '0:20', score: 60, label: 'Positive' }, { time: '0:30', score: 80, label: 'High energy' }, { time: '0:40', score: 50, label: 'Neutral' }, { time: '0:50', score: 20, label: 'Concern' }, { time: '1:00', score: 40, label: 'Neutral' }, { time: '1:10', score: 70, label: 'Positive' }], []);
+  const actionItems = useMemo(
+    () => buildActionItems(analysisData?.metrics, analysisData?.improvements),
+    [analysisData?.metrics, analysisData?.improvements]
+  );
+  const sentimentData = useMemo(
+    () => buildSentimentSeries(analysisData?.metrics, analysisData?.advanced_metrics),
+    [analysisData?.metrics, analysisData?.advanced_metrics]
+  );
 
   const prepareCapture = async () => {
     await document.fonts?.ready;

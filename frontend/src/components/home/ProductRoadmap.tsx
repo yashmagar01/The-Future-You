@@ -56,7 +56,7 @@ const ProductRoadmap = ({ userRole = 'user' }: ProductRoadmapProps) => {
           </div>
           <h2 id="roadmap-heading" className="text-4xl font-bold mb-4">Our Journey Forward</h2>
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-            Track our progress from MVP launch to dream features — transparency in every milestone
+            Track our progress from MVP launch to dream features - transparency in every milestone
           </p>
         </div>
 

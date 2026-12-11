@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
-import { Video, Clock, TrendingUp, Edit2, Save, X, Loader2, User, Trophy, Zap, Flame, Star, CheckCircle2, Shield, Award } from 'lucide-react';
+import { Video, Clock, TrendingUp, Edit2, Save, X, Loader2, User, Trophy, Zap, Flame, Star, CheckCircle2, Shield, Award, Medal, Target } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { usePlay } from '@/contexts/PlayContext';
 import { PLAY_LEVELS, hasBadge } from '@/data/playLevels';
@@ -101,12 +101,12 @@ export default function Profile() {
         title: 'Profile updated',
         description: 'Your changes have been saved successfully.',
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Save error:', error);
       
       toast({
         title: 'Error',
-        description: error.message || 'Failed to update profile. Please try again.',
+        description: error instanceof Error ? error.message : 'Failed to update profile. Please try again.',
         variant: 'destructive',
       });
     } finally {
@@ -133,14 +133,14 @@ export default function Profile() {
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto space-y-6 animate-fade-in">
+      <div className="max-w-5xl mx-auto space-y-6">
         {/* Hero Section - Authentic, Real Data */}
-        <Card className="overflow-hidden border-2 border-border/50 shadow-soft hover-lift">
-          <div className="bg-gradient-to-r from-primary/5 via-accent/5 to-primary/5 p-8">
+        <Card className="overflow-hidden border border-border">
+          <div className="bg-secondary p-8">
             <div className="flex flex-col md:flex-row items-center md:items-start gap-6">
               {/* Avatar */}
               <div className="relative group">
-                <Avatar className="h-32 w-32 border-4 border-white shadow-strong transition-transform duration-300 group-hover:scale-105">
+                <Avatar className="h-32 w-32 border border-border">
                   <AvatarImage src={profile.avatar_url} />
                   <AvatarFallback className="text-4xl bg-primary/10 text-primary font-bold">
                     {initials}
@@ -162,7 +162,7 @@ export default function Profile() {
                       </p>
                     </div>
                     {profile.bio && (
-                      <p className="text-foreground/80 italic max-w-2xl">
+                      <p className="text-foreground/80 max-w-2xl">
                         "{profile.bio}"
                       </p>
                     )}
@@ -240,43 +240,43 @@ export default function Profile() {
 
         {/* Real Statistics - Only show if we have data */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Card className="hover-lift border-border/50 transition-all duration-300">
+          <Card className="border-border">
             <CardContent className="pt-6">
               <div className="flex flex-col items-center text-center space-y-3">
-                <div className="p-3 bg-primary/10 rounded-full">
+                <div className="p-3 rounded-full bg-primary/5">
                   <Video className="h-8 w-8 text-primary" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground font-medium">Total Recordings</p>
-                  <p className="text-4xl font-bold text-primary mt-1">{stats.totalRecordings}</p>
+                  <p className="text-4xl font-bold text-primary mt-1 tabular-nums">{stats.totalRecordings}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="hover-lift border-border/50 transition-all duration-300">
+          <Card className="border-border">
             <CardContent className="pt-6">
               <div className="flex flex-col items-center text-center space-y-3">
-                <div className="p-3 bg-accent/10 rounded-full">
-                  <Clock className="h-8 w-8 text-accent" />
+                <div className="p-3 rounded-full bg-primary/5">
+                  <Clock className="h-8 w-8 text-primary" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground font-medium">Hours Recorded</p>
-                  <p className="text-4xl font-bold text-accent mt-1">{stats.hoursRecorded}</p>
+                  <p className="text-4xl font-bold text-primary mt-1 tabular-nums">{stats.hoursRecorded}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="hover-lift border-border/50 transition-all duration-300">
+          <Card className="border-border">
             <CardContent className="pt-6">
               <div className="flex flex-col items-center text-center space-y-3">
-                <div className="p-3 bg-success/10 rounded-full">
-                  <TrendingUp className="h-8 w-8 text-success" />
+                <div className="p-3 rounded-full bg-primary/5">
+                  <TrendingUp className="h-8 w-8 text-primary" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground font-medium">Average Score</p>
-                  <p className="text-4xl font-bold text-success mt-1">
+                  <p className="text-4xl font-bold text-primary mt-1 tabular-nums">
                     {stats.averageScore > 0 ? stats.averageScore : '-'}
                   </p>
                 </div>
@@ -286,57 +286,56 @@ export default function Profile() {
         </div>
 
         {/* 10-Level Speaker Mastery & Gamification */}
-        <Card className="border-border/60 bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white overflow-hidden relative shadow-lg">
-          <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
-          <CardContent className="p-6 md:p-8 relative z-10 space-y-6">
+        <Card className="border border-border">
+          <CardContent className="p-6 md:p-8 space-y-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <div className="inline-flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-2">
+                <div className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-bold text-primary uppercase tracking-wider mb-2">
                   <span>{playerLevel.currentRank.emoji}</span> Level {playerLevel.level} of 10
                 </div>
-                <h3 className="text-2xl font-extrabold text-white">
+                <h3 className="text-2xl font-bold text-foreground">
                   {playerLevel.currentRank.title}
                 </h3>
-                <p className="text-emerald-100/80 text-sm mt-1 max-w-xl">
+                <p className="text-muted-foreground text-sm mt-1 max-w-xl">
                   {playerLevel.currentRank.description}
                 </p>
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-xl text-xs font-bold text-white border border-white/10">
-                  <Zap className="h-3.5 w-3.5 text-amber-400" /> {xp} XP
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">
+                  <Zap className="h-3.5 w-3.5" /> {xp} XP
                 </span>
-                <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-xl text-xs font-bold text-white border border-white/10">
-                  <Flame className="h-3.5 w-3.5 text-orange-400" /> {streak}d Streak
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">
+                  <Flame className="h-3.5 w-3.5" /> {streak}d Streak
                 </span>
-                <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-xl text-xs font-bold text-white border border-white/10">
-                  <Trophy className="h-3.5 w-3.5 text-indigo-400" /> {badges.length} Badges
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">
+                  <Trophy className="h-3.5 w-3.5" /> {badges.length} Badges
                 </span>
-                <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-xl text-xs font-bold text-white border border-white/10">
-                  <Star className="h-3.5 w-3.5 text-amber-400" /> {PLAY_LEVELS.reduce((acc, l) => acc + (getStatus(l).stars || 0), 0)} Stars
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">
+                  <Star className="h-3.5 w-3.5" /> {PLAY_LEVELS.reduce((acc, l) => acc + (getStatus(l).stars || 0), 0)} Stars
                 </span>
               </div>
             </div>
 
-            <div className="space-y-2 max-w-2xl bg-white/5 p-4 rounded-2xl border border-white/10">
-              <div className="flex items-center justify-between text-xs text-emerald-200">
+            <div className="space-y-2 max-w-2xl bg-muted p-4 rounded-lg border border-border">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="font-semibold">
                   Progress to Level {playerLevel.nextRank ? playerLevel.nextRank.level : 10}: {playerLevel.nextRank ? playerLevel.nextRank.title : 'Mastery Achieved'}
                 </span>
-                <span className="font-bold">{playerLevel.progressPercent}%</span>
+                <span className="font-semibold tabular-nums text-foreground">{playerLevel.progressPercent}%</span>
               </div>
-              <Progress value={playerLevel.progressPercent} className="h-2.5 bg-black/40" />
-              <div className="flex items-center justify-between text-[11px] text-emerald-100/60 pt-1">
+              <Progress value={playerLevel.progressPercent} className="h-2" />
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
                 <span>Active Perk: {playerLevel.currentRank.perk}</span>
                 <span>{playerLevel.nextRank ? `${playerLevel.xpNeededForNextLevel} XP needed` : 'Max Rank'}</span>
               </div>
             </div>
 
-            <div className="pt-2 flex items-center justify-between border-t border-white/10">
-              <p className="text-xs text-emerald-100/70">
-                18-Level Practice Quest: <strong>{PLAY_LEVELS.filter((l) => getStatus(l).status === 'completed').length} / {PLAY_LEVELS.length} Cleared</strong>
+            <div className="pt-2 flex items-center justify-between border-t border-border">
+              <p className="text-xs text-muted-foreground">
+                {PLAY_LEVELS.length}-Level Practice Quest: <strong className="text-foreground">{PLAY_LEVELS.filter((l) => getStatus(l).status === 'completed').length} / {PLAY_LEVELS.length} Cleared</strong>
               </p>
-              <Button asChild size="sm" className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold">
+              <Button asChild size="sm">
                 <Link to="/play">Open Play Mode</Link>
               </Button>
             </div>
@@ -344,12 +343,12 @@ export default function Profile() {
         </Card>
 
         {/* Badges & Achievements Showcase */}
-        <Card className="border-border/60">
+        <Card className="border border-border">
           <CardHeader>
             <div className="flex items-center justify-between">
               <div>
                 <CardTitle className="flex items-center gap-2">
-                  <Trophy className="h-5 w-5 text-amber-500" />
+                  <Trophy className="h-5 w-5 text-primary" />
                   Trophy Case & Badges ({badges.length}/{allBadges.length})
                 </CardTitle>
                 <CardDescription className="mt-1">
@@ -366,19 +365,19 @@ export default function Profile() {
                 return (
                   <div
                     key={badge.id}
-                    className={`rounded-2xl border p-3 flex flex-col items-center text-center transition-all ${
+                    className={`rounded-lg border p-3 flex flex-col items-center text-center ${
                       isEarned
-                        ? 'bg-amber-500/5 border-amber-500/30 shadow-xs'
+                        ? 'bg-primary/5 border-primary/30'
                         : 'bg-muted/30 border-border/60 opacity-40'
                     }`}
                   >
-                    <div className="w-12 h-12 rounded-xl bg-muted/80 flex items-center justify-center text-2xl mb-2">
-                      {badge.emoji}
-                    </div>
+                    <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center text-xl mb-2">
+                                          <Medal className="h-6 w-6 text-primary" />
+                                        </div>
                     <p className="text-xs font-bold leading-tight line-clamp-1">{badge.title}</p>
                     <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">{badge.description}</p>
                     {isEarned ? (
-                      <span className="mt-2 flex flex-col items-center gap-0.5 text-[10px] font-bold text-emerald-600">
+                      <span className="mt-2 flex flex-col items-center gap-0.5 text-[10px] font-bold text-primary">
                         <span className="flex items-center gap-0.5">
                           <CheckCircle2 className="h-3 w-3" /> Unlocked
                         </span>
@@ -400,7 +399,7 @@ export default function Profile() {
 
         {/* Getting Started Card - Only show if profile incomplete */}
         {(!profile.full_name || !profile.bio) && !isEditing && (
-          <Card className="border-primary/20 bg-primary/5 animate-slide-up">
+          <Card className="border border-border">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Badge variant="outline" className="bg-primary text-primary-foreground">New</Badge>
@@ -422,4 +421,3 @@ export default function Profile() {
     </AppLayout>
   );
 }
-

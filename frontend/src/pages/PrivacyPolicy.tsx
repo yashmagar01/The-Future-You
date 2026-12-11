@@ -23,7 +23,7 @@ export default function PrivacyPolicyPage() {
       <div className="max-w-4xl mx-auto bg-white shadow-md rounded-lg p-8">
         <header className="mb-6">
           <h1 className="text-3xl font-semibold">Privacy Policy</h1>
-          <p className="mt-2 text-gray-600">The Future You — AI Personal Communication Coach</p>
+          <p className="mt-2 text-gray-600">The Future You - AI Personal Communication Coach</p>
           <p className="mt-1 text-sm text-gray-500">Effective date: 24 November 2025</p>
         </header>
 
@@ -64,9 +64,9 @@ export default function PrivacyPolicyPage() {
               Typical models in use at MVP:
             </p>
             <ul className="list-disc pl-5 mb-4">
-              <li>Vosk — offline speech-to-text (transcripts & timestamps)</li>
-              <li>Transformers.js — clarity, filler-word detection, simple summarization</li>
-              <li>MediaPipe Pose — posture and gesture detection</li>
+              <li>Vosk - offline speech-to-text (transcripts & timestamps)</li>
+              <li>Transformers.js - clarity, filler-word detection, simple summarization</li>
+              <li>MediaPipe Pose - posture and gesture detection</li>
             </ul>
 
             <p className="mb-4">

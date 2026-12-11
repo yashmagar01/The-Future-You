@@ -1,19 +1,18 @@
-version: '3.8'
-
 services:
   worker:
     build:
-      context: ./worker
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: Dockerfile.worker
     ports:
-      - "8080:8080"
+      - "3001:3001"
     environment:
       - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_SERVICE_KEY=${SUPABASE_SERVICE_KEY}
-      - ASSEMBLYAI_API_KEY=${ASSEMBLYAI_API_KEY}
-      - PORT=8080
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      - ENABLE_QUEUE=true
+      - PORT=3001
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
     volumes:
-      - ./worker/src:/app/src
+      - ./local-processor/tmp:/app/tmp
     networks:
       - app-network
 

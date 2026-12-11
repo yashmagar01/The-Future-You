@@ -35,7 +35,22 @@ const emotionConfig: Record<string, { color: string; bgColor: string; icon: Reac
   anger: { color: 'text-red-600', bgColor: 'bg-red-50 border-red-200', icon: <AlertCircle className="w-3 h-3" /> },
 };
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+interface TooltipPayload {
+  payload: {
+    time: string;
+    score: number;
+    label: string;
+    phrase?: string;
+  };
+}
+
+interface TooltipProps {
+  active?: boolean;
+  payload?: TooltipPayload[];
+  label?: string;
+}
+
+const CustomTooltip = ({ active, payload, label }: TooltipProps) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
@@ -116,6 +131,13 @@ const SentimentGraph: React.FC<SentimentGraphProps> = ({ data, dominantEmotion =
       )}
 
       <div className="flex-1 w-full min-h-[250px]">
+        {data.length === 0 ? (
+          <div className="h-full flex items-center justify-center rounded-2xl border border-dashed border-[#E8F0EC] bg-[#FAFBFA] p-6 text-center">
+            <p className="text-sm font-medium text-gray-500">
+              Time-series delivery curve unavailable for this session. Emotion summary above reflects transcript classification.
+            </p>
+          </div>
+        ) : (
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
             <defs>
@@ -150,6 +172,7 @@ const SentimentGraph: React.FC<SentimentGraphProps> = ({ data, dominantEmotion =
             />
           </AreaChart>
         </ResponsiveContainer>
+        )}
       </div>
     </div>
   );

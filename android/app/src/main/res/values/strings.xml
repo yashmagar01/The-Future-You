@@ -1,0 +1,175 @@
+<resources>
+    <string name="app_name">The Future You</string>
+    <string name="app_name_short">TFY</string>
+    
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">Welcome to The Future You</string>
+    <string name="onboarding_welcome_subtitle">Your personal AI companion for communication growth</string>
+    <string name="onboarding_name_title">What\'s your name?</string>
+    <string name="onboarding_name_hint">Enter your name</string>
+    <string name="onboarding_goals_title">What are your goals?</string>
+    <string name="onboarding_goals_subtitle">Select all that apply</string>
+    <string name="onboarding_notifications_title">Stay on track</string>
+    <string name="onboarding_notifications_subtitle">Get gentle reminders to practice daily</string>
+    <string name="onboarding_ready_title">You\'re all set!</string>
+    <string name="onboarding_ready_subtitle">Your journey to better communication starts now</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_get_started">Get Started</string>
+    <string name="onboarding_skip">Skip</string>
+    
+    <!-- Navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_practice">Practice</string>
+    <string name="nav_companion">Companion</string>
+    <string name="nav_progress">Progress</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_settings">Settings</string>
+    
+    <!-- Dashboard -->
+    <string name="dashboard_greeting">Good morning, %1$s!</string>
+    <string name="dashboard_subtitle">Ready to grow your voice today?</string>
+    <string name="dashboard_today_practice">Today\'s Practice</string>
+    <string name="dashboard_tap_to_continue">Tap to continue</string>
+    <string name="dashboard_suggested">Suggested for you</string>
+    <string name="dashboard_see_all">See all →</string>
+    <string name="dashboard_recent_activity">Recent Activity</string>
+    <string name="dashboard_completed">Completed</string>
+    <string name="dashboard_in_progress">In progress</string>
+    <string name="dashboard_not_started">Not started</string>
+    
+    <!-- Practice -->
+    <string name="practice_choose">Choose Your Practice</string>
+    <string name="practice_daily_reflection">Daily Reflection</string>
+    <string name="practice_impromptu">Impromptu Speaking</string>
+    <string name="practice_storytelling">Storytelling</string>
+    <string name="practice_presentation">Presentation Practice</string>
+    <string name="practice_interview">Interview Preparation</string>
+    <string name="practice_free_form">Free Form</string>
+    <string name="practice_locked">Locked</string>
+    <string name="practice_start">Start Recording</string>
+    
+    <!-- Recording -->
+    <string name="recording_preparing_title">Ready to record?</string>
+    <string name="recording_preparing_subtitle">Take a deep breath. When you\'re ready, tap the button to begin.</string>
+    <string name="recording_live">LIVE</string>
+    <string name="recording_paused">Paused</string>
+    <string name="recording_processing">Analyzing your speech...</string>
+    <string name="recording_complete">Recording Complete!</string>
+    <string name="recording_complete_subtitle">Your analysis is ready</string>
+    <string name="recording_view_analysis">View Analysis</string>
+    <string name="recording_error">Something went wrong</string>
+    <string name="recording_error_subtitle">Please try again or check your permissions</string>
+    <string name="recording_retry">Retry</string>
+    <string name="recording_pause">Pause</string>
+    <string name="recording_resume">Resume</string>
+    <string name="recording_stop">Stop</string>
+    
+    <!-- Analysis -->
+    <string name="analysis_overall_score">Overall Score</string>
+    <string name="analysis_score_breakdown">Score Breakdown</string>
+    <string name="analysis_key_metrics">Key Metrics</string>
+    <string name="analysis_insights">Insights &amp; Feedback</string>
+    <string name="analysis_transcript">Transcript</string>
+    <string name="analysis_share">Share</string>
+    <string name="analysis_practice_again">Practice Again</string>
+    <string name="analysis_duration">Duration</string>
+    <string name="analysis_words">Words</string>
+    <string name="analysis_wpm">WPM</string>
+    <string name="analysis_fillers">Fillers</string>
+    
+    <!-- Companion -->
+    <string name="companion_title">AI Companion</string>
+    <string name="companion_subtitle">Always here for you</string>
+    <string name="companion_placeholder">Type a message...</string>
+    <string name="companion_welcome">Hi! I\'m your AI companion. I\'m here to listen, support you, and help you grow. What\'s on your mind today?</string>
+    
+    <!-- Progress -->
+    <string name="progress_level">Level %1$d</string>
+    <string name="progress_xp">%1$d/%2$d XP</string>
+    <string name="progress_total_xp">Total XP: %1$d</string>
+    <string name="progress_streak">%1$d day streak</string>
+    <string name="progress_longest_streak">Longest: %1$d days</string>
+    <string name="progress_weekly_goal">Weekly Goal</string>
+    <string name="progress_sessions">Sessions</string>
+    <string name="progress_minutes">Minutes</string>
+    <string name="progress_avg_score">Avg Score</string>
+    <string name="progress_achievements">Achievements</string>
+    <string name="progress_recent_sessions">Recent Sessions</string>
+    
+    <!-- Profile -->
+    <string name="profile_member_since">Member since %1$s</string>
+    <string name="profile_overview">Overview</string>
+    <string name="profile_achievements">Achievements</string>
+    <string name="profile_settings">Settings</string>
+    <string name="profile_account">Account</string>
+    <string name="profile_edit">Edit Profile</string>
+    <string name="profile_export">Export Data</string>
+    <string name="profile_delete">Delete Account</string>
+    
+    <!-- Settings -->
+    <string name="settings_app_preferences">App Preferences</string>
+    <string name="settings_practice">Practice</string>
+    <string name="settings_privacy">Privacy &amp; Data</string>
+    <string name="settings_about">About</string>
+    <string name="settings_sound_effects">Sound Effects</string>
+    <string name="settings_sound_volume">Sound Volume</string>
+    <string name="settings_haptics">Haptic Feedback</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System Default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_daily_reminders">Daily Reminders</string>
+    <string name="settings_reminder_time">Reminder Time</string>
+    <string name="settings_auto_save">Auto-save Recordings</string>
+    <string name="settings_show_tips">Show Tips</string>
+    <string name="settings_analytics">Analytics</string>
+    <string name="settings_auto_backup">Auto Backup</string>
+    <string name="settings_export_data">Export My Data</string>
+    <string name="settings_delete_account">Delete Account</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_terms">Terms of Service</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="settings_licenses">Open Source Licenses</string>
+    <string name="settings_support">Contact Support</string>
+    
+    <!-- Common -->
+    <string name="common_loading">Loading…</string>
+    <string name="common_error">Error</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_ok">OK</string>
+    <string name="common_done">Done</string>
+    <string name="common_save">Save</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_share">Share</string>
+    <string name="common_copy">Copy</string>
+    <string name="common_settings">Settings</string>
+    <string name="common_help">Help</string>
+    <string name="common_about">About</string>
+    
+    <!-- Permissions -->
+    <string name="permission_camera_rationale">Camera access is needed to record video reflections</string>
+    <string name="permission_microphone_rationale">Microphone access is needed to record audio</string>
+    <string name="permission_storage_rationale">Storage access is needed to save recordings</string>
+    <string name="permission_notification_rationale">Notifications help you maintain your practice streak</string>
+    
+    <!-- Accessibility -->
+    <string name="a11y_character_idle">Character standing by</string>
+    <string name="a11y_character_listening">Character listening attentively</string>
+    <string name="a11y_character_thinking">Character thinking</string>
+    <string name="a11y_character_speaking">Character speaking</string>
+    <string name="a11y_character_celebrating">Character celebrating</string>
+    <string name="a11y_recording_button">Record button</string>
+    <string name="a11y_stop_recording">Stop recording</string>
+    <string name="a11y_pause_recording">Pause recording</string>
+    <string name="a11y_resume_recording">Resume recording</string>
+    <string name="a11y_progress_ring">Progress indicator, %1$d percent complete</string>
+    <string name="a11y_streak_indicator">%1$d day streak</string>
+    <string name="a11y_navigation_dashboard">Dashboard tab</string>
+    <string name="a11y_navigation_practice">Practice tab</string>
+    <string name="a11y_navigation_companion">Companion tab</string>
+    <string name="a11y_navigation_progress">Progress tab</string>
+    <string name="a11y_navigation_profile">Profile tab</string>
+</resources>

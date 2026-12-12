@@ -57,7 +57,7 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
       { kind: "flip", question: "Where do your eyes go when you speak to a group?", answer: "Right, left, and center, so everyone feels included." }, // card 3
       { kind: "flip", question: "Why does eye contact matter?", answer: "It builds trust. People believe you more when you look at them." }, // extra card
       { kind: "flip", question: "What are common slouch mistakes?", answer: "Rounded shoulders, head pushed forward, and leaning on the desk. Fix it: spine straight, shoulders down." }, // extra card
-      { kind: "saythis", dont: "Look at the floor, hide your hands, fidget.", say: "Spine straight, hands visible, face relaxed." }, // card 4
+      { kind: "saythis", mode: "do", dont: "Look at the floor, hide your hands, fidget.", say: "Spine straight, hands visible, face relaxed." }, // card 4 (physical action)
       { kind: "quiz", question: "Which one is a power posture?", options: ["Slouching with hands in pockets.", "Spine straight, hands moving and visible.", "Arms crossed tightly."], answerIndex: 1 }, // card 5 (B = 1)
       { kind: "tryit", task: "Record a 30-second video of yourself speaking. Check your spine, hands, face and eyes." }, // card 6
       { kind: "recap", text: "Spine, hands, face, eyes." }, // card 7
@@ -71,6 +71,14 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
     cards: [ // the 7 cards
       { kind: "hook", text: "Same words, different voice, completely different result." }, // card 1
       { kind: "concept", text: "3P = Pitch (high or low), Pace (speed), Pause (silence)." }, // card 2
+      { // voice demo card right after the concept card
+        kind: "voicedemo", // voice demo card type
+        title: "Hear the 3 Ps in action", // short title for the demo
+        examples: [ // wrong vs right voice examples
+          { label: "wrong", text: "{um} so like, I don't know what you are doing, {uh} but, like, we should just, you know, start", rate: 1.6, pitch: 1.2, tip: "Too fast, no pauses, filler words (um, uh, like)" }, // wrong example
+          { label: "right", text: "I know what you are doing. | Let's start with the plan. | First, the budget.", rate: 0.9, pitch: 1.0, tip: "Slow pace, clear pauses, steady pitch" }, // right example
+        ], // end of examples
+      }, // end of voicedemo card
       { kind: "flip", question: "What does Pitch mean?", answer: "How high or low your voice sounds." }, // card 3
       { kind: "flip", question: "How do you add energy to your voice?", answer: "Use more volume on key words and smile while you speak. People can hear a smile in your voice." }, // extra card
       { kind: "saythis", dont: "Speak in one flat tone at full speed.", say: "Change your pitch, slow down on key words, and pause after them." }, // card 4
@@ -117,6 +125,14 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
     cards: [ // the 7 cards
       { kind: "hook", text: "Five small habits are making you look less confident." }, // card 1
       { kind: "concept", text: "Stop over-explaining, fidgeting, asking permission, avoiding hard conversations, and being inconsistent." }, // card 2
+      { // voice demo card right after the concept card
+        kind: "voicedemo", // voice demo card type
+        title: "Hear the difference", // short title for the demo
+        examples: [ // wrong vs right voice examples
+          { label: "wrong", text: "Is it okay if I maybe say something? Sorry, if that's alright?", rate: 1.1, pitch: 1.3, tip: "Asking permission sounds unsure" }, // wrong example
+          { label: "right", text: "I'd like to share an idea.", rate: 0.9, pitch: 0.95, tip: "Say it plainly and with confidence" }, // right example
+        ], // end of examples
+      }, // end of voicedemo card
       { kind: "flip", question: "What do you do instead of asking permission?", answer: "State what you want with confidence." }, // card 3
       { kind: "saythis", dont: "\"Is it okay if I maybe say something?\"", say: "\"I'd like to share an idea.\"" }, // card 4
       { kind: "quiz", question: "Which one is over-explaining?", options: ["A one-line answer.", "Five minutes of backstory for a yes or no question.", "A short example."], answerIndex: 1 }, // card 5 (B = 1)
@@ -163,6 +179,14 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
     cards: [ // the 7 cards
       { kind: "hook", text: "Someone said something rude, and you replied before thinking." }, // card 1
       { kind: "concept", text: "No react, give respond. 4P = Pause, Process, Plan, Proceed." }, // card 2
+      { // voice demo card right after the concept card
+        kind: "voicedemo", // voice demo card type
+        title: "Hear the difference", // short title for the demo
+        examples: [ // wrong vs right voice examples
+          { label: "wrong", text: "You always do this! I am so tired of it!", rate: 1.7, pitch: 1.5, tip: "Fast, high and blaming" }, // wrong example
+          { label: "right", text: "I need the work done by Friday. | I need the work done by Friday.", rate: 0.85, pitch: 0.9, tip: "Slow, low and calm. Repeat it." }, // right example
+        ], // end of examples
+      }, // end of voicedemo card
       { kind: "flip", question: "What is the broken record technique?", answer: "Calmly repeat the thing you are serious about, instead of using bad words." }, // card 3
       { kind: "saythis", dont: "\"You always do this!\"", say: "\"I need the work done by Friday.\" Repeat it calmly if needed." }, // card 4
       { kind: "quiz", question: "What is the first step of 4P?", options: ["Proceed.", "Pause.", "Plan."], answerIndex: 1 }, // card 5 (B = 1)
@@ -178,6 +202,14 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
     cards: [ // the 7 cards
       { kind: "hook", text: "Someone asks a surprise question, and your mind goes blank." }, // card 1
       { kind: "concept", text: "Take a 3-second clarity pause. Then use the 3-2-1 rule: 3 steps, 2 types, 1 thing." }, // card 2
+      { // voice demo card right after the concept card
+        kind: "voicedemo", // voice demo card type
+        title: "Hear the difference", // short title for the demo
+        examples: [ // wrong vs right voice examples
+          { label: "wrong", text: "{hmm} {uh} I don't know...", rate: 0.8, pitch: 1.0, tip: "Panic and fillers" }, // wrong example
+          { label: "right", text: "Let me think. | There are two types. | First, the main one.", rate: 0.9, pitch: 1.0, tip: "Pause first, then give 3 clear points" }, // right example
+        ], // end of examples
+      }, // end of voicedemo card
       { kind: "flip", question: "What do you do in the first 3 seconds?", answer: "Pause, and find one solid point." }, // card 3
       { kind: "flip", question: "How do you handle a curveball question?", answer: "Pause, breathe, then answer in 3 points." }, // extra card
       { kind: "saythis", dont: "\"Uhh, umm, I don't know...\"", say: "(pause) \"There are 2 types. First...\"" }, // card 4
@@ -195,7 +227,7 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
       { kind: "hook", text: "Your heart is racing, your hands are shaking, and you have to speak in one minute." }, // card 1
       { kind: "concept", text: "Slow breathing tells your body it is safe. Relax your shoulders, pause, then start." }, // card 2
       { kind: "flip", question: "How should you breathe to calm your nerves?", answer: "Breathe in slowly through your nose, then breathe out even more slowly." }, // card 3
-      { kind: "saythis", dont: "Rush into your first sentence with your shoulders up near your ears.", say: "Breathe out, drop your shoulders, pause for one second, then begin." }, // card 4
+      { kind: "saythis", mode: "do", dont: "Rush into your first sentence with your shoulders up near your ears.", say: "Breathe out, drop your shoulders, pause for one second, then begin." }, // card 4 (physical action)
       { kind: "quiz", question: "What does slow breathing do?", options: ["It tells your body you are safe and calms your nerves.", "It makes you speak faster.", "It hides your voice."], answerIndex: 0 }, // card 5 (A = 0)
       { kind: "tryit", task: "Take 3 slow breaths, drop your shoulders, sit or stand tall, then say your name out loud." }, // card 6
       { kind: "recap", text: "Breathe, drop your shoulders, pause, reset your posture." }, // card 7
@@ -224,6 +256,14 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
     cards: [ // the 7 cards
       { kind: "hook", text: "You said \"um\" and \"like\" so many times that your message got lost." }, // card 1
       { kind: "concept", text: "Fillers show up when your brain needs time to think. Give it that time with a silent pause." }, // card 2
+      { // voice demo card right after the concept card
+        kind: "voicedemo", // voice demo card type
+        title: "Hear the difference", // short title for the demo
+        examples: [ // wrong vs right voice examples
+          { label: "wrong", text: "So, {um} like, you know, we should, {uh} like, maybe start", rate: 1.3, pitch: 1.1, tip: "Fillers fill every gap" }, // wrong example
+          { label: "right", text: "We should... | start now.", rate: 0.9, pitch: 1.0, tip: "A silent pause instead of a filler" }, // right example
+        ], // end of examples
+      }, // end of voicedemo card
       { kind: "flip", question: "Why do filler words happen?", answer: "Your mind is searching for the next word, and silence feels scary." }, // card 3
       { kind: "saythis", dont: "\"So, um, like, you know, we should...\"", say: "\"We should... (pause) start now.\"" }, // card 4
       { kind: "quiz", question: "What should you do instead of saying a filler?", options: ["Speak faster.", "Say another filler.", "Pause silently."], answerIndex: 2 }, // card 5 (C = 2)
@@ -239,6 +279,14 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
     cards: [ // the 7 cards
       { kind: "hook", text: "You spoke so fast that nobody could keep up, or so slow that they lost interest." }, // card 1
       { kind: "concept", text: "A good speaking speed is about 130 to 170 words per minute. Slow down and pause on key points." }, // card 2
+      { // voice demo card right after the concept card
+        kind: "voicedemo", // voice demo card type
+        title: "Hear the difference", // short title for the demo
+        examples: [ // wrong vs right voice examples
+          { label: "wrong", text: "We should start the project today because the deadline is close and everyone needs to finish every step quickly", rate: 1.9, pitch: 1.1, tip: "Too fast, nobody can keep up" }, // wrong example
+          { label: "right", text: "We start the project today. | The deadline is close. | So every step matters.", rate: 0.95, pitch: 1.0, tip: "Steady pace, pause on the key point" }, // right example
+        ], // end of examples
+      }, // end of voicedemo card
       { kind: "flip", question: "What is the ideal speaking pace?", answer: "130 to 170 words per minute." }, // card 3
       { kind: "saythis", dont: "Rush through every sentence at the same speed.", say: "Keep a steady pace, then slow down and pause on your key point." }, // card 4
       { kind: "quiz", question: "Which speed is in the good zone?", options: ["About 150 words per minute.", "About 250 words per minute.", "About 60 words per minute."], answerIndex: 0 }, // card 5 (A = 0)
@@ -254,6 +302,14 @@ export const flashLessons: FlashLesson[] = [ // the list of all 18 flashcard les
     cards: [ // the 7 cards
       { kind: "hook", text: "You get 30 seconds with someone important, and you ramble." }, // card 1
       { kind: "concept", text: "An elevator pitch has 4 parts: Who you are, What you do, Why it matters, and your Ask." }, // card 2
+      { // voice demo card right after the concept card
+        kind: "voicedemo", // voice demo card type
+        title: "Hear the difference", // short title for the demo
+        examples: [ // wrong vs right voice examples
+          { label: "wrong", text: "{hmm} I do many things, so, yeah...", rate: 1.1, pitch: 0.7, tip: "Mumbled, flat, and no ask" }, // wrong example
+          { label: "right", text: "I'm Anjali, a developer. | I build learning apps that help students speak with confidence. | Can I show you a demo?", rate: 0.95, pitch: 1.1, tip: "Clear who, what, and ask" }, // right example
+        ], // end of examples
+      }, // end of voicedemo card
       { kind: "flip", question: "What is the last part of an elevator pitch?", answer: "The ask: what you want the listener to do next." }, // card 3
       { kind: "saythis", dont: "\"Um, I do many things, so, yeah...\"", say: "\"I'm Anjali, a developer. I build learning apps that help students speak with confidence. Can I show you a demo?\"" }, // card 4
       { kind: "quiz", question: "What does the Ask mean in a pitch?", options: ["Your life story.", "Questions the listener asks you.", "What you want them to do next."], answerIndex: 2 }, // card 5 (C = 2)

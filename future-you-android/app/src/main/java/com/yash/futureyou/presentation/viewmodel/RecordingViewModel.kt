@@ -2,7 +2,7 @@ package com.yash.futureyou.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.yash.futureyou.data.remote.AudioRecorderManager
+import com.yash.futureyou.data.remote.AudioRecorderController
 import com.yash.futureyou.data.repository.RecordingSyncRepository
 import com.yash.futureyou.domain.model.Recording
 import com.yash.futureyou.domain.model.SyncStatus
@@ -21,9 +21,11 @@ import javax.inject.Inject
 class RecordingViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
     private val userProfileRepository: UserProfileRepository,
-    private val audioRecorderManager: AudioRecorderManager,
+    private val audioRecorderManager: AudioRecorderController,
     private val recordingSyncRepository: RecordingSyncRepository
 ) : ViewModel() {
+
+    private val recorderOwnerId = UUID.randomUUID().toString()
 
     private val _prompts = MutableStateFlow(getDefaultPrompts())
     val prompts: StateFlow<List<String>> = _prompts
@@ -49,7 +51,7 @@ class RecordingViewModel @Inject constructor(
     fun startCapture(): Boolean {
         return try {
             _errorMessage.value = null
-            _audioPath.value = audioRecorderManager.startRecording()
+            _audioPath.value = audioRecorderManager.startRecording(recorderOwnerId)
             true
         } catch (e: Exception) {
             _errorMessage.value = e.message ?: "Unable to start microphone recording"
@@ -58,22 +60,22 @@ class RecordingViewModel @Inject constructor(
     }
 
     fun pauseCapture() {
-        audioRecorderManager.pauseRecording()
+        audioRecorderManager.pauseRecording(recorderOwnerId)
     }
 
     fun resumeCapture() {
-        audioRecorderManager.resumeRecording()
+        audioRecorderManager.resumeRecording(recorderOwnerId)
     }
 
     fun stopCapture() {
-        val path = audioRecorderManager.stopRecording()
+        val path = audioRecorderManager.stopRecording(recorderOwnerId)
         if (path.isNotBlank()) {
             _audioPath.value = path
         }
     }
 
     fun cancelCapture() {
-        audioRecorderManager.cancelRecording()
+        audioRecorderManager.cancelRecording(recorderOwnerId)
         _audioPath.value = ""
     }
 
@@ -112,7 +114,7 @@ class RecordingViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        audioRecorderManager.stopRecording()
+        audioRecorderManager.stopRecording(recorderOwnerId)
     }
 
     private fun getDefaultPrompts(): List<String> {

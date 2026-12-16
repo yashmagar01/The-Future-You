@@ -11,9 +11,15 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.annotations.SerializedName
 import com.yash.futureyou.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import retrofit2.Response
@@ -96,15 +102,38 @@ interface AuthSessionProvider {
 }
 
 @Singleton
-class DataStoreAuthSessionManager @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val authApi: SupabaseAuthApi
+class DataStoreAuthSessionManager internal constructor(
+    private val dataStore: DataStore<Preferences>,
+    private val authApi: SupabaseAuthApi,
+    private val tokenCipher: AuthTokenCipher = AndroidKeyStoreTokenCipher(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val supabaseUrl: String = BuildConfig.SUPABASE_URL,
+    private val supabaseAnonKey: String = BuildConfig.SUPABASE_ANON_KEY
 ) : AuthSessionProvider {
 
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        authApi: SupabaseAuthApi
+    ) : this(
+        dataStore = context.authDataStore,
+        authApi = authApi,
+        tokenCipher = AndroidKeyStoreTokenCipher(),
+        ioDispatcher = Dispatchers.IO
+    )
+
     private val refreshMutex = Mutex()
+    private val tokenMigrationMutex = Mutex()
+    private val ioScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     @Volatile
     private var cachedEndpointMode: EndpointMode = EndpointMode.DEFAULT
+
+    @Volatile
+    private var endpointModeLoaded: Boolean = false
+
+    @Volatile
+    private var endpointModeVersion: Long = 0L
 
     private object Keys {
         val ACCESS_TOKEN = stringPreferencesKey("access_token")
@@ -116,10 +145,67 @@ class DataStoreAuthSessionManager @Inject constructor(
         val ENDPOINT_MODE = stringPreferencesKey("endpoint_mode")
     }
 
-    override val sessionState: Flow<AuthSessionState> = context.authDataStore.data.map { prefs ->
-        AuthSessionState(
-            accessToken = prefs[Keys.ACCESS_TOKEN],
-            refreshToken = prefs[Keys.REFRESH_TOKEN],
+    init {
+        ioScope.launch {
+            refreshCachedEndpointMode()
+        }
+    }
+
+    private data class DecodedToken(
+        val value: String?,
+        val isCorrupt: Boolean,
+        val needsMigration: Boolean
+    )
+
+    private fun decodeToken(raw: String?): DecodedToken {
+        if (raw.isNullOrBlank()) {
+            return DecodedToken(value = null, isCorrupt = false, needsMigration = false)
+        }
+        if (AuthTokenCipher.isEncrypted(raw)) {
+            val decrypted = tokenCipher.decrypt(raw)
+            return if (decrypted.isNullOrBlank()) {
+                DecodedToken(value = null, isCorrupt = true, needsMigration = false)
+            } else {
+                DecodedToken(value = decrypted, isCorrupt = false, needsMigration = false)
+            }
+        }
+        return DecodedToken(value = raw, isCorrupt = false, needsMigration = true)
+    }
+
+    private suspend fun refreshCachedEndpointMode() {
+        val startVersion = endpointModeVersion
+        runCatching {
+            val prefs = dataStore.data.first()
+            val mode = runCatching {
+                EndpointMode.valueOf(prefs[Keys.ENDPOINT_MODE] ?: EndpointMode.DEFAULT.name)
+            }.getOrDefault(EndpointMode.DEFAULT)
+            if (endpointModeVersion == startVersion) {
+                cachedEndpointMode = mode
+                endpointModeLoaded = true
+            }
+        }
+    }
+
+    private suspend fun reconcileStoredTokens(prefs: Preferences): AuthSessionState {
+        val access = decodeToken(prefs[Keys.ACCESS_TOKEN])
+        val refresh = decodeToken(prefs[Keys.REFRESH_TOKEN])
+
+        if (access.isCorrupt || refresh.isCorrupt) {
+            markSessionExpired()
+            return AuthSessionState(
+                email = prefs[Keys.EMAIL],
+                userId = prefs[Keys.USER_ID],
+                sessionExpired = true
+            )
+        }
+
+        if (access.needsMigration || refresh.needsMigration) {
+            migratePlaintextTokens()
+        }
+
+        return AuthSessionState(
+            accessToken = access.value,
+            refreshToken = refresh.value,
             expiresAtEpochMs = prefs[Keys.EXPIRES_AT] ?: 0L,
             email = prefs[Keys.EMAIL],
             userId = prefs[Keys.USER_ID],
@@ -127,17 +213,84 @@ class DataStoreAuthSessionManager @Inject constructor(
         )
     }
 
-    override val endpointMode: Flow<EndpointMode> = context.authDataStore.data.map { prefs ->
+    private suspend fun migratePlaintextTokens() {
+        tokenMigrationMutex.withLock {
+            dataStore.edit { prefs ->
+                val rawAccess = prefs[Keys.ACCESS_TOKEN]
+                if (!rawAccess.isNullOrBlank() && !AuthTokenCipher.isEncrypted(rawAccess)) {
+                    tokenCipher.encrypt(rawAccess)?.let { encrypted ->
+                        prefs[Keys.ACCESS_TOKEN] = encrypted
+                    }
+                }
+                val rawRefresh = prefs[Keys.REFRESH_TOKEN]
+                if (!rawRefresh.isNullOrBlank() && !AuthTokenCipher.isEncrypted(rawRefresh)) {
+                    tokenCipher.encrypt(rawRefresh)?.let { encrypted ->
+                        prefs[Keys.REFRESH_TOKEN] = encrypted
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun cleanupCorruptTokens() {
+        tokenMigrationMutex.withLock {
+            dataStore.edit { prefs ->
+                val accessCorrupt = AuthTokenCipher.isEncrypted(prefs[Keys.ACCESS_TOKEN]) &&
+                    tokenCipher.decrypt(prefs[Keys.ACCESS_TOKEN]!!) == null
+                val refreshCorrupt = AuthTokenCipher.isEncrypted(prefs[Keys.REFRESH_TOKEN]) &&
+                    tokenCipher.decrypt(prefs[Keys.REFRESH_TOKEN]!!) == null
+                if (accessCorrupt || refreshCorrupt) {
+                    prefs.remove(Keys.ACCESS_TOKEN)
+                    prefs.remove(Keys.REFRESH_TOKEN)
+                    prefs[Keys.SESSION_EXPIRED] = true
+                }
+            }
+        }
+    }
+
+    override val sessionState: Flow<AuthSessionState> = dataStore.data.map { prefs ->
+        val access = decodeToken(prefs[Keys.ACCESS_TOKEN])
+        val refresh = decodeToken(prefs[Keys.REFRESH_TOKEN])
+
+        if (access.isCorrupt || refresh.isCorrupt) {
+            ioScope.launch { cleanupCorruptTokens() }
+            AuthSessionState(
+                email = prefs[Keys.EMAIL],
+                userId = prefs[Keys.USER_ID],
+                sessionExpired = true
+            )
+        } else {
+            if (access.needsMigration || refresh.needsMigration) {
+                ioScope.launch { migratePlaintextTokens() }
+            }
+            AuthSessionState(
+                accessToken = access.value,
+                refreshToken = refresh.value,
+                expiresAtEpochMs = prefs[Keys.EXPIRES_AT] ?: 0L,
+                email = prefs[Keys.EMAIL],
+                userId = prefs[Keys.USER_ID],
+                sessionExpired = prefs[Keys.SESSION_EXPIRED] ?: false
+            )
+        }
+    }
+
+    override val endpointMode: Flow<EndpointMode> = dataStore.data.map { prefs ->
         val mode = runCatching {
             EndpointMode.valueOf(prefs[Keys.ENDPOINT_MODE] ?: EndpointMode.DEFAULT.name)
         }.getOrDefault(EndpointMode.DEFAULT)
         cachedEndpointMode = mode
+        endpointModeLoaded = true
         mode
     }
 
     override fun getActiveBaseUrl(): String {
         if (!BuildConfig.DEBUG) {
             return BuildConfig.API_BASE_URL
+        }
+        if (!endpointModeLoaded) {
+            runBlocking(ioDispatcher) {
+                refreshCachedEndpointMode()
+            }
         }
         return when (cachedEndpointMode) {
             EndpointMode.DEFAULT -> BuildConfig.API_BASE_URL
@@ -148,14 +301,16 @@ class DataStoreAuthSessionManager @Inject constructor(
 
     override suspend fun setEndpointMode(mode: EndpointMode) {
         val safeMode = if (BuildConfig.DEBUG) mode else EndpointMode.DEFAULT
+        endpointModeVersion += 1L
         cachedEndpointMode = safeMode
-        context.authDataStore.edit { prefs ->
+        endpointModeLoaded = true
+        dataStore.edit { prefs ->
             prefs[Keys.ENDPOINT_MODE] = safeMode.name
         }
     }
 
     override suspend fun getValidAccessToken(forceRefresh: Boolean): String = refreshMutex.withLock {
-        val current = sessionState.first()
+        val current = reconcileStoredTokens(dataStore.data.first())
         val now = System.currentTimeMillis()
         val token = current.accessToken
         if (!forceRefresh && !current.sessionExpired && !token.isNullOrBlank() && current.expiresAtEpochMs > now + 30_000L) {
@@ -168,9 +323,9 @@ class DataStoreAuthSessionManager @Inject constructor(
             throw AuthExpiredException("Please sign in to upload and analyze recordings.")
         }
 
-        val supabaseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
-        val anonKey = BuildConfig.SUPABASE_ANON_KEY
-        if (supabaseUrl.isBlank() || anonKey.isBlank()) {
+        val configuredUrl = supabaseUrl.trimEnd('/')
+        val anonKey = supabaseAnonKey
+        if (configuredUrl.isBlank() || anonKey.isBlank()) {
             if (!forceRefresh && !token.isNullOrBlank() && !current.sessionExpired) {
                 return token
             }
@@ -180,7 +335,7 @@ class DataStoreAuthSessionManager @Inject constructor(
 
         return try {
             val response = authApi.requestToken(
-                url = "$supabaseUrl/auth/v1/token",
+                url = "$configuredUrl/auth/v1/token",
                 anonKey = anonKey,
                 grantType = "refresh_token",
                 body = RefreshTokenRequest(refreshToken)
@@ -213,16 +368,16 @@ class DataStoreAuthSessionManager @Inject constructor(
     }
 
     override suspend fun signIn(email: String, password: String): Result<AuthSessionState> {
-        val supabaseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
-        val anonKey = BuildConfig.SUPABASE_ANON_KEY
-        if (supabaseUrl.isBlank() || anonKey.isBlank()) {
+        val configuredUrl = supabaseUrl.trimEnd('/')
+        val anonKey = supabaseAnonKey
+        if (configuredUrl.isBlank() || anonKey.isBlank()) {
             return Result.failure(
                 IllegalStateException("Configure supabase.url and supabase.anon.key in local.properties to sign in.")
             )
         }
         return runCatching {
             val response = authApi.requestToken(
-                url = "$supabaseUrl/auth/v1/token",
+                url = "$configuredUrl/auth/v1/token",
                 anonKey = anonKey,
                 grantType = "password",
                 body = PasswordSignInRequest(email.trim(), password)
@@ -245,7 +400,7 @@ class DataStoreAuthSessionManager @Inject constructor(
     }
 
     override suspend fun signOut() {
-        context.authDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs.remove(Keys.ACCESS_TOKEN)
             prefs.remove(Keys.REFRESH_TOKEN)
             prefs.remove(Keys.EXPIRES_AT)
@@ -270,9 +425,21 @@ class DataStoreAuthSessionManager @Inject constructor(
             userId = userId,
             sessionExpired = false
         )
-        context.authDataStore.edit { prefs ->
-            prefs[Keys.ACCESS_TOKEN] = accessToken
-            prefs[Keys.REFRESH_TOKEN] = refreshToken
+        val storedAccess = tokenCipher.encrypt(accessToken)
+            ?: throw IllegalStateException("Unable to encrypt access token in Android Keystore.")
+        val storedRefresh = if (refreshToken.isNotBlank()) {
+            tokenCipher.encrypt(refreshToken)
+                ?: throw IllegalStateException("Unable to encrypt refresh token in Android Keystore.")
+        } else {
+            null
+        }
+        dataStore.edit { prefs ->
+            prefs[Keys.ACCESS_TOKEN] = storedAccess
+            if (storedRefresh != null) {
+                prefs[Keys.REFRESH_TOKEN] = storedRefresh
+            } else {
+                prefs.remove(Keys.REFRESH_TOKEN)
+            }
             prefs[Keys.EXPIRES_AT] = expiresAtEpochMs
             if (email != null) prefs[Keys.EMAIL] = email
             if (userId != null) prefs[Keys.USER_ID] = userId
@@ -282,7 +449,7 @@ class DataStoreAuthSessionManager @Inject constructor(
     }
 
     private suspend fun markSessionExpired() {
-        context.authDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs.remove(Keys.ACCESS_TOKEN)
             prefs.remove(Keys.REFRESH_TOKEN)
             prefs[Keys.SESSION_EXPIRED] = true

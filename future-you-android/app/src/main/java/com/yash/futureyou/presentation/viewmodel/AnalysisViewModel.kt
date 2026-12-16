@@ -9,11 +9,16 @@ import com.yash.futureyou.domain.model.Recording
 import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.domain.repository.RecordingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class AnalysisViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
@@ -30,25 +35,35 @@ class AnalysisViewModel @Inject constructor(
     private val _sessionState = MutableStateFlow(AuthSessionState())
     val sessionState: StateFlow<AuthSessionState> = _sessionState
 
+    private val selectedRecordingId = MutableStateFlow<String?>(null)
+
     init {
         viewModelScope.launch {
             authSessionProvider.sessionState.collect { state ->
                 _sessionState.value = state
             }
         }
+        viewModelScope.launch {
+            selectedRecordingId
+                .filterNotNull()
+                .distinctUntilChanged()
+                .flatMapLatest { recordingId ->
+                    recordingRepository.getById(recordingId)
+                }
+                .collect { rec ->
+                    _recording.value = rec
+                    _isSyncing.value = rec?.syncStatus in setOf(
+                        SyncStatus.UPLOADING,
+                        SyncStatus.UPLOADED,
+                        SyncStatus.PROCESSING
+                    )
+                }
+        }
     }
 
     fun loadRecording(recordingId: String) {
-        viewModelScope.launch {
-            recordingRepository.getById(recordingId).collect { rec ->
-                _recording.value = rec
-                _isSyncing.value = rec?.syncStatus in setOf(
-                    SyncStatus.UPLOADING,
-                    SyncStatus.UPLOADED,
-                    SyncStatus.PROCESSING
-                )
-            }
-        }
+        if (recordingId.isBlank()) return
+        selectedRecordingId.value = recordingId
     }
 
     fun retrySync(recordingId: String) {

@@ -13,7 +13,8 @@ import retrofit2.http.Path
 
 data class ChatRequest(
     val message: String,
-    val sessionId: String = "android-default"
+    val sessionId: String = "android-default",
+    val stream: Boolean = false
 )
 
 data class ChatResponse(

@@ -268,6 +268,29 @@ describe('AI scoring calibration & real-shaped Phase 2 contracts', () => {
     expect(scored.toneScore).toBeNull();
     expect(scored.overallScore).toBeNull();
   });
+
+  it('ignores unvalidated phase1StructureScore and re-normalizes overallScore across measured metrics', () => {
+    const baseResults = {
+      duration: 30,
+      transcript: 'Clear steady speaking sample with zero filler words today.',
+      filler_count: 0,
+      posture_available: false,
+      posture_score: null,
+      average_rms: 2500,
+      wpm_std_dev: 3,
+      pace_variance_available: true,
+    };
+
+    const withoutLegacyOption = computeScores(baseResults, { toneScore: 80 });
+    const withLegacyOption = computeScores(baseResults, {
+      toneScore: 80,
+      phase1StructureScore: 88,
+    });
+
+    expect(withLegacyOption.structureScore).toBeNull();
+    expect(withLegacyOption.overallScore).toBe(withoutLegacyOption.overallScore);
+    expect(withLegacyOption.overallScore).not.toBeNull();
+  });
 });
 
 describe('Worker queue atomic claiming, lease renewal, ownership guards & retention', () => {
@@ -593,5 +616,62 @@ describe('Worker queue atomic claiming, lease renewal, ownership guards & retent
     expect(state.recordings[1].status).toBe('uploaded');
     expect(state.recordings[1].processing_worker_id).toBeNull();
     expect(state.recordings[1].processing_lease_until).toBeNull();
+  });
+
+  it('persists failure_reason inside metadata while preserving existing keys and guarding ownership', async () => {
+    const myWorkerId = getWorkerId();
+    const state = {
+      recordings: [
+        {
+          id: 'rec-fail-owned',
+          status: 'processing',
+          processing_worker_id: myWorkerId,
+          processing_lease_until: '2099-01-01T00:00:00.000Z',
+          metadata: { source: 'android', client_recording_id: 'local-42' },
+        },
+        {
+          id: 'rec-fail-stolen',
+          status: 'processing',
+          processing_worker_id: 'other-worker-99',
+          processing_lease_until: '2099-01-01T00:00:00.000Z',
+          metadata: { source: 'android' },
+        },
+      ],
+    };
+
+    const fakeClient = {
+      from: (table) => {
+        const filters = [];
+        let op = 'select';
+        let payload = null;
+        const match = (row) => filters.every(([c, v]) => row[c] === v);
+        const chain = {
+          select: () => chain,
+          update: (p) => { op = 'update'; payload = p; return chain; },
+          eq: (c, v) => { filters.push([c, v]); return chain; },
+          maybeSingle: async () => ({ data: state[table].find(match) || null, error: null }),
+          then: (resolve) => {
+            const matched = state[table].filter(match);
+            if (op === 'update') matched.forEach((r) => Object.assign(r, payload));
+            resolve({ data: matched, error: null });
+          },
+        };
+        return chain;
+      },
+    };
+    setSupabaseClient(fakeClient);
+
+    await finalizeRecordingFailure('rec-fail-owned', 'Analysis worker exited with code 1.');
+    await finalizeRecordingFailure('rec-fail-stolen', 'Should not overwrite.');
+
+    expect(state.recordings[0].status).toBe('failed');
+    expect(state.recordings[0].processing_worker_id).toBeNull();
+    expect(state.recordings[0].metadata).toEqual({
+      source: 'android',
+      client_recording_id: 'local-42',
+      failure_reason: 'Analysis worker exited with code 1.',
+    });
+    expect(state.recordings[1].status).toBe('processing');
+    expect(state.recordings[1].metadata).toEqual({ source: 'android' });
   });
 });

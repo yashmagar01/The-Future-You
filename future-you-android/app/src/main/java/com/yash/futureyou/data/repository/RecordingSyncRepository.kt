@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -20,21 +22,55 @@ import retrofit2.Response
 import java.io.File
 import java.io.IOException
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 
 @Singleton
-class RecordingSyncRepository @Inject constructor(
+class RecordingSyncRepository private constructor(
     private val recordingRepository: RecordingRepository,
     private val apiService: FutureYouApiService,
-    private val authSessionProvider: AuthSessionProvider
+    private val authSessionProvider: AuthSessionProvider,
+    private val syncScheduler: RecordingSyncScheduler?,
+    @Suppress("UNUSED_PARAMETER") internalMarker: Boolean
 ) {
+    @Inject
+    constructor(
+        recordingRepository: RecordingRepository,
+        apiService: FutureYouApiService,
+        authSessionProvider: AuthSessionProvider,
+        syncScheduler: RecordingSyncScheduler
+    ) : this(
+        recordingRepository = recordingRepository,
+        apiService = apiService,
+        authSessionProvider = authSessionProvider,
+        syncScheduler = syncScheduler,
+        internalMarker = true
+    )
+
+    constructor(
+        recordingRepository: RecordingRepository,
+        apiService: FutureYouApiService,
+        authSessionProvider: AuthSessionProvider
+    ) : this(
+        recordingRepository = recordingRepository,
+        apiService = apiService,
+        authSessionProvider = authSessionProvider,
+        syncScheduler = null,
+        internalMarker = true
+    )
+
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val recordingLocks = ConcurrentHashMap<String, Mutex>()
 
     fun enqueueUploadAndSync(recordingId: String) {
-        syncScope.launch {
-            uploadAndSync(recordingId)
+        if (syncScheduler != null) {
+            syncScheduler.scheduleUpload(recordingId)
+        } else {
+            syncScope.launch {
+                uploadAndSync(recordingId)
+            }
         }
     }
     /**
@@ -47,6 +83,25 @@ class RecordingSyncRepository @Inject constructor(
         maxPollAttempts: Int = 90,
         pollIntervalMs: Long = 2_000L,
         retryBaseDelayMs: Long = 1_000L
+    ): Recording? {
+        val mutex = recordingLocks.computeIfAbsent(recordingId) { Mutex() }
+        return mutex.withLock {
+            uploadAndSyncLocked(
+                recordingId = recordingId,
+                maxUploadRetries = maxUploadRetries,
+                maxPollAttempts = maxPollAttempts,
+                pollIntervalMs = pollIntervalMs,
+                retryBaseDelayMs = retryBaseDelayMs
+            )
+        }
+    }
+
+    private suspend fun uploadAndSyncLocked(
+        recordingId: String,
+        maxUploadRetries: Int,
+        maxPollAttempts: Int,
+        pollIntervalMs: Long,
+        retryBaseDelayMs: Long
     ): Recording? {
         var current = recordingRepository.getByIdOnce(recordingId) ?: return null
 
@@ -188,13 +243,18 @@ class RecordingSyncRepository @Inject constructor(
         val pending = recordingRepository.getBySyncStatuses(
             listOf(
                 SyncStatus.LOCAL_CAPTURED,
+                SyncStatus.UPLOADING,
                 SyncStatus.UPLOAD_FAILED,
                 SyncStatus.UPLOADED,
                 SyncStatus.PROCESSING
             )
         )
         for (item in pending) {
-            uploadAndSync(item.id)
+            if (syncScheduler != null) {
+                syncScheduler.scheduleUpload(item.id)
+            } else {
+                uploadAndSync(item.id)
+            }
         }
     }
 
@@ -292,7 +352,7 @@ class RecordingSyncRepository @Inject constructor(
                 clarityScore = analysis.clarityScore,
                 pacingScore = analysis.paceScore,
                 confidenceScore = analysis.confidenceScore,
-                fillerWordsScore = analysis.clarityScore,
+                fillerWordsScore = null,
                 energyScore = analysis.energyScore,
                 toneScore = analysis.toneScore,
                 structureScore = analysis.structureScore,

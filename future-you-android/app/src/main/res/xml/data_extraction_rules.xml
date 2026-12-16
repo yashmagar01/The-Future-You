@@ -4,6 +4,7 @@
         <exclude domain="database" path="futureyou.db" />
         <exclude domain="sharedpref" path="futureyou_preferences.xml" />
         <exclude domain="file" path="recordings/" />
+        <exclude domain="file" path="datastore/future_you_auth.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="futureyou.db" />

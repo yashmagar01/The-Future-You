@@ -29,8 +29,8 @@ class OnboardingViewModel @Inject constructor(
     var preferredLength by mutableIntStateOf(2)
     var languages by mutableStateOf<Set<String>>(emptySet())
 
-    private val _hasCompletedOnboarding = MutableStateFlow(false)
-    val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding
+    private val _hasCompletedOnboarding = MutableStateFlow<Boolean?>(null)
+    val hasCompletedOnboarding: StateFlow<Boolean?> = _hasCompletedOnboarding
 
     init {
         checkOnboardingStatus()

@@ -1,10 +1,14 @@
 package com.yash.futureyou.di
 
 import com.yash.futureyou.BuildConfig
+import com.yash.futureyou.data.remote.AudioRecorderController
+import com.yash.futureyou.data.remote.AudioRecorderManager
 import com.yash.futureyou.data.remote.AuthSessionProvider
 import com.yash.futureyou.data.remote.DataStoreAuthSessionManager
 import com.yash.futureyou.data.remote.FutureYouApiService
 import com.yash.futureyou.data.remote.SupabaseAuthApi
+import com.yash.futureyou.data.repository.RecordingSyncScheduler
+import com.yash.futureyou.data.repository.WorkManagerRecordingSyncScheduler
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -104,4 +108,12 @@ abstract class AuthBindingsModule {
     @Binds
     @Singleton
     abstract fun bindAuthSessionProvider(impl: DataStoreAuthSessionManager): AuthSessionProvider
+
+    @Binds
+    @Singleton
+    abstract fun bindRecordingSyncScheduler(impl: WorkManagerRecordingSyncScheduler): RecordingSyncScheduler
+
+    @Binds
+    @Singleton
+    abstract fun bindAudioRecorderController(impl: AudioRecorderManager): AudioRecorderController
 }

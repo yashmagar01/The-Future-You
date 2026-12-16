@@ -1,15 +1,22 @@
 package com.yash.futureyou
 
+import androidx.lifecycle.ViewModelStore
+import com.yash.futureyou.data.remote.AudioRecorderController
 import com.yash.futureyou.data.remote.AuthSessionProvider
 import com.yash.futureyou.data.remote.AuthSessionState
 import com.yash.futureyou.data.remote.EndpointMode
+import com.yash.futureyou.data.remote.FutureYouApiService
+import com.yash.futureyou.data.repository.RecordingSyncRepository
 import com.yash.futureyou.domain.model.Recording
+import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.domain.model.UserProfile
 import com.yash.futureyou.domain.repository.RecordingRepository
 import com.yash.futureyou.domain.repository.UserProfileRepository
+import com.yash.futureyou.presentation.viewmodel.AnalysisViewModel
 import com.yash.futureyou.presentation.viewmodel.HomeViewModel
 import com.yash.futureyou.presentation.viewmodel.OnboardingViewModel
 import com.yash.futureyou.presentation.viewmodel.ProfileViewModel
+import com.yash.futureyou.presentation.viewmodel.RecordingViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -23,9 +30,12 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
 
 private class FakeUserProfileRepository : UserProfileRepository {
     val profileFlow = MutableStateFlow<UserProfile?>(null)
@@ -128,7 +138,7 @@ class FutureYouViewModelTest {
         vm.markOnboardingComplete()
         advanceUntilIdle()
 
-        assertTrue(vm.hasCompletedOnboarding.value)
+        assertEquals(true, vm.hasCompletedOnboarding.value)
         assertEquals("Job seeker", profileRepo.profileFlow.value?.role)
         assertEquals(2, profileRepo.profileFlow.value?.selectedTopics?.size)
     }
@@ -164,5 +174,154 @@ class FutureYouViewModelTest {
         assertEquals(120L, homeVm.totalDuration.value)
         assertEquals("2m", homeVm.formatDuration(120))
         assertEquals(86, profileVm.averageScore.value)
+    }
+
+    @Test
+    fun onboardingStateStartsNullUntilProfileRepositoryEmits() = runTest {
+        val completedRepo = FakeUserProfileRepository()
+        completedRepo.save(UserProfile(hasCompletedOnboarding = true))
+        val completedVm = OnboardingViewModel(completedRepo)
+
+        assertNull(completedVm.hasCompletedOnboarding.value)
+        advanceUntilIdle()
+        assertEquals(true, completedVm.hasCompletedOnboarding.value)
+
+        val emptyRepo = FakeUserProfileRepository()
+        val emptyVm = OnboardingViewModel(emptyRepo)
+        assertNull(emptyVm.hasCompletedOnboarding.value)
+        advanceUntilIdle()
+        assertEquals(false, emptyVm.hasCompletedOnboarding.value)
+    }
+
+    @Test
+    fun recordingViewModelOnClearedOnlyStopsSessionItOwns() = runTest {
+        val controller = object : AudioRecorderController {
+            var activeOwnerId: String? = null
+            var isRecording: Boolean = false
+            var counter = 0
+            var lastPath: String = ""
+
+            override fun startRecording(ownerId: String): String {
+                activeOwnerId = ownerId
+                isRecording = true
+                counter += 1
+                lastPath = "/tmp/rec_$counter.m4a"
+                return lastPath
+            }
+
+            override fun pauseRecording(ownerId: String) {
+                if (activeOwnerId != ownerId) return
+            }
+
+            override fun resumeRecording(ownerId: String) {
+                if (activeOwnerId != ownerId) return
+            }
+
+            override fun stopRecording(ownerId: String): String {
+                if (activeOwnerId != ownerId) return ""
+                isRecording = false
+                activeOwnerId = null
+                return lastPath
+            }
+
+            override fun cancelRecording(ownerId: String) {
+                if (activeOwnerId != ownerId) return
+                isRecording = false
+                activeOwnerId = null
+                lastPath = ""
+            }
+        }
+
+        val recordingRepo = FakeRecordingRepository()
+        val profileRepo = FakeUserProfileRepository()
+        val dummyApi = Retrofit.Builder()
+            .baseUrl("https://api.example.test/")
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(FutureYouApiService::class.java)
+        val syncRepo = RecordingSyncRepository(recordingRepo, dummyApi, FakeAuthSessionProvider())
+
+        val vmA = RecordingViewModel(recordingRepo, profileRepo, controller, syncRepo)
+        val vmB = RecordingViewModel(recordingRepo, profileRepo, controller, syncRepo)
+
+        assertTrue(vmA.startCapture())
+        assertTrue(controller.isRecording)
+
+        assertTrue(vmB.startCapture())
+        assertTrue(controller.isRecording)
+
+        // Clearing vmA after vmB took ownership must NOT stop vmB's active capture
+        ViewModelStore().apply { put("vmA", vmA) }.clear()
+        assertTrue(controller.isRecording)
+
+        // Explicit stop & cancel on vmB continue to work
+        vmB.stopCapture()
+        assertFalse(controller.isRecording)
+        assertEquals("/tmp/rec_2.m4a", vmB.audioPath.value)
+
+        assertTrue(vmB.startCapture())
+        vmB.cancelCapture()
+        assertFalse(controller.isRecording)
+        assertEquals("", vmB.audioPath.value)
+
+        // Clearing vmB while vmB owns the active capture DOES stop it
+        assertTrue(vmB.startCapture())
+        assertTrue(controller.isRecording)
+        ViewModelStore().apply { put("vmB", vmB) }.clear()
+        assertFalse(controller.isRecording)
+    }
+
+    @Test
+    fun analysisViewModelCancelsPreviousCollectorWhenSwitchingRecordings() = runTest {
+        val recordingRepo = FakeRecordingRepository()
+        val recA = Recording(
+            id = "rec-A",
+            prompt = "Prompt A",
+            audioPath = "/tmp/a.m4a",
+            durationSeconds = 20,
+            syncStatus = SyncStatus.UPLOADING
+        )
+        val recB = Recording(
+            id = "rec-B",
+            prompt = "Prompt B",
+            audioPath = "/tmp/b.m4a",
+            durationSeconds = 30,
+            syncStatus = SyncStatus.PROCESSING
+        )
+        recordingRepo.save(recA)
+        recordingRepo.save(recB)
+
+        val dummyApi = Retrofit.Builder()
+            .baseUrl("https://api.example.test/")
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(FutureYouApiService::class.java)
+        val syncRepo = RecordingSyncRepository(recordingRepo, dummyApi, FakeAuthSessionProvider())
+        val vm = AnalysisViewModel(recordingRepo, syncRepo, FakeAuthSessionProvider())
+
+        vm.loadRecording("rec-A")
+        advanceUntilIdle()
+        assertEquals("rec-A", vm.recording.value?.id)
+        assertTrue(vm.isSyncing.value)
+
+        vm.loadRecording("rec-B")
+        advanceUntilIdle()
+        assertEquals("rec-B", vm.recording.value?.id)
+        assertTrue(vm.isSyncing.value)
+
+        // Emit an update for rec-A; its cancelled collector must NOT overwrite rec-B
+        recordingRepo.save(
+            recA.copy(
+                syncStatus = SyncStatus.COMPLETED,
+                overallScore = 99
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals("rec-B", vm.recording.value?.id)
+        assertNull(vm.recording.value?.overallScore)
+        assertTrue(vm.isSyncing.value)
+
+        ViewModelStore().apply { put("analysisVm", vm) }.clear()
     }
 }

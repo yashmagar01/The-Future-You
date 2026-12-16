@@ -53,23 +53,6 @@ async function getEmotionModel() {
   return emotionPipeline;
 }
 
-// Singleton for CoLA (Coherence) Model
-let coherencePipeline;
-async function getCoherenceModel() {
-  if (!coherencePipeline) {
-    console.log("Loading Coherence Model (Xenova/bert-base-uncased)...");
-    try {
-        const { pipeline } = await import('@xenova/transformers');
-        coherencePipeline = await pipeline('feature-extraction', 'Xenova/bert-base-uncased');
-        console.log("Coherence Model Loaded.");
-    } catch (e) {
-        console.error("Warning: Coherence model failed. Marking Phase 1 structure score unavailable:", e);
-        return null;
-    }
-  }
-  return coherencePipeline;
-}
-
 const app = express();
 const port = Number(process.env.PORT) || 3001;
 const host = process.env.HOST || '0.0.0.0';
@@ -273,15 +256,43 @@ async function completeRecordingWithOwnership(recordingId, feedbackData) {
   return { completed: true, stale: false };
 }
 
-async function finalizeRecordingFailure(recordingId) {
+async function finalizeRecordingFailure(recordingId, failureReason = null) {
+  const cleanReason =
+    typeof failureReason === 'string' && failureReason.trim()
+      ? failureReason.trim().slice(0, 300)
+      : null;
+  const updatePayload = {
+    status: 'failed',
+    processing_worker_id: null,
+    processing_lease_until: null,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (cleanReason) {
+    const { data: current, error: readError } = await supabase
+      .from('recordings')
+      .select('metadata')
+      .eq('id', recordingId)
+      .eq('processing_worker_id', workerId)
+      .eq('status', 'processing')
+      .maybeSingle();
+
+    if (!readError) {
+      if (!current) {
+        return;
+      }
+      const existingMeta =
+        current.metadata && typeof current.metadata === 'object' ? current.metadata : {};
+      updatePayload.metadata = {
+        ...existingMeta,
+        failure_reason: cleanReason,
+      };
+    }
+  }
+
   const { error } = await supabase
     .from('recordings')
-    .update({
-      status: 'failed',
-      processing_worker_id: null,
-      processing_lease_until: null,
-      updated_at: new Date().toISOString(),
-    })
+    .update(updatePayload)
     .eq('id', recordingId)
     .eq('processing_worker_id', workerId)
     .eq('status', 'processing');
@@ -382,45 +393,14 @@ async function processRecording(recording_id, video_path) {
               const results = JSON.parse(pythonData);
               console.log('Analysis results parsed successfully.');
 
-              // Tone & Phase 1 fallback structure Analysis (null when unmeasured)
+              // Tone Analysis (null when unmeasured; structure stays gated in scoring.js)
               let toneScore = null;
               let sentimentLabel = "Unavailable";
-              let phase1StructureScore = null;
               let detectedEmotions = []; // Store all detected emotions for frontend
 
               try {
                 if (results.transcript && results.transcript.trim().length > 0) {
                     const emotionClassifier = await getEmotionModel();
-                    const coherenceClassifier = await getCoherenceModel();
-
-                    if (coherenceClassifier) {
-                      const sentences = results.transcript.match(/[^.!?]+[.!?]+/g) || [results.transcript];
-                      let coherentSentences = 0;
-                      let totalSentences = 0;
-
-                      for (const sentence of sentences) {
-                          if (sentence.trim().length < 10) continue;
-                          try {
-                              const output = await coherenceClassifier(sentence.trim());
-                              if (output && output.data) {
-                                  totalSentences++;
-                                  const data = output.data;
-                                  let sum = 0;
-                                  for (let i = 0; i < data.length; i++) sum += data[i];
-                                  const mean = sum / data.length;
-                                  let squaredDiffSum = 0;
-                                  for (let i = 0; i < data.length; i++) squaredDiffSum += Math.pow(data[i] - mean, 2);
-                                  const variance = squaredDiffSum / data.length;
-                                  if (variance > 0.01) coherentSentences++;
-                              }
-                          } catch (e) {}
-                      }
-
-                      if (totalSentences > 0) {
-                          const ratio = coherentSentences / totalSentences;
-                          phase1StructureScore = Math.round(60 + (ratio * 35));
-                      }
-                    }
 
                     // Multi-Emotion Analysis (replaced binary sentiment)
                     const textToAnalyze = results.transcript.substring(0, 1500);
@@ -535,7 +515,6 @@ async function processRecording(recording_id, video_path) {
               // Compute canonical 4-metric overall & sub-scores AFTER Phase 2 completes
               const scored = computeScores(results, {
                 toneScore,
-                phase1StructureScore,
                 advancedMetrics,
               });
 
@@ -626,14 +605,14 @@ async function processRecording(recording_id, video_path) {
 
             } catch (parseError) {
               console.error('Error parsing/persisting results:', parseError);
-              await finalizeRecordingFailure(recording_id);
+              await finalizeRecordingFailure(recording_id, 'Failed to parse or store analysis results.');
               // ERROR CLEANUP 1
               try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
               reject(parseError);
             }
           } else {
             console.error('Worker failed with code:', code);
-            await finalizeRecordingFailure(recording_id);
+            await finalizeRecordingFailure(recording_id, `Analysis worker exited with code ${code}.`);
             // ERROR CLEANUP 2
             try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
             reject(new Error(`Worker failed with code ${code}: ${pythonError}`));
@@ -643,7 +622,7 @@ async function processRecording(recording_id, video_path) {
 
   } catch (error) {
     console.error('Processing error:', error);
-    await finalizeRecordingFailure(recording_id);
+    await finalizeRecordingFailure(recording_id, 'Processing failed before analysis completed.');
   } finally {
     clearInterval(heartbeatTimer);
   }
@@ -1392,6 +1371,17 @@ const uploadMiddleware = multer({
   limits: { fileSize: 100 * 1024 * 1024 },
 });
 
+function resolveRecordingError(recordingRow) {
+  if (!recordingRow || recordingRow.status !== 'failed') return null;
+  const meta = recordingRow.metadata && typeof recordingRow.metadata === 'object'
+    ? recordingRow.metadata
+    : {};
+  const raw = meta.error ?? meta.failure_reason ?? null;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed.slice(0, 500) : null;
+}
+
 function buildRecordingAnalysisPayload(recordingRow, feedbackRow) {
   if (!feedbackRow) return null;
   const insights = feedbackRow.key_insights && typeof feedbackRow.key_insights === 'object'
@@ -1537,6 +1527,7 @@ app.get('/api/recordings', async (req, res) => {
         durationSeconds: row.duration_seconds ?? 0,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
+        error: resolveRecordingError(row),
         analysis: buildRecordingAnalysisPayload(row, fb),
       };
     });
@@ -1578,6 +1569,7 @@ app.get('/api/recordings/:id', async (req, res) => {
       durationSeconds: rec.duration_seconds ?? 0,
       createdAt: rec.created_at,
       updatedAt: rec.updated_at,
+      error: resolveRecordingError(rec),
       analysis: buildRecordingAnalysisPayload(rec, fb),
     });
   } catch (error) {

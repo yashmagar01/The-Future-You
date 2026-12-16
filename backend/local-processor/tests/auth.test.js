@@ -91,6 +91,9 @@ function createMockSupabase() {
           then(resolve, reject) {
             try { resolve(execute(table, q, filters)); } catch (err) { reject(err); }
           },
+          catch(onRejected) {
+            return Promise.resolve().then(() => execute(table, q, filters)).catch(onRejected);
+          },
         };
         return q;
       };
@@ -532,5 +535,84 @@ describe('mobile recording upload and analysis synchronization', () => {
     expect(ownerRes.json.analysis.confidenceScore).toBeNull();
     expect(ownerRes.json.analysis.toneScore).toBeNull();
     expect(ownerRes.json.analysis.unavailableMetrics).toEqual(['confidence', 'tone']);
+  });
+
+  it('exposes additive error on failed recordings and null error on non-failed recordings', async () => {
+    db.recordings.push(
+      {
+        id: 'rec-fail-reason',
+        user_id: 'user-a',
+        title: 'Failed via worker',
+        status: 'failed',
+        duration_seconds: 12,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:01:00Z',
+        metadata: { source: 'android', failure_reason: 'Analysis worker exited with code 2.' },
+      },
+      {
+        id: 'rec-fail-meta-error',
+        user_id: 'user-a',
+        title: 'Failed via explicit error',
+        status: 'failed',
+        duration_seconds: 8,
+        created_at: '2026-01-02T00:00:00Z',
+        updated_at: '2026-01-02T00:01:00Z',
+        metadata: { error: 'No speech detected', failure_reason: 'Fallback reason' },
+      },
+      {
+        id: 'rec-ok',
+        user_id: 'user-a',
+        title: 'Healthy row',
+        status: 'uploaded',
+        duration_seconds: 15,
+        created_at: '2026-01-03T00:00:00Z',
+        updated_at: '2026-01-03T00:01:00Z',
+        metadata: { error: 'stale diagnostic should be ignored' },
+      }
+    );
+
+    const detailFail = await request('/api/recordings/rec-fail-reason', { token: 'token-a' });
+    expect(detailFail.status).toBe(200);
+    expect(detailFail.json.error).toBe('Analysis worker exited with code 2.');
+
+    const detailExplicit = await request('/api/recordings/rec-fail-meta-error', { token: 'token-a' });
+    expect(detailExplicit.status).toBe(200);
+    expect(detailExplicit.json.error).toBe('No speech detected');
+
+    const detailOk = await request('/api/recordings/rec-ok', { token: 'token-a' });
+    expect(detailOk.status).toBe(200);
+    expect(detailOk.json.error).toBeNull();
+
+    const listRes = await request('/api/recordings', { token: 'token-a' });
+    expect(listRes.status).toBe(200);
+    const byId = Object.fromEntries(listRes.json.recordings.map((r) => [r.id, r]));
+    expect(byId['rec-fail-reason'].error).toBe('Analysis worker exited with code 2.');
+    expect(byId['rec-fail-meta-error'].error).toBe('No speech detected');
+    expect(byId['rec-ok'].error).toBeNull();
+  });
+
+  it('keeps /api/chat SSE default for web while returning JSON when stream=false', async () => {
+    const sseRes = await fetch(`${baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer token-a',
+      },
+      body: JSON.stringify({ message: 'How can I pace myself better?' }),
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const sseBody = await sseRes.text();
+    expect(sseBody).toContain('data: ');
+    expect(sseBody).toContain('data: [DONE]');
+
+    const jsonRes = await request('/api/chat', {
+      method: 'POST',
+      token: 'token-a',
+      body: { message: 'How can I pace myself better?', stream: false },
+    });
+    expect(jsonRes.status).toBe(200);
+    expect(typeof jsonRes.json.response).toBe('string');
+    expect(jsonRes.json.response.length).toBeGreaterThan(0);
   });
 });

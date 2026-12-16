@@ -3,12 +3,20 @@ package com.yash.futureyou
 import com.yash.futureyou.data.remote.AuthExpiredException
 import com.yash.futureyou.data.remote.AuthSessionProvider
 import com.yash.futureyou.data.remote.AuthSessionState
+import com.yash.futureyou.data.remote.ChatRequest
 import com.yash.futureyou.data.remote.EndpointMode
 import com.yash.futureyou.data.remote.FutureYouApiService
 import com.yash.futureyou.data.repository.RecordingSyncRepository
+import com.yash.futureyou.data.repository.RecordingSyncScheduler
+import com.yash.futureyou.data.repository.RecordingSyncWorker
+import com.yash.futureyou.data.repository.WorkManagerRecordingSyncScheduler
 import com.yash.futureyou.domain.model.Recording
 import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.domain.repository.RecordingRepository
+import androidx.work.BackoffPolicy
+import androidx.work.NetworkType
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -202,6 +210,8 @@ class RecordingUploadAndSyncTest {
             assertEquals("remote-99", finalRec.remoteId)
             assertEquals(82, finalRec.overallScore)
             assertEquals(85, finalRec.clarityScore)
+            assertNull(finalRec.fillerWordsScore)
+            assertEquals(1, finalRec.fillerWordsCount)
             assertEquals(79, finalRec.pacingScore)
             assertEquals(80, finalRec.energyScore)
             assertNull(finalRec.confidenceScore)
@@ -330,6 +340,91 @@ class RecordingUploadAndSyncTest {
             assertEquals(res.syncStatus, roundTripped.syncStatus)
             assertEquals(res.lastError, roundTripped.lastError)
             assertNull(roundTripped.confidenceScore)
+            assertTrue(tempAudio.exists())
+        } finally {
+            tempAudio.delete()
+        }
+    }
+
+    @Test
+    fun chatRequestDefaultsToNonStreamingJsonAndParsesResponse() = runTest {
+        var capturedBody = ""
+        val api = buildTestApi { req ->
+            val buffer = Buffer()
+            req.body?.writeTo(buffer)
+            capturedBody = buffer.readUtf8()
+            jsonResponse(req, 200, """{"response":"Nice steady pacing."}""")
+        }
+
+        val response = api.sendChatMessage("Bearer jwt-1", ChatRequest(message = "How did I do?"))
+        assertTrue(response.isSuccessful)
+        assertTrue(capturedBody.contains("\"stream\":false"))
+        assertEquals("Nice steady pacing.", response.body()?.response)
+    }
+
+    @Test
+    fun workManagerRequestUsesConnectedNetworkExponentialBackoffAndUniqueName() {
+        val request = WorkManagerRecordingSyncScheduler.buildUploadRequest("rec-abc")
+        assertEquals("recording_sync_rec-abc", WorkManagerRecordingSyncScheduler.uniqueWorkName("rec-abc"))
+        assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
+        assertEquals(BackoffPolicy.EXPONENTIAL, request.workSpec.backoffPolicy)
+        assertEquals(30_000L, request.workSpec.backoffDelayDuration)
+        assertEquals("rec-abc", request.workSpec.input.getString(RecordingSyncWorker.KEY_RECORDING_ID))
+    }
+
+    @Test
+    fun schedulerRecoversPendingIncludingUploadingAndSerializesConcurrentSyncs() = runTest {
+        val tempAudio = createTempAudioFile()
+        try {
+            val repo = InMemoryRecordingRepository()
+            val scheduledIds = mutableListOf<String>()
+            val scheduler = object : RecordingSyncScheduler {
+                override fun scheduleUpload(recordingId: String) {
+                    scheduledIds += recordingId
+                }
+            }
+
+            repo.save(Recording(id = "r-local", prompt = "p1", audioPath = tempAudio.absolutePath, durationSeconds = 5, syncStatus = SyncStatus.LOCAL_CAPTURED))
+            repo.save(Recording(id = "r-uploading", prompt = "p2", audioPath = tempAudio.absolutePath, durationSeconds = 5, syncStatus = SyncStatus.UPLOADING))
+            repo.save(Recording(id = "r-failed-up", prompt = "p3", audioPath = tempAudio.absolutePath, durationSeconds = 5, syncStatus = SyncStatus.UPLOAD_FAILED))
+            repo.save(Recording(id = "r-done", prompt = "p4", audioPath = tempAudio.absolutePath, durationSeconds = 5, syncStatus = SyncStatus.COMPLETED))
+            repo.save(Recording(id = "r-auth", prompt = "p5", audioPath = tempAudio.absolutePath, durationSeconds = 5, syncStatus = SyncStatus.AUTH_REQUIRED))
+
+            var uploadCalls = 0
+            val api = buildTestApi { req ->
+                when (req.url.encodedPath) {
+                    "/api/recordings/upload" -> {
+                        uploadCalls += 1
+                        jsonResponse(req, 201, """{"recording":{"id":"remote-conc","status":"uploaded"}}""")
+                    }
+                    "/api/recordings/remote-conc" -> {
+                        jsonResponse(
+                            req,
+                            200,
+                            """{"id":"remote-conc","status":"completed","durationSeconds":5,"analysis":{"overallScore":80,"clarityScore":80}}"""
+                        )
+                    }
+                    else -> jsonResponse(req, 404, """{}""")
+                }
+            }
+
+            val syncRepo = RecordingSyncRepository(repo, api, ScriptableAuthSessionProvider(), scheduler)
+            syncRepo.enqueueUploadAndSync("r-local")
+            syncRepo.retryPendingRecordings()
+
+            assertTrue(scheduledIds.containsAll(listOf("r-local", "r-uploading", "r-failed-up")))
+            assertTrue("r-done" !in scheduledIds)
+            assertTrue("r-auth" !in scheduledIds)
+
+            val (first, second) = listOf(
+                async { syncRepo.uploadAndSync("r-local", pollIntervalMs = 0L, retryBaseDelayMs = 0L) },
+                async { syncRepo.uploadAndSync("r-local", pollIntervalMs = 0L, retryBaseDelayMs = 0L) }
+            ).awaitAll()
+
+            assertEquals(1, uploadCalls)
+            assertEquals(SyncStatus.COMPLETED, first?.syncStatus)
+            assertEquals(SyncStatus.COMPLETED, second?.syncStatus)
+            assertTrue(tempAudio.exists())
         } finally {
             tempAudio.delete()
         }

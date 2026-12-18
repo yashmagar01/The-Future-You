@@ -40,7 +40,7 @@ CREATE OR REPLACE FUNCTION public.submit_play_score(
   p_base_reward int,
   p_star_mult numeric,
   p_score_mult numeric,
-  p_session_id text DEFAULT NULL,
+  p_session_id text,
   p_display_name text DEFAULT NULL
 )
 RETURNS TABLE (
@@ -56,7 +56,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_now timestamptz := now();
@@ -79,12 +79,31 @@ BEGIN
   IF p_level_id IS NULL OR btrim(p_level_id) = '' THEN
     RAISE EXCEPTION 'p_level_id is required';
   END IF;
-  IF p_score < 0 OR p_score > 100 THEN
+  IF p_level_number IS NULL OR p_level_number < 1 THEN
+    RAISE EXCEPTION 'p_level_number must be >= 1';
+  END IF;
+  IF p_score IS NULL OR p_score < 0 OR p_score > 100 THEN
     RAISE EXCEPTION 'p_score must be between 0 and 100';
   END IF;
+  IF p_stars IS NULL OR p_stars < 0 OR p_stars > 3 THEN
+    RAISE EXCEPTION 'p_stars must be between 0 and 3';
+  END IF;
+  IF p_unlock_threshold IS NULL OR p_unlock_threshold < 0 OR p_unlock_threshold > 100 THEN
+    RAISE EXCEPTION 'p_unlock_threshold must be between 0 and 100';
+  END IF;
+  IF p_base_reward IS NULL OR p_base_reward < 0 THEN
+    RAISE EXCEPTION 'p_base_reward must be >= 0';
+  END IF;
+  IF p_star_mult IS NULL OR p_star_mult < 0 OR p_score_mult IS NULL OR p_score_mult < 0 THEN
+    RAISE EXCEPTION 'multipliers must be >= 0';
+  END IF;
+  IF v_clean_session IS NULL OR char_length(v_clean_session) > 128 THEN
+    RAISE EXCEPTION 'p_session_id must be a non-empty string up to 128 characters';
+  END IF;
 
-  -- Serialize concurrent writes for the same (user, level) across all backend instances.
-  PERFORM pg_advisory_xact_lock(hashtext(p_user_id::text || ':' || p_level_id));
+  -- Deterministic lock order prevents deadlocks and closes cross-level same-session races across all instances.
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_user_id::text || ':session:' || v_clean_session, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_user_id::text || ':level:' || p_level_id, 0));
 
   SELECT *
     INTO v_existing
@@ -97,7 +116,7 @@ BEGIN
   v_has_existing := FOUND;
 
   -- Return original state without mutating rows or awarding XP if this session was already committed.
-  IF v_clean_session IS NOT NULL AND EXISTS (
+  IF EXISTS (
     SELECT 1
       FROM public.play_score_sessions s
      WHERE s.user_id = p_user_id
@@ -175,23 +194,21 @@ BEGIN
 
   -- Claim the session and record the server-derived reward strictly inside the same transaction.
   -- If any write above or below fails, PostgreSQL rolls back all changes together.
-  IF v_clean_session IS NOT NULL THEN
-    INSERT INTO public.play_score_sessions (
-      user_id, session_id, level_id, score, reward_xp,
-      score_verified, xp_verified, created_at
-    )
-    VALUES (
-      p_user_id, v_clean_session, p_level_id, p_score, v_reward_xp,
-      false, false, v_now
-    );
+  INSERT INTO public.play_score_sessions (
+    user_id, session_id, level_id, score, reward_xp,
+    score_verified, xp_verified, created_at
+  )
+  VALUES (
+    p_user_id, v_clean_session, p_level_id, p_score, v_reward_xp,
+    false, false, v_now
+  );
 
-    INSERT INTO public.server_reward_ledger (
-      user_id, session_id, source, level_id, reward_xp, verified, created_at
-    )
-    VALUES (
-      p_user_id, v_clean_session, 'play_score_canonical', p_level_id, v_reward_xp, false, v_now
-    );
-  END IF;
+  INSERT INTO public.server_reward_ledger (
+    user_id, session_id, source, level_id, reward_xp, verified, created_at
+  )
+  VALUES (
+    p_user_id, v_clean_session, 'play_score_canonical', p_level_id, v_reward_xp, false, v_now
+  );
 
   RETURN QUERY
   SELECT

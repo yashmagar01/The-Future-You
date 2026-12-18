@@ -436,6 +436,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     setSubmitting(true);
     const safeScore = Math.max(0, Math.min(100, Math.round(score)));
     const stars = computeStars(safeScore, level);
+    const sessionId = `minigame-${level.id}-${Date.now()}`;
 
     try {
       if (user?.id) {
@@ -450,6 +451,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
             score: safeScore,
             stars,
             xp: level.xpReward,
+            sessionId,
             displayName,
           })
           .catch(() => {});
@@ -458,7 +460,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       recordLevelResult(
         level.id,
         safeScore,
-        `minigame-${level.id}-${Date.now()}`,
+        sessionId,
         breakdown
       );
       cleanupMedia();

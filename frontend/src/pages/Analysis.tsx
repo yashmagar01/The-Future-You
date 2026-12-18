@@ -132,23 +132,27 @@ const Analysis = () => {
       }
 
       // Persist the cleared level score to the community leaderboard (best score per user+level).
-      void (async () => {
-        try {
-          const { data: sessionData } = await supabase.auth.getSession();
-          const userId = sessionData?.session?.user?.id;
-          if (userId) {
-            await api.savePlayScore({
-              userId,
-              levelId,
-              score,
-              stars: result.stars,
-              xp: result.xpEarned,
-            });
+      if (!result.alreadyClaimed) {
+        const scoreSessionId = recording?.id ?? `analysis-${levelId}-${Math.round(score)}`;
+        void (async () => {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            const userId = sessionData?.session?.user?.id;
+            if (userId) {
+              await api.savePlayScore({
+                userId,
+                levelId,
+                score,
+                stars: result.stars,
+                xp: result.xpEarned,
+                sessionId: scoreSessionId,
+              });
+            }
+          } catch {
+            // Leaderboard persistence is best-effort — never block the XP flow on it.
           }
-        } catch {
-          // Leaderboard persistence is best-effort — never block the XP flow on it.
-        }
-      })();
+        })();
+      }
     } else {
       const { xpEarned, newBadge } = awardReflectionXp(score, recording?.id);
       if (xpEarned > 0) {

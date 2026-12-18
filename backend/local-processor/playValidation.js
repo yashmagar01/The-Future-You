@@ -125,17 +125,14 @@ function validatePlayScorePayload(body) {
     }
   }
 
-  let cleanSessionId = null;
-  if (sessionId !== undefined && sessionId !== null) {
-    if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.trim().length > MAX_SESSION_ID_LENGTH) {
-      return {
-        ok: false,
-        status: 400,
-        error: `sessionId must be a non-empty string up to ${MAX_SESSION_ID_LENGTH} characters`,
-      };
-    }
-    cleanSessionId = sessionId.trim();
+  if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.trim().length > MAX_SESSION_ID_LENGTH) {
+    return {
+      ok: false,
+      status: 400,
+      error: `sessionId is required and must be a non-empty string up to ${MAX_SESSION_ID_LENGTH} characters`,
+    };
   }
+  const cleanSessionId = sessionId.trim();
 
   const safeScore = Math.round(score);
   return {

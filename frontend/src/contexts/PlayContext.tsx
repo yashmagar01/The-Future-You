@@ -81,6 +81,7 @@ const PlayContext = createContext<PlayContextValue | undefined>(undefined);
 // v4: stable activity ids for all 18 levels. Older keys are migrated in
 // lib/playProgress.ts (v3 interim ladder by activity, v2 shipped ladder 1:1).
 const STORAGE_KEY = PLAY_PROGRESS_STORAGE_KEY;
+const OWNER_USER_ID_KEY = 'tfu_play_owner_user_id_v1';
 const XP_STORAGE_KEY = 'tfu_play_xp_v1';
 const LEGACY_BASE_XP_KEY = 'tfu_play_legacy_base_xp_v1';
 const XP_EVENTS_KEY = 'tfu_play_xp_events_v1';
@@ -211,6 +212,9 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
   const authedUserIdRef = useRef<string | null>(null);
   const cloudSyncTimerRef = useRef<number | null>(null);
   const pendingCloudSyncRef = useRef(false);
+  const syncInFlightRef = useRef(false);
+  const syncQueuedRef = useRef(false);
+  const syncGenerationRef = useRef(0);
 
   // Derive 10-level Player Rank info
   const playerLevel = useMemo(() => calculatePlayerLevel(xp), [xp]);
@@ -251,61 +255,128 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
     lastActiveRef.current = lastActiveDate;
   }, [lastActiveDate]);
 
-  // One-time local migration + cloud sync whenever a Supabase user session becomes active.
+  const resetLocalStateForAccountSwitch = useCallback((nextUserId: string) => {
+    progressRef.current = {};
+    setProgress({});
+    legacyBaseXpRef.current = 0;
+    writeStorage(LEGACY_BASE_XP_KEY, '0');
+    xpEventsRef.current = {};
+    writeStorage(XP_EVENTS_KEY, '{}');
+    xpRef.current = 0;
+    setXp(0);
+    badgesRef.current = [];
+    setBadges([]);
+    badgeDatesRef.current = {};
+    setBadgeDates({});
+    streakRef.current = 0;
+    setStreak(0);
+    longestStreakRef.current = 0;
+    setLongestStreak(0);
+    lastActiveRef.current = null;
+    setLastActiveDate(null);
+    claimedSessionsRef.current = new Set();
+    writeStorage(CLAIMED_SESSIONS_KEY, '[]');
+    setLastResult(null);
+    pendingCloudSyncRef.current = false;
+    writeStorage(OWNER_USER_ID_KEY, nextUserId);
+  }, []);
+
+  // Serialized, generation-guarded cloud sync prevents stale responses from clobbering newer state
+  // or uploading across account switches.
   const runCloudSync = useCallback(async (userId: string) => {
-    const merged = await syncPlayStateWithSupabase({
-      userId,
-      progress: progressRef.current,
-      xp: xpRef.current,
-      legacyBaseXp: legacyBaseXpRef.current,
-      xpEvents: xpEventsRef.current,
-      badges: badgesRef.current,
-      badgeDates: badgeDatesRef.current,
-      streak: streakRef.current,
-      longestStreak: longestStreakRef.current,
-      lastActiveDate: lastActiveRef.current,
-      claimedSessions: [...claimedSessionsRef.current],
-    });
-    if (!merged) {
-      pendingCloudSyncRef.current = true;
+    if (syncInFlightRef.current) {
+      syncQueuedRef.current = true;
       return;
     }
-    pendingCloudSyncRef.current = false;
-    progressRef.current = merged.progress;
-    setProgress(merged.progress);
-    legacyBaseXpRef.current = merged.legacyBaseXp;
-    writeStorage(LEGACY_BASE_XP_KEY, String(merged.legacyBaseXp));
-    xpEventsRef.current = merged.xpEvents;
-    writeStorage(XP_EVENTS_KEY, JSON.stringify(merged.xpEvents));
-    xpRef.current = merged.xp;
-    setXp(merged.xp);
-    badgesRef.current = merged.badges;
-    setBadges(merged.badges);
-    badgeDatesRef.current = merged.badgeDates;
-    setBadgeDates(merged.badgeDates);
-    streakRef.current = merged.streak;
-    setStreak(merged.streak);
-    longestStreakRef.current = merged.longestStreak;
-    setLongestStreak(merged.longestStreak);
-    if (merged.lastActiveDate) {
-      lastActiveRef.current = merged.lastActiveDate;
-      setLastActiveDate(merged.lastActiveDate);
+    syncInFlightRef.current = true;
+    const startGeneration = syncGenerationRef.current;
+    try {
+      const merged = await syncPlayStateWithSupabase({
+        userId,
+        progress: progressRef.current,
+        xp: xpRef.current,
+        legacyBaseXp: legacyBaseXpRef.current,
+        xpEvents: xpEventsRef.current,
+        badges: badgesRef.current,
+        badgeDates: badgeDatesRef.current,
+        streak: streakRef.current,
+        longestStreak: longestStreakRef.current,
+        lastActiveDate: lastActiveRef.current,
+        claimedSessions: [...claimedSessionsRef.current],
+      });
+      if (authedUserIdRef.current !== userId) {
+        return;
+      }
+      if (!merged) {
+        pendingCloudSyncRef.current = true;
+        return;
+      }
+      if (syncGenerationRef.current !== startGeneration) {
+        // Local state changed mid-sync: re-run to merge cleanly instead of overwriting newer state.
+        syncQueuedRef.current = true;
+        return;
+      }
+      pendingCloudSyncRef.current = false;
+      progressRef.current = merged.progress;
+      setProgress(merged.progress);
+      legacyBaseXpRef.current = merged.legacyBaseXp;
+      writeStorage(LEGACY_BASE_XP_KEY, String(merged.legacyBaseXp));
+      xpEventsRef.current = merged.xpEvents;
+      writeStorage(XP_EVENTS_KEY, JSON.stringify(merged.xpEvents));
+      xpRef.current = merged.xp;
+      setXp(merged.xp);
+      badgesRef.current = merged.badges;
+      setBadges(merged.badges);
+      badgeDatesRef.current = merged.badgeDates;
+      setBadgeDates(merged.badgeDates);
+      streakRef.current = merged.streak;
+      setStreak(merged.streak);
+      longestStreakRef.current = merged.longestStreak;
+      setLongestStreak(merged.longestStreak);
+      if (merged.lastActiveDate) {
+        lastActiveRef.current = merged.lastActiveDate;
+        setLastActiveDate(merged.lastActiveDate);
+      }
+      claimedSessionsRef.current = new Set(merged.claimedSessions);
+      writeStorage(CLAIMED_SESSIONS_KEY, JSON.stringify(merged.claimedSessions));
+    } finally {
+      syncInFlightRef.current = false;
+      if (syncQueuedRef.current && authedUserIdRef.current === userId) {
+        syncQueuedRef.current = false;
+        void runCloudSync(userId);
+      }
     }
-    claimedSessionsRef.current = new Set(merged.claimedSessions);
-    writeStorage(CLAIMED_SESSIONS_KEY, JSON.stringify(merged.claimedSessions));
   }, []);
+
+  const activateUserSession = useCallback(
+    (uid: string | null) => {
+      const changed = uid !== authedUserIdRef.current;
+      authedUserIdRef.current = uid;
+      if (!uid) {
+        pendingCloudSyncRef.current = false;
+        return;
+      }
+      const storedOwner = readStorage(OWNER_USER_ID_KEY);
+      if (storedOwner && storedOwner !== uid) {
+        // Prevent previous user's localStorage cache from leaking into the newly signed-in account.
+        syncGenerationRef.current += 1;
+        resetLocalStateForAccountSwitch(uid);
+      } else if (!storedOwner) {
+        writeStorage(OWNER_USER_ID_KEY, uid);
+      }
+      if (changed) {
+        void runCloudSync(uid);
+      }
+    },
+    [resetLocalStateForAccountSwitch, runCloudSync]
+  );
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      const uid = session?.user?.id ?? null;
-      authedUserIdRef.current = uid;
-      if (uid) void runCloudSync(uid);
+      activateUserSession(session?.user?.id ?? null);
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      const uid = session?.user?.id ?? null;
-      const changed = uid !== authedUserIdRef.current;
-      authedUserIdRef.current = uid;
-      if (uid && changed) void runCloudSync(uid);
+      activateUserSession(session?.user?.id ?? null);
     });
     const handleOnline = () => {
       const uid = authedUserIdRef.current;
@@ -319,10 +390,11 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       subscription.unsubscribe();
       if (cloudSyncTimerRef.current !== null) window.clearTimeout(cloudSyncTimerRef.current);
     };
-  }, [runCloudSync]);
+  }, [activateUserSession, runCloudSync]);
 
   // Debounced background push after local state mutations while signed in.
   useEffect(() => {
+    syncGenerationRef.current += 1;
     const uid = authedUserIdRef.current;
     if (!uid) return;
     if (cloudSyncTimerRef.current !== null) window.clearTimeout(cloudSyncTimerRef.current);

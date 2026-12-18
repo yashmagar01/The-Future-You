@@ -532,7 +532,7 @@ describe('play leaderboard & score persistence', () => {
     const first = await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-2', score: 78, stars: 2, xp: 60, displayName: 'Alice' },
+      body: { levelId: 'level-2', score: 78, stars: 2, xp: 60, sessionId: 'lb-a-1', displayName: 'Alice' },
     });
     expect(first.status).toBe(200);
     expect(first.json.ok).toBe(true);
@@ -541,7 +541,7 @@ describe('play leaderboard & score persistence', () => {
     const replay = await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-2', score: 65, stars: 1, xp: 20 },
+      body: { levelId: 'level-2', score: 65, stars: 1, xp: 20, sessionId: 'lb-a-2' },
     });
     expect(replay.status).toBe(200);
     expect(replay.json.entry.score).toBe(78);
@@ -550,19 +550,19 @@ describe('play leaderboard & score persistence', () => {
     await request('/api/play/score', {
       method: 'POST',
       token: 'token-b',
-      body: { levelId: 'level-2', score: 91, stars: 3, xp: 100, displayName: 'Bob' },
+      body: { levelId: 'level-2', score: 91, stars: 3, xp: 100, sessionId: 'lb-b-1', displayName: 'Bob' },
     });
     await request('/api/play/score', {
       method: 'POST',
       token: 'token-c',
-      body: { levelId: 'level-2', score: 100, stars: 3, xp: 120, displayName: 'c@example.test' },
+      body: { levelId: 'level-2', score: 100, stars: 3, xp: 120, sessionId: 'lb-c-1', displayName: 'c@example.test' },
     });
 
     // Higher replay score for user-a upgrades their persisted Supabase score
     await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-2', score: 95, stars: 3, xp: 110, displayName: 'Alice' },
+      body: { levelId: 'level-2', score: 95, stars: 3, xp: 110, sessionId: 'lb-a-3', displayName: 'Alice' },
     });
 
     const board = await request('/api/leaderboard/level-2', { token: 'token-a' });
@@ -585,35 +585,42 @@ describe('play leaderboard & score persistence', () => {
     const unknownLevel = await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-does-not-exist', score: 80, xp: 40 },
+      body: { levelId: 'level-does-not-exist', score: 80, xp: 40, sessionId: 'val-1' },
     });
     expect(unknownLevel.status).toBe(400);
+
+    const missingSession = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-2', score: 80, xp: 40 },
+    });
+    expect(missingSession.status).toBe(400);
 
     const outOfRangeScore = await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-2', score: 150, xp: 40 },
+      body: { levelId: 'level-2', score: 150, xp: 40, sessionId: 'val-2' },
     });
     expect(outOfRangeScore.status).toBe(400);
 
     const stringScore = await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-2', score: '90', xp: 40 },
+      body: { levelId: 'level-2', score: '90', xp: 40, sessionId: 'val-3' },
     });
     expect(stringScore.status).toBe(400);
 
     const negativeXp = await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-2', score: 80, xp: -5 },
+      body: { levelId: 'level-2', score: 80, xp: -5, sessionId: 'val-4' },
     });
     expect(negativeXp.status).toBe(400);
 
     const excessiveXp = await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-2', score: 80, xp: 999999 },
+      body: { levelId: 'level-2', score: 80, xp: 999999, sessionId: 'val-5' },
     });
     expect(excessiveXp.status).toBe(400);
 
@@ -846,16 +853,61 @@ describe('play leaderboard & score persistence', () => {
     expect(totalAwarded).toBe(40);
   });
 
+  it('fails closed in production when submit_play_score RPC is missing and exposes owner-only reward summary', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    mockDbFlags.rpcMissing = true;
+    try {
+      const blocked = await request('/api/play/score', {
+        method: 'POST',
+        token: 'token-a',
+        body: { levelId: 'level-calm-grounded', score: 80, sessionId: 'prod-block-1' },
+      });
+      expect(blocked.status).toBe(503);
+      expect(blocked.json.atomicMode).toBe('unavailable');
+      expect(db.play_scores).toHaveLength(0);
+      expect(db.server_reward_ledger).toHaveLength(0);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      mockDbFlags.rpcMissing = false;
+    }
+
+    // With RPC available, record a score then verify /api/play/rewards/summary enforces auth + ownership.
+    const saved = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 70, xp: 180, sessionId: 'sum-a-1' },
+    });
+    expect(saved.status).toBe(200);
+
+    const unauth = await request('/api/play/rewards/summary');
+    expect(unauth.status).toBe(401);
+
+    const crossUser = await request('/api/play/rewards/summary?userId=user-b', { token: 'token-a' });
+    expect(crossUser.status).toBe(403);
+
+    const own = await request('/api/play/rewards/summary', { token: 'token-a' });
+    expect(own.status).toBe(200);
+    expect(own.json).toEqual({
+      userId: 'user-a',
+      serverDerivedXp: 40,
+      verifiedXp: 0,
+      entriesCount: 1,
+      clientStateAuthoritative: false,
+      trustModel: 'server_ledger_canonical_unverified_scores',
+    });
+  });
+
   it('persists multi-user leaderboard across server restarts using Supabase instead of local JSON', async () => {
     await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-5', score: 84, stars: 2, xp: 75, displayName: 'Alice' },
+      body: { levelId: 'level-5', score: 84, stars: 2, xp: 75, sessionId: 'rst-a-1', displayName: 'Alice' },
     });
     await request('/api/play/score', {
       method: 'POST',
       token: 'token-b',
-      body: { levelId: 'level-5', score: 96, stars: 3, xp: 115 }, // tests profiles.full_name fallback
+      body: { levelId: 'level-5', score: 96, stars: 3, xp: 115, sessionId: 'rst-b-1' }, // tests profiles.full_name fallback
     });
 
     // Simulate full backend restart by resetting module registry and re-importing server.js

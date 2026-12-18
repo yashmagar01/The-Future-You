@@ -1354,7 +1354,16 @@ app.post('/api/play/score', async (req, res) => {
       }
     }
 
-    // Fallback when migration 20261218000003 is not yet applied:
+    // Fail closed in production when the atomic RPC migration is not deployed.
+    if (process.env.NODE_ENV === 'production') {
+      console.error('[PLAY SCORE RPC MISSING]: refusing non-transactional reward write in production');
+      return res.status(503).json({
+        error: 'Atomic play score RPC is unavailable',
+        atomicMode: 'unavailable',
+      });
+    }
+
+    // Development/test-only fallback when migration 20261218000003 is not yet applied:
     // persist play_scores BEFORE claiming sessionId so a DB failure never poisons retries.
     const outcome = await withPlayScoreLock(`${authedUserId}:${cleanLevelId}`, async () => {
       const { data: existingRows, error: lookupError } = await fetchPlayScoreRowsForLevel(cleanLevelId, authedUserId);
@@ -1529,6 +1538,49 @@ app.post('/api/play/score', async (req, res) => {
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     console.error('[API/PLAY SCORE ERROR]:', error);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+app.get('/api/play/rewards/summary', async (req, res) => {
+  try {
+    const authedUserId = resolveUserId(req, res, req.query?.userId);
+    if (!authedUserId) return;
+
+    const { data: rows, error } = await supabase
+      .from('server_reward_ledger')
+      .select('reward_xp, verified')
+      .eq('user_id', authedUserId);
+
+    if (error) {
+      if (isMissingRelationError(error, 'server_reward_ledger')) {
+        return res.status(503).json({
+          error: 'Server reward ledger migration is not applied',
+          trustModel: 'unavailable',
+        });
+      }
+      console.error('[PLAY REWARDS SUMMARY ERROR]:', error.message);
+      return res.status(500).json({ error: 'Failed to load server reward summary' });
+    }
+
+    let serverDerivedXp = 0;
+    let verifiedXp = 0;
+    for (const row of rows || []) {
+      const amount = Math.max(0, Math.round(Number(row?.reward_xp) || 0));
+      serverDerivedXp += amount;
+      if (row?.verified) verifiedXp += amount;
+    }
+
+    return res.json({
+      userId: authedUserId,
+      serverDerivedXp,
+      verifiedXp,
+      entriesCount: (rows || []).length,
+      clientStateAuthoritative: false,
+      trustModel: 'server_ledger_canonical_unverified_scores',
+    });
+  } catch (error) {
+    console.error('[API/PLAY REWARDS SUMMARY ERROR]:', error);
     return res.status(500).json({ error: 'Internal Server Error' });
   }
 });

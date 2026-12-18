@@ -1,0 +1,1022 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "1.0.0",
+  "supportedCardKinds": [
+    "hook",
+    "concept",
+    "flip",
+    "saythis",
+    "quiz",
+    "tryit",
+    "recap"
+  ],
+  "lessons": [
+    {
+      "id": "calm-and-grounded",
+      "title": "Calm and Grounded",
+      "legacyLearnId": null,
+      "legacyTitle": "Calm & Grounded",
+      "topic": "Calm and grounded",
+      "level": "easy",
+      "minutes": 3,
+      "legacyMinutes": 4,
+      "available": false,
+      "playLevelId": "level-calm-grounded",
+      "playLevelNumber": 1,
+      "flashOrder": 13,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Your heart is racing, your hands are shaking, and you have to speak in one minute."
+        },
+        {
+          "kind": "concept",
+          "text": "Slow breathing tells your body it is safe. Relax your shoulders, pause, then start."
+        },
+        {
+          "kind": "flip",
+          "question": "How should you breathe to calm your nerves?",
+          "answer": "Breathe in slowly through your nose, then breathe out even more slowly."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Rush into your first sentence with your shoulders up near your ears.",
+          "say": "Breathe out, drop your shoulders, pause for one second, then begin."
+        },
+        {
+          "kind": "quiz",
+          "question": "What does slow breathing do?",
+          "options": [
+            "It tells your body you are safe and calms your nerves.",
+            "It makes you speak faster.",
+            "It hides your voice."
+          ],
+          "answerIndex": 0
+        },
+        {
+          "kind": "tryit",
+          "task": "Take 3 slow breaths, drop your shoulders, sit or stand tall, then say your name out loud."
+        },
+        {
+          "kind": "recap",
+          "text": "Breathe, drop your shoulders, pause, reset your posture."
+        }
+      ]
+    },
+    {
+      "id": "build-your-confidence",
+      "title": "Build Your Confidence",
+      "legacyLearnId": null,
+      "legacyTitle": "Build Your Confidence",
+      "topic": "Build your confidence",
+      "level": "easy",
+      "minutes": 3,
+      "legacyMinutes": 5,
+      "available": false,
+      "playLevelId": "level-build-confidence",
+      "playLevelNumber": 2,
+      "flashOrder": 14,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You know your topic well, but you still do not feel confident."
+        },
+        {
+          "kind": "concept",
+          "text": "Confidence is built, not born. It grows from doing, seeing others like you succeed, honest feedback, calm nerves and reflection."
+        },
+        {
+          "kind": "flip",
+          "question": "What are the 5 sources of confidence?",
+          "answer": "Mastery experience, seeing others like you succeed, specific honest feedback, managing nerves, and reflection."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"I am bad at speaking. I will mess up.\"",
+          "say": "\"I have prepared. I can do this, and I get better every time.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "Which one is a mastery experience?",
+          "options": [
+            "Watching a video about speaking.",
+            "Giving a short talk and getting through it.",
+            "Hoping you feel brave."
+          ],
+          "answerIndex": 1
+        },
+        {
+          "kind": "tryit",
+          "task": "Make eye contact with one person, use your hands, and say 3 good things about yourself out loud. Then picture yourself as an expert."
+        },
+        {
+          "kind": "recap",
+          "text": "Eye contact, hands, positive self-talk, picture yourself as an expert. Confidence grows from doing."
+        }
+      ]
+    },
+    {
+      "id": "tongue-twisters",
+      "title": "Tongue Twisters",
+      "legacyLearnId": null,
+      "legacyTitle": "Tongue Twisters",
+      "topic": "Tongue twisters / articulation",
+      "level": "easy",
+      "minutes": 3,
+      "legacyMinutes": 3,
+      "available": false,
+      "playLevelId": "level-1",
+      "playLevelNumber": 3,
+      "flashOrder": 1,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Your first sentence sounds mumbled, and the rest of the talk never recovers."
+        },
+        {
+          "kind": "concept",
+          "text": "Warm up your tongue before you speak, just like you stretch before a run."
+        },
+        {
+          "kind": "flip",
+          "question": "How many times do you repeat each twister?",
+          "answer": "5 times. Start slow, then get faster."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Walk into a presentation cold.",
+          "say": "Say \"Unique New York\" 5 times first."
+        },
+        {
+          "kind": "quiz",
+          "question": "Why do tongue twisters help?",
+          "options": [
+            "They make your voice louder.",
+            "They activate the muscles of your tongue.",
+            "They teach grammar."
+          ],
+          "answerIndex": 1
+        },
+        {
+          "kind": "tryit",
+          "task": "Say \"Red lorry, yellow lorry\" 5 times, getting faster without slipping."
+        },
+        {
+          "kind": "recap",
+          "text": "Warm up, then speak. Twisters: Unique New York, Red lorry yellow lorry, I scream you scream we all scream for ice cream."
+        }
+      ]
+    },
+    {
+      "id": "seven-cs",
+      "title": "The 7 Cs of Communication",
+      "legacyLearnId": null,
+      "legacyTitle": "The 7 Cs of Communication",
+      "topic": "The 7 Cs of communication",
+      "level": "easy",
+      "minutes": 3,
+      "legacyMinutes": 5,
+      "available": false,
+      "playLevelId": "level-2",
+      "playLevelNumber": 4,
+      "flashOrder": 2,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You explained everything, and the listener is still confused."
+        },
+        {
+          "kind": "concept",
+          "text": "Completeness, Conciseness, Consideration, Clarity, Concreteness, Courtesy, Correctness. Check your message against all 7."
+        },
+        {
+          "kind": "flip",
+          "question": "Which C means giving facts and examples instead of vague words?",
+          "answer": "Concreteness."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"Send it sometime.\"",
+          "say": "\"Please send the report by 5 pm today. Thank you.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "Which C is missing in \"Give me the notes now\"?",
+          "options": [
+            "Courtesy.",
+            "Correctness.",
+            "Concreteness."
+          ],
+          "answerIndex": 0
+        },
+        {
+          "kind": "tryit",
+          "task": "Take a message you wrote today and find one C you can improve."
+        },
+        {
+          "kind": "recap",
+          "text": "The 7 Cs are your checklist before you speak or write."
+        }
+      ]
+    },
+    {
+      "id": "starting-a-conversation",
+      "title": "Starting a Conversation",
+      "legacyLearnId": null,
+      "legacyTitle": "Starting a Conversation",
+      "topic": "Starting a conversation",
+      "level": "easy",
+      "minutes": 3,
+      "legacyMinutes": 5,
+      "available": false,
+      "playLevelId": "level-3",
+      "playLevelNumber": 5,
+      "flashOrder": 3,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You said \"hi\", and then you had nothing to say."
+        },
+        {
+          "kind": "concept",
+          "text": "Skip the boring small talk. Find something you both share, then build on it."
+        },
+        {
+          "kind": "flip",
+          "question": "What is a \"me-too\"?",
+          "answer": "Something you and the other person both have in common, like the same class or hobby."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"Nice shirt.\"",
+          "say": "\"You have a really warm smile. It made me feel comfortable.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "Which is the best opener?",
+          "options": [
+            "\"What are your marks?\"",
+            "\"This room is so cold, how do you stay focused here?\"",
+            "\"What is your salary?\""
+          ],
+          "answerIndex": 1
+        },
+        {
+          "kind": "tryit",
+          "task": "Start a chat with one new person today. Find one me-too and give one unique compliment."
+        },
+        {
+          "kind": "recap",
+          "text": "Me-too, unique compliment, ask an opinion, and be present with eye contact."
+        }
+      ]
+    },
+    {
+      "id": "eye-contact-body-language",
+      "title": "Eye Contact and Body Language",
+      "legacyLearnId": "posture-and-body-language",
+      "legacyTitle": "Eye Contact & Body Language",
+      "topic": "Eye contact and body language",
+      "level": "medium",
+      "minutes": 3,
+      "legacyMinutes": 6,
+      "available": true,
+      "playLevelId": "level-4",
+      "playLevelNumber": 6,
+      "flashOrder": 4,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Your words say confident, but your body says nervous."
+        },
+        {
+          "kind": "concept",
+          "text": "Body language shows what people really feel, and helps you understand what they want to say."
+        },
+        {
+          "kind": "flip",
+          "question": "Where do your eyes go when you speak to a group?",
+          "answer": "Right, left, and center, so everyone feels included."
+        },
+        {
+          "kind": "flip",
+          "question": "Why does eye contact matter?",
+          "answer": "It builds trust. People believe you more when you look at them."
+        },
+        {
+          "kind": "flip",
+          "question": "What are common slouch mistakes?",
+          "answer": "Rounded shoulders, head pushed forward, and leaning on the desk. Fix it: spine straight, shoulders down."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Look at the floor, hide your hands, fidget.",
+          "say": "Spine straight, hands visible, face relaxed."
+        },
+        {
+          "kind": "quiz",
+          "question": "Which one is a power posture?",
+          "options": [
+            "Slouching with hands in pockets.",
+            "Spine straight, hands moving and visible.",
+            "Arms crossed tightly."
+          ],
+          "answerIndex": 1
+        },
+        {
+          "kind": "tryit",
+          "task": "Record a 30-second video of yourself speaking. Check your spine, hands, face and eyes."
+        },
+        {
+          "kind": "recap",
+          "text": "Spine, hands, face, eyes."
+        }
+      ]
+    },
+    {
+      "id": "voice-3p",
+      "title": "Voice 3P: Pitch, Pace, Pause",
+      "legacyLearnId": "voice-energy-and-volume",
+      "legacyTitle": "Voice 3P — Pitch, Pace & Pause",
+      "topic": "Voice 3P (pitch, pace, pause)",
+      "level": "medium",
+      "minutes": 3,
+      "legacyMinutes": 8,
+      "available": true,
+      "playLevelId": "level-5",
+      "playLevelNumber": 7,
+      "flashOrder": 5,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Same words, different voice, completely different result."
+        },
+        {
+          "kind": "concept",
+          "text": "3P = Pitch (high or low), Pace (speed), Pause (silence)."
+        },
+        {
+          "kind": "flip",
+          "question": "What does Pitch mean?",
+          "answer": "How high or low your voice sounds."
+        },
+        {
+          "kind": "flip",
+          "question": "How do you add energy to your voice?",
+          "answer": "Use more volume on key words and smile while you speak. People can hear a smile in your voice."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Speak in one flat tone at full speed.",
+          "say": "Change your pitch, slow down on key words, and pause after them."
+        },
+        {
+          "kind": "quiz",
+          "question": "What does a pause do?",
+          "options": [
+            "Wastes time.",
+            "Lets your key point sink in.",
+            "Shows you forgot."
+          ],
+          "answerIndex": 1
+        },
+        {
+          "kind": "tryit",
+          "task": "Read a paragraph aloud, record it, and check your 3P."
+        },
+        {
+          "kind": "recap",
+          "text": "Pitch, Pace, Pause. Record yourself and fix one P at a time."
+        }
+      ]
+    },
+    {
+      "id": "prep-structure",
+      "title": "PREP: Structure Your Answer",
+      "legacyLearnId": "structuring-your-thoughts",
+      "legacyTitle": "PREP — Structure Your Answer",
+      "topic": "Structuring your thoughts",
+      "level": "medium",
+      "minutes": 3,
+      "legacyMinutes": 10,
+      "available": true,
+      "playLevelId": "level-6",
+      "playLevelNumber": 8,
+      "flashOrder": 6,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Your answer was good, but nobody followed it."
+        },
+        {
+          "kind": "concept",
+          "text": "PREP = Point, Reason, Example."
+        },
+        {
+          "kind": "flip",
+          "question": "What comes first in PREP?",
+          "answer": "Your main point, before any explanation."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Explain for two minutes before the point.",
+          "say": "\"I'd choose React. It's faster to build UI, like Compose. For example, my first project used it.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "What comes right after the Point?",
+          "options": [
+            "Example.",
+            "Reason.",
+            "Thank you."
+          ],
+          "answerIndex": 1
+        },
+        {
+          "kind": "tryit",
+          "task": "Answer \"Why this course?\" in 3 sentences using PREP."
+        },
+        {
+          "kind": "recap",
+          "text": "Point, Reason, Example. Start strong, end strong, don't over-explain."
+        }
+      ]
+    },
+    {
+      "id": "listen-like-a-pro",
+      "title": "Listen Like a Pro",
+      "legacyLearnId": null,
+      "legacyTitle": "Listen Like a Pro",
+      "topic": "Listening like a pro",
+      "level": "medium",
+      "minutes": 3,
+      "legacyMinutes": 6,
+      "available": false,
+      "playLevelId": "level-7",
+      "playLevelNumber": 9,
+      "flashOrder": 7,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You were waiting for your turn to talk, not listening."
+        },
+        {
+          "kind": "concept",
+          "text": "Listen to the feeling behind the words (empathy). Use their name, echo them, and see things from their level."
+        },
+        {
+          "kind": "flip",
+          "question": "What is echoing?",
+          "answer": "Repeat their last word or phrase, then add your own thought."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"Okay, but listen to me.\"",
+          "say": "Them: \"I'm so stressed about exams.\" You: \"Stressed about exams... which subject worries you most?\""
+        },
+        {
+          "kind": "quiz",
+          "question": "What is the sweetest sound to anyone?",
+          "options": [
+            "Their own name.",
+            "Your opinion.",
+            "A long story."
+          ],
+          "answerIndex": 0
+        },
+        {
+          "kind": "tryit",
+          "task": "In your next chat, echo one phrase and use their name once."
+        },
+        {
+          "kind": "recap",
+          "text": "Empathy, name, echo, level down."
+        }
+      ]
+    },
+    {
+      "id": "five-habits-to-stop",
+      "title": "Five Habits to Stop",
+      "legacyLearnId": "habits-to-stop",
+      "legacyTitle": "Five Habits to Stop",
+      "topic": "Habits to stop",
+      "level": "medium",
+      "minutes": 3,
+      "legacyMinutes": 5,
+      "available": true,
+      "playLevelId": "level-8",
+      "playLevelNumber": 10,
+      "flashOrder": 8,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Five small habits are making you look less confident."
+        },
+        {
+          "kind": "concept",
+          "text": "Stop over-explaining, fidgeting, asking permission, avoiding hard conversations, and being inconsistent."
+        },
+        {
+          "kind": "flip",
+          "question": "What do you do instead of asking permission?",
+          "answer": "State what you want with confidence."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"Is it okay if I maybe say something?\"",
+          "say": "\"I'd like to share an idea.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "Which one is over-explaining?",
+          "options": [
+            "A one-line answer.",
+            "Five minutes of backstory for a yes or no question.",
+            "A short example."
+          ],
+          "answerIndex": 1
+        },
+        {
+          "kind": "tryit",
+          "task": "Pick one of the 5 habits and avoid it for a whole day."
+        },
+        {
+          "kind": "recap",
+          "text": "Fix one habit a week."
+        }
+      ]
+    },
+    {
+      "id": "clean-speech",
+      "title": "Clean Speech",
+      "legacyLearnId": null,
+      "legacyTitle": "Clean Speech",
+      "topic": "Clean speech",
+      "level": "medium",
+      "minutes": 3,
+      "legacyMinutes": 5,
+      "available": false,
+      "playLevelId": "level-clean-speech",
+      "playLevelNumber": 11,
+      "flashOrder": 15,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You said \"um\" and \"like\" so many times that your message got lost."
+        },
+        {
+          "kind": "concept",
+          "text": "Fillers show up when your brain needs time to think. Give it that time with a silent pause."
+        },
+        {
+          "kind": "flip",
+          "question": "Why do filler words happen?",
+          "answer": "Your mind is searching for the next word, and silence feels scary."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"So, um, like, you know, we should...\"",
+          "say": "\"We should... (pause) start now.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "What should you do instead of saying a filler?",
+          "options": [
+            "Speak faster.",
+            "Say another filler.",
+            "Pause silently."
+          ],
+          "answerIndex": 2
+        },
+        {
+          "kind": "tryit",
+          "task": "Speak for 30 seconds about your day. Every time you want to say a filler, pause instead."
+        },
+        {
+          "kind": "recap",
+          "text": "Think, pause, speak. Silence sounds confident."
+        }
+      ]
+    },
+    {
+      "id": "steady-pace",
+      "title": "Steady Pace",
+      "legacyLearnId": null,
+      "legacyTitle": "Steady Pace",
+      "topic": "Steady pace",
+      "level": "medium",
+      "minutes": 3,
+      "legacyMinutes": 5,
+      "available": false,
+      "playLevelId": "level-steady-pace",
+      "playLevelNumber": 12,
+      "flashOrder": 16,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You spoke so fast that nobody could keep up, or so slow that they lost interest."
+        },
+        {
+          "kind": "concept",
+          "text": "A good speaking speed is about 130 to 170 words per minute. Slow down and pause on key points."
+        },
+        {
+          "kind": "flip",
+          "question": "What is the ideal speaking pace?",
+          "answer": "130 to 170 words per minute."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Rush through every sentence at the same speed.",
+          "say": "Keep a steady pace, then slow down and pause on your key point."
+        },
+        {
+          "kind": "quiz",
+          "question": "Which speed is in the good zone?",
+          "options": [
+            "About 150 words per minute.",
+            "About 250 words per minute.",
+            "About 60 words per minute."
+          ],
+          "answerIndex": 0
+        },
+        {
+          "kind": "tryit",
+          "task": "Read one paragraph aloud for 1 minute. Count the words and check if you are between 130 and 170."
+        },
+        {
+          "kind": "recap",
+          "text": "130 to 170 words per minute. Pause on key points."
+        }
+      ]
+    },
+    {
+      "id": "storytelling-car",
+      "title": "Storytelling with CAR",
+      "legacyLearnId": "storytelling-with-car",
+      "legacyTitle": "Storytelling with CAR",
+      "topic": "Storytelling with CAR",
+      "level": "hard",
+      "minutes": 3,
+      "legacyMinutes": 7,
+      "available": false,
+      "playLevelId": "level-9",
+      "playLevelNumber": 13,
+      "flashOrder": 9,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Your story was long, and nobody remembers the point."
+        },
+        {
+          "kind": "concept",
+          "text": "CAR = Conflict, Action, Result."
+        },
+        {
+          "kind": "flip",
+          "question": "What does a good story start with?",
+          "answer": "The conflict, the problem you faced."
+        },
+        {
+          "kind": "flip",
+          "question": "What is STAR?",
+          "answer": "The interview version of CAR: Situation, Task, Action, Result."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Start with 5 minutes of background.",
+          "say": "\"Our app crashed before the demo. I debugged it all night. It ran perfectly the next morning.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "Which line is the Result?",
+          "options": [
+            "\"The app crashed.\"",
+            "\"I fixed the bug.\"",
+            "\"The demo went smoothly.\""
+          ],
+          "answerIndex": 2
+        },
+        {
+          "kind": "tryit",
+          "task": "Tell a 30-second CAR story from one of your own projects."
+        },
+        {
+          "kind": "recap",
+          "text": "Conflict, Action, Result. One of each, keep it short."
+        }
+      ]
+    },
+    {
+      "id": "using-humor",
+      "title": "Using Humor",
+      "legacyLearnId": "tone-and-expression",
+      "legacyTitle": "Using Humor",
+      "topic": "Using humor",
+      "level": "hard",
+      "minutes": 3,
+      "legacyMinutes": 6,
+      "available": true,
+      "playLevelId": "level-10",
+      "playLevelNumber": 14,
+      "flashOrder": 10,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Everyone respected the serious speaker, but remembered the funny one."
+        },
+        {
+          "kind": "concept",
+          "text": "In a normal conversation, switch to a light, funny moment at the right time."
+        },
+        {
+          "kind": "flip",
+          "question": "What should humor never do?",
+          "answer": "Make fun of the other person."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Joke at someone's expense.",
+          "say": "\"I debugged for 3 hours and found a missing semicolon. We're best friends now.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "When should you hold back humor?",
+          "options": [
+            "When the mood is serious.",
+            "When everyone is smiling.",
+            "While telling a story."
+          ],
+          "answerIndex": 0
+        },
+        {
+          "kind": "tryit",
+          "task": "Add one funny line to a story you already tell."
+        },
+        {
+          "kind": "recap",
+          "text": "Read the room, keep it light, joke about yourself."
+        }
+      ]
+    },
+    {
+      "id": "staying-calm-in-conflict",
+      "title": "Staying Calm in Conflict",
+      "legacyLearnId": null,
+      "legacyTitle": "Staying Calm in Conflict",
+      "topic": "Staying calm in conflict",
+      "level": "hard",
+      "minutes": 3,
+      "legacyMinutes": 7,
+      "available": false,
+      "playLevelId": "level-11",
+      "playLevelNumber": 15,
+      "flashOrder": 11,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Someone said something rude, and you replied before thinking."
+        },
+        {
+          "kind": "concept",
+          "text": "No react, give respond. 4P = Pause, Process, Plan, Proceed."
+        },
+        {
+          "kind": "flip",
+          "question": "What is the broken record technique?",
+          "answer": "Calmly repeat the thing you are serious about, instead of using bad words."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"You always do this!\"",
+          "say": "\"I need the work done by Friday.\" Repeat it calmly if needed."
+        },
+        {
+          "kind": "quiz",
+          "question": "What is the first step of 4P?",
+          "options": [
+            "Proceed.",
+            "Pause.",
+            "Plan."
+          ],
+          "answerIndex": 1
+        },
+        {
+          "kind": "tryit",
+          "task": "Next time you feel annoyed, take one breath before you reply."
+        },
+        {
+          "kind": "recap",
+          "text": "Pause, Process, Plan, Proceed. No react, give respond."
+        }
+      ]
+    },
+    {
+      "id": "thinking-fast-under-pressure",
+      "title": "Thinking Fast Under Pressure",
+      "legacyLearnId": null,
+      "legacyTitle": "Thinking Fast Under Pressure",
+      "topic": "Thinking fast under pressure",
+      "level": "hard",
+      "minutes": 3,
+      "legacyMinutes": 8,
+      "available": false,
+      "playLevelId": "level-12",
+      "playLevelNumber": 16,
+      "flashOrder": 12,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Someone asks a surprise question, and your mind goes blank."
+        },
+        {
+          "kind": "concept",
+          "text": "Take a 3-second clarity pause. Then use the 3-2-1 rule: 3 steps, 2 types, 1 thing."
+        },
+        {
+          "kind": "flip",
+          "question": "What do you do in the first 3 seconds?",
+          "answer": "Pause, and find one solid point."
+        },
+        {
+          "kind": "flip",
+          "question": "How do you handle a curveball question?",
+          "answer": "Pause, breathe, then answer in 3 points."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"Uhh, umm, I don't know...\"",
+          "say": "(pause) \"There are 2 types. First...\""
+        },
+        {
+          "kind": "quiz",
+          "question": "What is the best daily practice?",
+          "options": [
+            "Speak for 2 minutes on a random topic.",
+            "Read silently.",
+            "Avoid questions."
+          ],
+          "answerIndex": 0
+        },
+        {
+          "kind": "tryit",
+          "task": "Pick a random topic (chai, rain, your phone) and speak on it for 2 minutes."
+        },
+        {
+          "kind": "recap",
+          "text": "3-second pause, then 3-2-1. Practice 2 minutes daily."
+        }
+      ]
+    },
+    {
+      "id": "pitch-command",
+      "title": "Pitch Command",
+      "legacyLearnId": null,
+      "legacyTitle": "Pitch Command",
+      "topic": "Pitch command",
+      "level": "hard",
+      "minutes": 3,
+      "legacyMinutes": 6,
+      "available": false,
+      "playLevelId": "level-pitch-command",
+      "playLevelNumber": 17,
+      "flashOrder": 17,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You get 30 seconds with someone important, and you ramble."
+        },
+        {
+          "kind": "concept",
+          "text": "An elevator pitch has 4 parts: Who you are, What you do, Why it matters, and your Ask."
+        },
+        {
+          "kind": "flip",
+          "question": "What is the last part of an elevator pitch?",
+          "answer": "The ask: what you want the listener to do next."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"Um, I do many things, so, yeah...\"",
+          "say": "\"I'm Anjali, a developer. I build learning apps that help students speak with confidence. Can I show you a demo?\""
+        },
+        {
+          "kind": "quiz",
+          "question": "What does the Ask mean in a pitch?",
+          "options": [
+            "Your life story.",
+            "Questions the listener asks you.",
+            "What you want them to do next."
+          ],
+          "answerIndex": 2
+        },
+        {
+          "kind": "tryit",
+          "task": "Write your 4-part pitch and say it out loud in 30 seconds."
+        },
+        {
+          "kind": "recap",
+          "text": "Who, What, Why, Ask. Keep it under 30 seconds."
+        }
+      ]
+    },
+    {
+      "id": "full-command",
+      "title": "Full Command",
+      "legacyLearnId": null,
+      "legacyTitle": "Full Command",
+      "topic": "Full command",
+      "level": "hard",
+      "minutes": 3,
+      "legacyMinutes": 10,
+      "available": false,
+      "playLevelId": "level-full-command",
+      "playLevelNumber": 18,
+      "flashOrder": 18,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You knew the answers, but the interview still felt shaky."
+        },
+        {
+          "kind": "concept",
+          "text": "A strong interview has 3 things: a great first impression, a clear structure, and a strong close."
+        },
+        {
+          "kind": "flip",
+          "question": "What are the 3 parts of a strong interview?",
+          "answer": "First impression, structure, strong close."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Mumble your hello, ramble, and end with \"That's all, I guess.\"",
+          "say": "Smile and greet clearly, answer with PREP, and end with \"Thank you. I'm excited about this role.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "Which one is a strong close?",
+          "options": [
+            "\"Thank you. I'm excited to contribute to this team.\"",
+            "\"I think that's it, sorry.\"",
+            "Silence and looking away."
+          ],
+          "answerIndex": 0
+        },
+        {
+          "kind": "tryit",
+          "task": "Do a 1-minute mock interview: greet, answer one question with PREP, then close."
+        },
+        {
+          "kind": "recap",
+          "text": "First impression, structure, strong close."
+        }
+      ]
+    }
+  ],
+  "legacyRouteAliases": [
+    {
+      "legacyId": "posture-and-body-language",
+      "canonicalId": "eye-contact-body-language",
+      "routePath": "/learn/posture-and-body-language"
+    },
+    {
+      "legacyId": "voice-energy-and-volume",
+      "canonicalId": "voice-3p",
+      "routePath": "/learn/voice-energy-and-volume"
+    },
+    {
+      "legacyId": "structuring-your-thoughts",
+      "canonicalId": "prep-structure",
+      "routePath": "/learn/structuring-your-thoughts"
+    },
+    {
+      "legacyId": "habits-to-stop",
+      "canonicalId": "five-habits-to-stop",
+      "routePath": null
+    },
+    {
+      "legacyId": "storytelling-with-car",
+      "canonicalId": "storytelling-car",
+      "routePath": null
+    },
+    {
+      "legacyId": "tone-and-expression",
+      "canonicalId": "using-humor",
+      "routePath": "/learn/tone-and-expression"
+    }
+  ],
+  "standaloneLegacyRoutes": [
+    {
+      "routeId": "cutting-filler-words",
+      "routePath": "/learn/cutting-filler-words",
+      "topic": "Cutting filler words",
+      "relatedCanonicalId": "clean-speech"
+    },
+    {
+      "routeId": "finding-your-pace",
+      "routePath": "/learn/finding-your-pace",
+      "topic": "Finding your pace",
+      "relatedCanonicalId": "steady-pace"
+    }
+  ]
+}

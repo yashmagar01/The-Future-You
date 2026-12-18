@@ -374,6 +374,13 @@ fun LessonPlayerScreen(
                                                 }
                                             )
                                         }
+                                        is LessonCard.Unsupported -> {
+                                            Text(
+                                                text = currentCard.fallbackText,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
                                     }
                                 }
 

@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "1.0.0",
+  "playerRanks": [
+    {
+      "level": 1,
+      "title": "Novice Speaker",
+      "emoji": "🌱",
+      "minXp": 0,
+      "maxXp": 100,
+      "perk": "Unlocks Core Video Analysis",
+      "description": "Starting the journey to overcome camera shyness and find your natural speaking voice.",
+      "color": "from-emerald-400 to-green-600"
+    },
+    {
+      "level": 2,
+      "title": "Vocal Explorer",
+      "emoji": "🗣️",
+      "minXp": 100,
+      "maxXp": 250,
+      "perk": "Unlocks Tone & Emotional Presence Breakdown",
+      "description": "Developing comfort speaking on camera and observing your voice tonality.",
+      "color": "from-teal-400 to-emerald-600"
+    },
+    {
+      "level": 3,
+      "title": "Articulate Apprentice",
+      "emoji": "🎤",
+      "minXp": 250,
+      "maxXp": 450,
+      "perk": "Unlocks Filler Word Heatmap",
+      "description": "Consciously trimming filler words and structuring thoughts before speaking.",
+      "color": "from-cyan-400 to-blue-600"
+    },
+    {
+      "level": 4,
+      "title": "Poised Communicator",
+      "emoji": "🎙️",
+      "minXp": 450,
+      "maxXp": 700,
+      "perk": "Unlocks Posture & Eye Contact Tracking",
+      "description": "Mastering posture, steady eye contact, and comfortable pauses.",
+      "color": "from-blue-400 to-indigo-600"
+    },
+    {
+      "level": 5,
+      "title": "Confident Storyteller",
+      "emoji": "📖",
+      "minXp": 700,
+      "maxXp": 1000,
+      "perk": "Unlocks STAR Method Narrative Guide",
+      "description": "Structuring clear narratives that hook listeners and deliver memorable takeaways.",
+      "color": "from-indigo-400 to-purple-600"
+    },
+    {
+      "level": 6,
+      "title": "Dynamic Presenter",
+      "emoji": "✨",
+      "minXp": 1000,
+      "maxXp": 1400,
+      "perk": "Unlocks Pacing & Pitch Modulation Curves",
+      "description": "Modulating energy and pitch dynamically to keep audiences engaged.",
+      "color": "from-purple-400 to-pink-600"
+    },
+    {
+      "level": 7,
+      "title": "Persuasive Speaker",
+      "emoji": "⚡",
+      "minXp": 1400,
+      "maxXp": 1900,
+      "perk": "Unlocks Audience Persuasion Index",
+      "description": "Delivering persuasive arguments that move listeners to action.",
+      "color": "from-amber-400 to-orange-600"
+    },
+    {
+      "level": 8,
+      "title": "Stage Commander",
+      "emoji": "🎯",
+      "minXp": 1900,
+      "maxXp": 2500,
+      "perk": "Unlocks Impromptu Pressure Drills",
+      "description": "Effortlessly speaking off-the-cuff with zero preparation under pressure.",
+      "color": "from-orange-400 to-red-600"
+    },
+    {
+      "level": 9,
+      "title": "Charismatic Orator",
+      "emoji": "🔥",
+      "minXp": 2500,
+      "maxXp": 3300,
+      "perk": "Unlocks Executive Presence Benchmark",
+      "description": "Radiating executive presence, genuine warmth, and quiet authority.",
+      "color": "from-rose-500 to-red-700"
+    },
+    {
+      "level": 10,
+      "title": "The Future You",
+      "emoji": "👑",
+      "minXp": 3300,
+      "maxXp": 5000,
+      "perk": "Grandmaster Orator — All Insights & Badges Unlocked",
+      "description": "You speak with unshakeable confidence, clarity, and authenticity.",
+      "color": "from-amber-300 via-yellow-500 to-amber-600"
+    }
+  ],
+  "streakMultipliers": [
+    {
+      "minDays": 7,
+      "multiplier": 1.2,
+      "label": "+20% XP bonus"
+    },
+    {
+      "minDays": 3,
+      "multiplier": 1.1,
+      "label": "+10% XP bonus"
+    },
+    {
+      "minDays": 0,
+      "multiplier": 1,
+      "label": "No streak bonus yet"
+    }
+  ],
+  "milestoneBadges": {
+    "zeroFillersBadgeId": "badge-zero-fillers",
+    "zeroFillersMinScore": 95,
+    "questCompleteBadgeId": "badge-quest-complete"
+  }
+}

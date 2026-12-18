@@ -12,7 +12,12 @@ enum class PlayTaskType(val key: String) {
     STORYTELLING("storytelling"),
     HUMOR("humor"),
     COMPOSURE("composure"),
-    PRESSURE("pressure")
+    PRESSURE("pressure");
+
+    companion object {
+        fun fromKeyOrNull(raw: String?): PlayTaskType? =
+            entries.firstOrNull { it.key.equals(raw, ignoreCase = true) }
+    }
 }
 
 enum class GameKind(val key: String, val label: String) {
@@ -25,13 +30,28 @@ enum class GameKind(val key: String, val label: String) {
     LISTENING_QUIZ("listening_quiz", "Listening quiz"),
     FILLER_HUNT("filler_hunt", "Filler hunt"),
     BREATHING("breathing", "Breathing game"),
-    CURVEBALL("curveball", "Curveball challenge")
+    CURVEBALL("curveball", "Curveball challenge"),
+    UNSUPPORTED("unsupported", "Guided practice");
+
+    companion object {
+        fun fromKeyOrNull(raw: String?): GameKind? =
+            entries.firstOrNull { it != UNSUPPORTED && it.key.equals(raw, ignoreCase = true) }
+    }
 }
 
 enum class CameraMode {
     NONE,
     LIVE,
-    RECORD
+    RECORD;
+
+    companion object {
+        fun fromKeyOrNull(raw: String?): CameraMode? = when (raw?.lowercase()) {
+            "none" -> NONE
+            "live" -> LIVE
+            "record" -> RECORD
+            else -> null
+        }
+    }
 }
 
 data class QuizItem(
@@ -74,7 +94,9 @@ data class PlayGame(
     val emotions: List<String> = emptyList(),
     val topics: List<String> = emptyList(),
     val challenges: List<String> = emptyList(),
-    val howToPlay: String = ""
+    val howToPlay: String = "",
+    val rawKind: String = kind.key,
+    val isSupported: Boolean = kind != GameKind.UNSUPPORTED
 )
 
 data class PlayGuide(

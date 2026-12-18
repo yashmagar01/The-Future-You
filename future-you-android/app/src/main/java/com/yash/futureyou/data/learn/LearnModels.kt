@@ -3,7 +3,16 @@ package com.yash.futureyou.data.learn
 enum class LessonLevel(val label: String) {
     EASY("Easy"),
     MEDIUM("Medium"),
-    HARD("Hard")
+    HARD("Hard");
+
+    companion object {
+        fun fromKey(raw: String): LessonLevel = when (raw.lowercase()) {
+            "easy" -> EASY
+            "medium" -> MEDIUM
+            "hard" -> HARD
+            else -> EASY
+        }
+    }
 }
 
 sealed class LessonCard(val kindLabel: String) {
@@ -18,6 +27,7 @@ sealed class LessonCard(val kindLabel: String) {
     ) : LessonCard("Quick quiz")
     data class TryIt(val task: String) : LessonCard("Try it now")
     data class Recap(val text: String) : LessonCard("Remember")
+    data class Unsupported(val rawKind: String, val fallbackText: String) : LessonCard("Lesson note")
 }
 
 data class FlashLesson(

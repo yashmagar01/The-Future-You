@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "1.0.0",
+  "voice": {
+    "rmsThreshold": 0.02,
+    "fillerWords": [
+      "um",
+      "uh",
+      "like",
+      "basically",
+      "so",
+      "you",
+      "know",
+      "actually",
+      "literally",
+      "right"
+    ]
+  },
+  "stars": {
+    "oneStarDelta": 0,
+    "twoStarDelta": 8,
+    "threeStarDelta": 15
+  },
+  "breakdown": {
+    "minTargetSeconds": 8,
+    "maxTargetSeconds": 120,
+    "warmupWeight": 50,
+    "speakingWeight": 30,
+    "challengesWeight": 20,
+    "lowSpeakingPromptRatio": 0.6,
+    "defaultPostureCheckpointCount": 4
+  },
+  "quiz": {
+    "timerSeconds": 8,
+    "lives": 3,
+    "baseWeight": 0.88,
+    "maxStreakBonus": 10,
+    "streakBonusPerHit": 2,
+    "maxPointsBonus": 6,
+    "pointsPerBonusStep": 40
+  },
+  "xp": {
+    "replayStarImprovementMultiplier": 0.2,
+    "replayScoreImprovementMultiplier": 0.1,
+    "dailyReflectionBaseXp": 50,
+    "dailyReflectionScoreBonusThreshold": 80,
+    "dailyReflectionScoreBonusMultiplier": 1.5,
+    "zeroFillersScoreThreshold": 95
+  }
+}

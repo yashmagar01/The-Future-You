@@ -126,6 +126,12 @@ android {
         buildConfig = true
         viewBinding = true
     }
+
+    sourceSets {
+        getByName("test") {
+            resources.srcDir("src/main/assets")
+        }
+    }
 }
 
 dependencies {

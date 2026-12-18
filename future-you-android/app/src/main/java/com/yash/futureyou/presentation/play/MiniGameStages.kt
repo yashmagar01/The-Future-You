@@ -168,6 +168,17 @@ fun MiniGameStageRouter(
                 topics = game.topics,
                 onFinish = onFinish
             )
+            GameKind.UNSUPPORTED -> {
+                val promptLines = when {
+                    game.phrases.isNotEmpty() -> game.phrases
+                    !game.prompt.isNullOrBlank() -> listOf(game.prompt)
+                    else -> listOf(level.prompt)
+                }
+                KaraokeStage(
+                    phrases = promptLines,
+                    onFinish = onFinish
+                )
+            }
         }
     }
 }

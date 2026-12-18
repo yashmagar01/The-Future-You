@@ -2,6 +2,7 @@ package com.yash.futureyou
 
 import android.app.Application
 import com.yash.futureyou.data.repository.RecordingSyncRepository
+import com.yash.futureyou.data.sharedcontent.SharedContentCatalog
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ class FutureYouApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        SharedContentCatalog.initialize(this)
         applicationScope.launch {
             runCatching {
                 recordingSyncRepository.retryPendingRecordings()

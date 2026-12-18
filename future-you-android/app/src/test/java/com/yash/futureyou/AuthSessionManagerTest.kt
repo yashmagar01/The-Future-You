@@ -258,4 +258,25 @@ class AuthSessionManagerTest {
             ioJob.cancel()
         }
     }
+
+    @Test
+    fun freshUnsignedInUserDoesNotMarkSessionExpired() = runTest {
+        val file = File(tempFolder.newFolder(), "auth_fresh.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { file }
+        val manager = DataStoreAuthSessionManager(
+            dataStore = dataStore,
+            authApi = StubSupabaseAuthApi(),
+            tokenCipher = JvmAesGcmTokenCipher(),
+            ioDispatcher = Dispatchers.IO
+        )
+
+        var threw = false
+        try {
+            manager.getValidAccessToken()
+        } catch (_: AuthExpiredException) {
+            threw = true
+        }
+        assertTrue(threw)
+        assertFalse(manager.sessionState.first().sessionExpired)
+    }
 }

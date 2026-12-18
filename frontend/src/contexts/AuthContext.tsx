@@ -68,6 +68,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
+      options: {
+        redirectTo: `${window.location.origin}/`,
+      },
     });
     
     return { error };

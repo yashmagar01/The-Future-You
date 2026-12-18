@@ -1,423 +1,226 @@
-﻿import { motion } from 'framer-motion';
+﻿import { useEffect, useState } from 'react';
 
-import { Lock, Play, Star, Zap, Bot, Check } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Lock, Play } from 'lucide-react';
+
+import { LevelThumbnail } from './LevelThumbnail';
 
 import {
-
   PLAY_LEVELS,
-
   getLevelStatus,
-
-  getGameCameraLabel,
-
-  getGameKindLabel,
-
-  getLevelGuide,
-
   type PlayLevel,
-
   formatTaskDuration,
-
 } from '@/data/playLevels';
-
 import { usePlay } from '@/contexts/PlayContext';
-
 import { cn } from '@/lib/utils';
-
 import { useToast } from '@/hooks/use-toast';
-
 import { analytics } from '@/lib/analytics';
 
-
-
 interface LevelPathProps {
-
   onSelectLevel: (level: PlayLevel) => void;
-
 }
 
+// Layout constants from the design spec.
+const GAP = 220;
+const DEFAULT_NODE_XS = [90, 250];
+const DEFAULT_PATH_WIDTH = 340;
+const NODE_RADIUS = 44;
+const BASE_SEGMENT_WIDTH = 22;
+const TOP_SEGMENT_WIDTH = 5;
+const CARD_HEIGHT = 120;
 
+// Convert two node points into the cubic-bezier path data.
+function segmentPathD(a: { x: number; y: number }, b: { x: number; y: number }): string {
+  return `M ${a.x} ${a.y} C ${a.x} ${a.y + 120}, ${b.x} ${b.y - 120}, ${b.x} ${b.y}`;
+}
 
-/** Use the level's own category so the badge never contradicts the content. */
-
-const difficultyLabel = (level: PlayLevel) => level.category.split('·')[0].trim();
-
-
+// Track the viewport width so the path geometry can adapt below 700px.
+function useViewportWidth() {
+  const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1024 : window.innerWidth));
+  useEffect(() => {
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return width;
+}
 
 export function LevelPath({ onSelectLevel }: LevelPathProps) {
-
   const { progress } = usePlay();
-
   const { toast } = useToast();
 
-
-
-  const handleSelect = (level: PlayLevel) => {
-
-    const status = getLevelStatus(level, progress);
-
-    if (status.status === 'locked') {
-
+  const handleClick = (level: PlayLevel, status: string) => {
+    if (status === 'locked') {
       toast({
-
-        title: 'Level Locked 🔒',
-
-        description: `Clear Level ${level.level - 1} to unlock "${level.title}".`,
-
-        variant: 'destructive',
-
+        title: 'Level locked',
+        description: `Clear the previous level with ${level.unlockAfterScore}+ to unlock this one.`,
       });
-
+      analytics.track('play_level_locked', { level: level.level, title: level.title });
       return;
-
     }
-
     onSelectLevel(level);
-
-    analytics.trackPlayStarted(level.id, level.level).catch(() => {});
-
   };
 
-
+  // Winding S-shaped path: node x alternates left/right, y runs top to bottom.
+  const viewportWidth = useViewportWidth();
+  const isMobile = viewportWidth < 700;
+  const nodeXS = isMobile ? [40, 100] : DEFAULT_NODE_XS;
+  const pathWidth = isMobile ? 140 : DEFAULT_PATH_WIDTH;
+  const nodePoints = Array.from({ length: PLAY_LEVELS.length }, (_, i) => ({
+    x: nodeXS[i % nodeXS.length],
+    y: 110 + i * GAP,
+  }));
+  const totalHeight = PLAY_LEVELS.length * GAP;
+  const segmentPaths = Array.from({ length: nodePoints.length - 1 }, (_, i) => ({
+    i,
+    d: segmentPathD(nodePoints[i], nodePoints[i + 1]),
+  }));
 
   return (
-
-    <div className="relative max-w-xl mx-auto">
-
-      {/* Vertical connector line behind the path */}
-
+    <div className="relative" style={{ height: totalHeight }}>
+      {/* Path area */}
       <div
-
-        className="absolute left-[23px] top-6 bottom-6 w-px bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-600/30"
-
-        aria-hidden="true"
-
-      />
-
-
-
-      <div>
-
-        {PLAY_LEVELS.map((level, index) => {
-
-          const status = getLevelStatus(level, progress);
-
-          const isDone = status.status === 'completed';
-
-          const isCurrent = status.status === 'available';
-
-          const isLocked = status.status === 'locked';
-
-
-
-          return (
-
-            <div key={level.id} className="relative pb-8 last:pb-0">
-
-              {/* Level node on the path */}
-
-              <div className="absolute left-0 top-1/2 -translate-y-1/2 z-10">
-
-                <motion.div
-
-                  initial={{ scale: 0.4, opacity: 0 }}
-
-                  animate={{ scale: 1, opacity: 1 }}
-
-                  transition={{ delay: 0.06 * index, type: 'spring', stiffness: 260, damping: 16 }}
-
+        className="absolute left-0 top-0"
+        style={{ width: pathWidth, height: totalHeight }}
+      >
+        <svg
+          className="h-full w-full"
+          viewBox={`0 0 ${pathWidth} ${totalHeight}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          {segmentPaths.map(({ i, d }) => {
+            const status = getLevelStatus(PLAY_LEVELS[i], progress).status;
+            const isCompleted = status === 'completed';
+            return (
+              <g key={i}>
+                <path
+                  d={d}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth={BASE_SEGMENT_WIDTH}
+                  strokeLinecap="round"
+                />
+                <path
+                  d={d}
+                  fill="none"
+                  stroke={isCompleted ? '#0F7D63' : '#9DBDD0'}
+                  strokeWidth={TOP_SEGMENT_WIDTH}
+                  strokeDasharray={isCompleted ? undefined : '4 14'}
+                  strokeLinecap="round"
+                />
+              </g>
+            );
+          })}
+          {nodePoints.map((point, i) => {
+            const level = PLAY_LEVELS[i];
+            const status = getLevelStatus(level, progress).status;
+            const isLocked = status === 'locked';
+            const nodeFill = isLocked ? '#FFFFFF' : '#0F7D63';
+            const nodeStroke = isLocked ? '#9DBDD0' : '#B5DDCE';
+            const nodeStrokeWidth = isLocked ? 5 : 16;
+            return (
+              <g key={i}>
+                <circle
+                  cx={point.x}
+                  cy={point.y}
+                  r={NODE_RADIUS}
+                  fill={nodeFill}
+                  stroke={nodeStroke}
+                  strokeWidth={nodeStrokeWidth}
                 >
-
-                  {(() => {
-                    const palettes = [
-                      { ring: 'from-emerald-400 to-teal-500', glow: 'shadow-emerald-200/70', soft: 'from-emerald-50 to-teal-50' },
-                      { ring: 'from-sky-400 to-cyan-500', glow: 'shadow-sky-200/70', soft: 'from-sky-50 to-cyan-50' },
-                      { ring: 'from-amber-400 to-orange-500', glow: 'shadow-amber-200/70', soft: 'from-amber-50 to-orange-50' },
-                      { ring: 'from-violet-400 to-fuchsia-500', glow: 'shadow-violet-200/70', soft: 'from-violet-50 to-fuchsia-50' },
-                      { ring: 'from-rose-400 to-pink-500', glow: 'shadow-rose-200/70', soft: 'from-rose-50 to-pink-50' },
-                      { ring: 'from-lime-400 to-green-500', glow: 'shadow-lime-200/70', soft: 'from-lime-50 to-green-50' },
-                    ];
-                    const p = palettes[index % palettes.length];
-                    return isLocked ? (
-                    <div className={cn('w-14 h-14 rounded-2xl bg-gradient-to-br border border-slate-200 flex items-center justify-center text-2xl opacity-60 grayscale dark:border-border shadow-sm', p.soft)}>
-                      <span className="leading-none">{level.emoji}</span>
-                    </div>
-                  ) : (
-                    <div className="relative">
-                      {isCurrent && <div className={cn('absolute -inset-1.5 rounded-[1.1rem] bg-gradient-to-br opacity-35 animate-pulse', p.ring)} />}
-                      <div className={cn('relative w-14 h-14 rounded-2xl p-[2px] shadow-lg transition-all duration-300 bg-gradient-to-br', p.ring, p.glow)}>
-                        <div className={cn('w-full h-full rounded-[0.9rem] flex items-center justify-center text-2xl', isDone ? 'bg-white/20' : 'bg-white/95 dark:bg-slate-900/80')}>
-                          <span className="leading-none drop-shadow-sm">{level.emoji}</span>
-                        </div>
-                        {isDone && (
-                          <span className="absolute -bottom-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white border-2 border-white shadow-sm">
-                            <Check className="h-3 w-3" />
-                          </span>
-                        )}
-                        {isCurrent && !isDone && (
-                          <span className="absolute -bottom-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-emerald-600 border border-emerald-200 shadow-sm">
-                            <Play className="h-2.5 w-2.5 fill-current ml-0.5" />
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                  })()}
-
-                </motion.div>
-
-              </div>
-
-
-
-              {/* Level card */}
-
-              <div className="pl-14">
-
-                <motion.div
-
-                  initial={{ opacity: 0, y: 12 }}
-
-                  animate={{ opacity: 1, y: 0 }}
-
-                  transition={{ delay: 0.06 * index, duration: 0.35 }}
-
-                  className={cn(
-
-                    'relative overflow-hidden rounded-3xl border p-5 transition-all duration-300',
-
-                    isLocked
-
-                      ? 'bg-slate-50/80 border-slate-200/80 opacity-75 dark:bg-muted/30 dark:border-border/60'
-
-                      : isDone
-
-                        ? 'bg-gradient-to-br from-emerald-50 to-white border-emerald-200/80 shadow-sm dark:from-emerald-950/20 dark:to-card'
-
-                        : 'bg-gradient-to-br from-white via-emerald-50/40 to-teal-50/50 border-emerald-200/70 shadow-md shadow-emerald-100/50 hover:shadow-lg hover:-translate-y-0.5 hover:border-emerald-300 dark:from-card dark:via-emerald-950/10 dark:to-card dark:border-emerald-800/40'
-
-                  )}
-
+                  <title>{`Level ${level.level}${status === 'completed' ? ' (completed)' : ''}`}</title>
+                </circle>
+                <text
+                  x={point.x}
+                  y={point.y}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fill={isLocked ? '#9DBDD0' : '#FFFFFF'}
+                  fontSize={24}
                 >
-
-                  {!isLocked && !isDone && (
-                    <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-400 via-teal-400 to-green-300" />
-                  )}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-start gap-3">
-                        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-50 to-amber-50 shadow-sm border border-emerald-100 text-2xl shrink-0 dark:from-emerald-950/40 dark:to-amber-950/20 dark:border-emerald-800/40">{level.emoji}</span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-bold text-lg leading-tight">Level {level.level}</h3>
-                            {isCurrent && <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-500 text-white">Next mission</span>}
-                            <span className="text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-primary/10 text-primary">{difficultyLabel(level)}</span>
-                            <span className="flex items-center gap-1 text-[11px] font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-full"><Zap className="h-3 w-3" /> +{level.xpReward} XP</span>
-                          </div>
-                          <p className="text-sm font-semibold text-foreground/85 mt-1.5">
-                            {level.title} <span className="text-muted-foreground font-medium">· {level.tagline}</span>
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-
-
-                    {isLocked ? (
-
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground px-3 py-1.5">
-
-                        <Lock className="h-3.5 w-3.5" /> LOCKED
-
-                      </div>
-
-                    ) : (
-
-                      <button
-
-                        type="button"
-
-                        onClick={() => handleSelect(level)}
-
-                        className={cn(
-
-                          'inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold transition-all shrink-0',
-
-                          isDone
-
-                            ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300'
-
-                            : 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-md shadow-emerald-600/20'
-
-                        )}
-
-                      >
-
-                        <Play className="h-3.5 w-3.5" />
-
-                        {isDone ? 'Play again' : 'Start level'}
-
-                      </button>
-
-                    )}
-
-                  </div>
-
-
-
-                  <p className="mt-3 text-sm text-muted-foreground leading-relaxed">{level.prompt}</p>
-
-
-
-                  <div className="mt-3 rounded-2xl border border-amber-200/70 bg-amber-50/60 p-3 dark:border-amber-800/30 dark:bg-amber-950/10">
-
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">
-
-                      🎯 Confidence goal
-
-                    </p>
-
-                    <p className="mt-1 text-xs font-semibold text-foreground/85">{getLevelGuide(level).confidence}</p>
-
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-
-                      <span className="font-bold text-emerald-700">Step 1:</span> {getLevelGuide(level).steps[0]}
-
-                    </p>
-
-                    <p className="mt-0.5 text-[10px] text-muted-foreground">
-
-                      Open the level and Mochi walks you through every step.
-
-                    </p>
-
-                  </div>
-
-
-
-                  {level.game && (
-
-                    <div className="mt-3 flex items-start gap-3 rounded-2xl bg-white/80 border border-emerald-100 p-3.5 dark:bg-emerald-950/20 dark:border-emerald-800/30">
-
-                      <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 shrink-0 dark:bg-emerald-900/50 dark:text-emerald-300">
-                        <Bot className="h-4 w-4" />
-                      </div>
-
-                      <div className="min-w-0">
-
-                        <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-
-                          {getGameKindLabel(level.game.kind)}: {level.game.label}
-
-                        </p>
-
-                        <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{level.game.summary}</p>
-
-                        <p className="text-[11px] font-semibold text-emerald-700/80 mt-1.5 dark:text-emerald-400/90">
-
-                          {getGameCameraLabel(level.game)}
-
-                          {level.game.needsMic && ` · ~${formatTaskDuration(level.game.speakSeconds)} voice`}
-
-                        </p>
-
-                      </div>
-
-                    </div>
-
-                  )}
-
-
-
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-
-                    <span className="text-xs font-semibold text-muted-foreground">Focus:</span>
-
-                    {level.focusMetrics.map((m) => (
-
-                      <span
-
-                        key={m}
-
-                        className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-accent/10 text-accent capitalize"
-
-                      >
-
-                        {m}
-
-                      </span>
-
-                    ))}
-
-                  </div>
-
-
-
-                  <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-
-                    <span>
-
-                      Best score:{' '}
-
-                      <strong className="text-foreground">{status.bestScore > 0 ? status.bestScore : level.unlockAfterScore}+</strong>
-
-                    </span>
-
-                    <div className="flex items-center gap-1.5">
-
-                      {isDone ? (
-
-                        <div className="flex items-center gap-1">
-
-                          {[1, 2, 3].map((starNum) => (
-
-                            <Star
-
-                              key={starNum}
-
-                              className={cn(
-
-                                'h-3.5 w-3.5',
-
-                                starNum <= status.stars ? 'text-amber-400 fill-amber-400' : 'text-muted-foreground/30 fill-none'
-
-                              )}
-
-                            />
-
-                          ))}
-
-                          <span className="text-xs font-semibold text-emerald-600 ml-1">Cleared</span>
-
-                        </div>
-
-                      ) : (
-
-                        <span>Clear at {level.unlockAfterScore}+</span>
-
-                      )}
-
-                    </div>
-
-                  </div>
-
-                </motion.div>
-
-              </div>
-
-            </div>
-
-          );
-
-        })}
-
+                  {level.level}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
       </div>
 
+      {/* Level cards, each centred on its node */}
+      {PLAY_LEVELS.map((level, index) => {
+        const levelProgress = getLevelStatus(level, progress);
+        const status = levelProgress.status;
+        const isLocked = status === 'locked';
+        const isCompleted = status === 'completed';
+        const isCurrent = status === 'available';
+        const top = nodePoints[index].y - CARD_HEIGHT / 2;
+
+        return (
+          <div
+            key={level.id}
+            className="absolute"
+            style={{ left: pathWidth, top, width: `calc(100% - ${pathWidth}px)`, height: CARD_HEIGHT }}
+          >
+            <motion.button
+              onClick={() => handleClick(level, status)}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: index * 0.03, duration: 0.28 }}
+              className={cn(
+                'group h-full w-full overflow-hidden rounded-2xl border text-left transition-all duration-200',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                isLocked && 'cursor-not-allowed border-border bg-white opacity-70 dark:bg-card',
+                isCompleted && 'border-border bg-white shadow-sm hover:shadow-md dark:bg-card',
+                isCurrent && 'border-emerald-700/30 bg-white shadow-sm hover:shadow-md dark:border-emerald-600/40 dark:bg-card'
+              )}
+            >
+              <div className="grid h-full grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 p-3 sm:grid-cols-[auto_1fr_auto] sm:gap-x-4 sm:p-4">
+                <LevelThumbnail level={level} locked={isLocked} current={isCurrent} />
+
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-semibold text-foreground">{level.title}</h3>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{level.tagline}</p>
+                  <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground sm:hidden">
+                    <span className="font-semibold text-foreground">+{level.xpReward} XP</span>
+                    <span className="h-1 w-1 rounded-full bg-current opacity-60" />
+                    <span>{formatTaskDuration(level.task.durationSec)}</span>
+                  </div>
+                </div>
+
+                <div className="col-start-2 flex items-center justify-between gap-2 sm:col-start-3 sm:justify-end sm:gap-3">
+                  <div className="hidden text-right sm:block">
+                    <p className="text-xs font-semibold text-foreground">+{level.xpReward} XP</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{formatTaskDuration(level.task.durationSec)}</p>
+                  </div>
+                  <div
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors',
+                      isLocked && 'bg-muted text-muted-foreground',
+                      isCompleted && 'bg-secondary text-foreground group-hover:bg-accent',
+                      isCurrent && 'bg-primary text-primary-foreground'
+                    )}
+                  >
+                    {isLocked ? (
+                      <>
+                        <Lock className="h-3.5 w-3.5" /> Locked
+                      </>
+                    ) : isCompleted ? (
+                      <>
+                        <Play className="h-3.5 w-3.5" /> Play again
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5" /> Start level
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </motion.button>
+          </div>
+        );
+      })}
     </div>
-
   );
-
 }
-
-
-

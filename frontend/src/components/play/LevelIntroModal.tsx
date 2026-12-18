@@ -68,9 +68,6 @@ export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroMod
         {level && (
           <>
             <DialogHeader className="text-center sm:text-center">
-              <div className="mx-auto w-20 h-20 rounded-3xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-4xl">
-                {level.emoji}
-              </div>
               <DialogTitle className="text-2xl">
                 Level {level.level}: {level.title}
               </DialogTitle>

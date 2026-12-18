@@ -146,25 +146,11 @@ fun RecordingScreen(
                 contentAlignment = Alignment.Center
             ) {
                 if (recordingState == RecordingState.RECORDING) {
-                    val pulse by animateFloatAsState(
-                        targetValue = 1f,
-                        animationSpec = infiniteRepeatable(
-                            animation = keyframes {
-                                durationMillis = 1500
-                                0.8f at 0
-                                1.2f at 750
-                                0.8f at 1500
-                            },
-                            repeatMode = RepeatMode.Restart
-                        ),
-                        label = "pulse"
-                    )
                     Box(
                         modifier = Modifier
-                            .size(200.dp * pulse)
-                            .graphicsLayer { alpha = (1.3f - pulse).coerceIn(0f, 1f) }
+                            .size(184.dp)
                             .background(Color.Transparent, CircleShape)
-                            .border(3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), CircleShape)
+                            .border(3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape)
                     )
                 }
 

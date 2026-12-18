@@ -110,6 +110,13 @@ export interface PlayLevel {
   badge: string;
 }
 
+export interface QuickQuiz {
+  question: string;
+  options: string[];
+  answerIndex: number;
+  explain: string;
+}
+
 export const PLAY_LEVELS: PlayLevel[] = [
   // ---------------- EASY (1-5) ----------------
   {
@@ -760,6 +767,121 @@ export const PLAY_LEVELS: PlayLevel[] = [
     badge: 'Future You',
   },
 ];
+
+/**
+ * One quick self-check question per level. Simple, single-answer, and
+ * clearly explained, so every level feels equally easy to engage with.
+ */
+export const LEVEL_QUICK_QUIZZES: Record<string, QuickQuiz> = {
+  'level-calm-grounded': {
+    question: 'What helps calm nerves before you speak?',
+    options: ['Rush through your lines', 'Slow breathing with pauses', 'Look at your phone', 'Avoid the camera'],
+    answerIndex: 1,
+    explain: 'Slow breathing and pauses reduce tension before you speak.',
+  },
+  'level-build-confidence': {
+    question: 'What actually builds confidence?',
+    options: ['Waiting until you feel ready', 'Trying and succeeding', 'Comparing yourself with others', 'Avoiding challenges'],
+    answerIndex: 1,
+    explain: 'Mastery experience is the strongest confidence builder.',
+  },
+  'level-1': {
+    question: 'How should you practice tongue twisters?',
+    options: ['Rush through them fast', 'Say them slow first, then faster', 'Skip them', 'Practice only in your head'],
+    answerIndex: 1,
+    explain: 'Slow first, then faster builds articulation without strain.',
+  },
+  'level-2': {
+    question: 'Which is NOT one of the 7 Cs?',
+    options: ['Clear', 'Complete', 'Complicated', 'Concrete'],
+    answerIndex: 2,
+    explain: 'Complicated is not part of the 7 Cs.',
+  },
+  'level-3': {
+    question: 'What is a good opening line?',
+    options: ['I do not care about you', 'A warm, specific observation', 'Your hair is nice', 'A long speech about the weather'],
+    answerIndex: 1,
+    explain: 'A warm, specific observation starts a real conversation.',
+  },
+  'level-4': {
+    question: 'What posture cue shows alert and relaxed presence?',
+    options: ['Looking down', 'Chin level with relaxed shoulders', 'Crossed arms', 'Leaning forward all the time'],
+    answerIndex: 1,
+    explain: 'Chin level and relaxed shoulders signal alertness without tension.',
+  },
+  'level-5': {
+    question: 'What is "Pause" in the 3 Ps?',
+    options: ['Speaking faster', 'Stopping briefly before key words', 'Lowering your volume', 'Avoiding difficult words'],
+    answerIndex: 1,
+    explain: 'Pausing before key words adds clarity.',
+  },
+  'level-6': {
+    question: 'What does the R in PREP stand for?',
+    options: ['Rapid', 'Reason', 'Repeat', 'Relax'],
+    answerIndex: 1,
+    explain: 'Reason supports the Point.',
+  },
+  'level-7': {
+    question: 'What does echoing a key phrase show?',
+    options: ['You repeated it', 'You misunderstood', 'You criticized the speaker', 'You ignored the message'],
+    answerIndex: 0,
+    explain: 'Echoing proves you understood.',
+  },
+  'level-8': {
+    question: 'Which habit should you drop?',
+    options: ['Interrupting others', 'Speaking too fast', 'Checking your phone', 'Avoiding eye contact'],
+    answerIndex: 1,
+    explain: 'Speaking too fast is a habit that hurts clarity.',
+  },
+  'level-clean-speech': {
+    question: 'Which word is a filler?',
+    options: ['"um"', '"very"', '"please"', '"because"'],
+    answerIndex: 0,
+    explain: '"um" is a filler word.',
+  },
+  'level-steady-pace': {
+    question: 'What should you do with your pace?',
+    options: ['Rush through the points', 'Keep an even pace and pause on key points', 'Speak as fast as possible', 'Stop between sentences'],
+    answerIndex: 1,
+    explain: 'An even pace with pauses on key points is steady.',
+  },
+  'level-9': {
+    question: 'What does CAR stand for in a story?',
+    options: ['Conflict, Action, Result', 'Cause, Affect, Result', 'Context, Approach, Resolution', 'Challenge, Approach, Outcome'],
+    answerIndex: 0,
+    explain: 'Conflict, Action, Result is the story structure.',
+  },
+  'level-10': {
+    question: 'What should a light joke do?',
+    options: ['Mock someone', 'Be warm and relatable', 'Say anything at any time', 'Stay completely silent'],
+    answerIndex: 1,
+    explain: 'Warm, relatable humor is safe and engaging.',
+  },
+  'level-11': {
+    question: 'What helps when you are in conflict?',
+    options: ['Respond immediately', 'Breathe, follow coach tips, then speak clearly', 'Walk away', 'Raise your voice'],
+    answerIndex: 1,
+    explain: 'Breathe, follow coach tips, then speak clearly de-escalates.',
+  },
+  'level-12': {
+    question: 'What does the 3-2-1 rule suggest?',
+    options: ['Think for 3 seconds, pause 2, then speak', 'Think for 3 minutes', 'No thinking, then speak', 'Speak immediately'],
+    answerIndex: 0,
+    explain: 'A short think, a pause, then a clear point.',
+  },
+  'level-pitch-command': {
+    question: 'What is the last step of a pitch?',
+    options: ['Ask', 'Present', 'Thank', 'End'],
+    answerIndex: 0,
+    explain: 'Asking is the final step of a pitch.',
+  },
+  'level-full-command': {
+    question: 'A strong interview answer needs?',
+    options: ['Strong opening, structured middle, confident close', 'One long sentence', 'No structure', 'Talking only about yourself'],
+    answerIndex: 0,
+    explain: 'A strong opening, structured middle, and confident close wins.',
+  },
+};
 
 
 /**

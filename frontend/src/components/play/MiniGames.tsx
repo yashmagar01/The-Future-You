@@ -289,7 +289,7 @@ function OrderStage({ items, onFinish, prompt }: StageProps & { items: OrderItem
             finalScore >= 100 ? 'text-emerald-600' : 'text-amber-600'
           )}
         >
-          {finalScore >= 100 ? 'Perfect order! 🎯' : `${finalScore}% in order — good instinct.`}
+          {finalScore >= 100 ? 'Perfect order!' : `${finalScore}% in order — good instinct.`}
         </p>
       )}
 

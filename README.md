@@ -1,6 +1,5 @@
 # 🚀 The Future You — Reflections MVP
 
-https://growthx.club/offcampus/application?city=pune - 96TSSA
 
 ## AI-Powered Communication & Self-Growth Platform
 

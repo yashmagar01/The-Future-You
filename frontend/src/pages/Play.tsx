@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
 
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import Layout from '@/components/Layout';
 
@@ -30,17 +30,13 @@ import { usePlay } from '@/contexts/PlayContext';
 
 import { useAuth } from '@/contexts/AuthContext';
 
-import { Trophy, Zap, Flame, Shield, CheckCircle2, Lock, ArrowRight, Award } from 'lucide-react';
-
-import { Progress } from '@/components/ui/progress';
+import { Trophy, Zap, Flame, CheckCircle2, Lock, Award } from 'lucide-react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { Badge } from '@/components/ui/badge';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-
-import { Button } from '@/components/ui/button';
 
 import { api } from '@/lib/api';
 
@@ -52,13 +48,27 @@ export default function Play() {
 
   const { xp, badges, badgeDates, streak, playerLevel, allBadges, getStatus, progress, lastResult, clearLastResult } = usePlay();
 
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const { toast } = useToast();
+
+  const navigate = useNavigate();
 
   const [activeLevel, setActiveLevel] = useState<PlayLevel | null>(null);
 
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const handleSelectLevel = (level: PlayLevel) => {
+    if (!user) {
+      toast({
+        title: 'Sign in required',
+        description: 'Please sign in to play levels and save your progress.',
+      });
+      navigate('/login');
+      return;
+    }
+    setActiveLevel(level);
+  };
 
 
 
@@ -67,46 +77,33 @@ export default function Play() {
 
 
   // Deep link from Learn: /play?level=level-4 opens that level if it is unlocked.
-
   useEffect(() => {
-
+    if (authLoading) return;
     const levelId = searchParams.get('level');
-
     if (!levelId) return;
 
     const target = PLAY_LEVELS.find((level) => level.id === levelId);
-
     if (target) {
-
       if (getStatus(target).status === 'locked') {
-
         toast({
-
-          title: 'Level locked 🔒',
-
+          title: 'Level locked',
           description: `Clear Level ${target.level - 1} in Play to unlock "${target.title}".`,
-
         });
-
+      } else if (!user) {
+        toast({
+          title: 'Sign in required',
+          description: 'Please sign in to play levels and save your progress.',
+        });
+        navigate('/login');
       } else {
-
         setActiveLevel(target);
-
       }
-
     }
 
     const next = new URLSearchParams(searchParams);
-
     next.delete('level');
-
     setSearchParams(next, { replace: true });
-
-    // Only react to the level that was passed in the URL on arrival.
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-
-  }, []);
+  }, [authLoading, user, getStatus, searchParams, setSearchParams, toast, navigate]);
 
 
 
@@ -158,7 +155,7 @@ export default function Play() {
 
   const handleStart = (level: PlayLevel) => {
 
-    setActiveLevel(level);
+    handleSelectLevel(level);
 
   };
 
@@ -170,7 +167,7 @@ export default function Play() {
 
     clearLastResult();
 
-    if (level) setActiveLevel(level);
+    if (level) handleSelectLevel(level);
 
   };
 
@@ -186,7 +183,7 @@ export default function Play() {
 
     clearLastResult();
 
-    if (nextLevel && getStatus(nextLevel).status !== 'locked') setActiveLevel(nextLevel);
+    if (nextLevel && getStatus(nextLevel).status !== 'locked') handleSelectLevel(nextLevel);
 
   };
 
@@ -200,122 +197,21 @@ export default function Play() {
 
     <Layout>
 
-      <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.10),_transparent_45%),linear-gradient(to_bottom,_rgba(236,253,245,0.9),_rgba(248,250,252,0.6)_40%,_rgba(255,255,255,1)_100%)] dark:bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.12),_transparent_45%),linear-gradient(to_bottom,_rgba(2,44,34,0.35),_transparent_40%)]">
+      <div className="min-h-screen bg-[#E3EEE8] dark:bg-background">
         <div className="container mx-auto px-4 py-8 max-w-6xl">
-
-        {/* Hero Mastery Banner */}
-
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white p-6 md:p-8 mb-8 border border-emerald-500/30 shadow-xl">
-
-          {/* Subtle background glow */}
-
-          <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
-
-
-
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-
-            <div className="space-y-3 max-w-xl">
-
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-xs font-semibold uppercase tracking-wider">
-                <span className="text-base">{playerLevel.currentRank.emoji}</span>
-                Level {playerLevel.level} of 10 · {playerLevel.currentRank.title}
-              </div>
-
-              <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight leading-tight">
-                A calmer way to build confidence.
-                <span className="block text-emerald-300">One small win at a time.</span>
-              </h1>
-
-              <p className="text-emerald-100/75 text-sm md:text-base leading-relaxed max-w-lg">
-                Short, guided practice for real moments. Speak, see your honest score, and know exactly what to do next.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200/90 bg-white/5 rounded-full px-3 py-1.5 border border-white/10">
-                  <Shield className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>{playerLevel.currentRank.perk}</span>
-                </div>
-                <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-200/80 bg-white/5 rounded-full px-3 py-1.5 border border-white/10">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Real practice. Honest score.</span>
-                </div>
-              </div>
-
-            </div>
-
-
-
-            {/* Quick Action Card */}
-
-            <div className="bg-white/10 backdrop-blur-md rounded-2xl p-5 border border-white/15 min-w-[280px] space-y-4">
-
-              <div className="flex items-center justify-between text-xs text-emerald-200">
-
-                <span className="font-semibold uppercase tracking-wide">Your progress</span>
-
-                <span className="font-mono font-bold text-white">{playerLevel.progressPercent}%</span>
-
-              </div>
-
-
-
-              <Progress value={playerLevel.progressPercent} className="h-2.5 bg-black/40" />
-
-
-
-              <div className="flex items-center justify-between text-xs text-emerald-100/70">
-
-                <span>{xp} XP earned</span>
-
-                <span>
-
-                  {playerLevel.nextRank
-
-                    ? `${playerLevel.xpNeededForNextLevel} XP to ${playerLevel.nextRank.title}`
-
-                    : 'Max Rank Achieved 👑'}
-
-                </span>
-
-              </div>
-
-
-
-              <Button
-
-                onClick={() => handleStart(currentLevel)}
-
-                className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold shadow-lg shadow-emerald-500/30"
-
-              >
-
-                <span>Continue: Level {currentLevel.level}</span>
-
-                <ArrowRight className="h-4 w-4 ml-1.5" />
-
-              </Button>
-
-            </div>
-
-          </div>
-
-        </div>
 
         {/* How it works - quiet, clear */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
           {[
-            { step: '1', title: 'Pick a level', desc: 'Start where you are. Each level is a small confidence mission.', icon: '🎯', tint: 'from-emerald-50 to-white border-emerald-100', badge: 'bg-emerald-500 text-white' },
-            { step: '2', title: 'Do the mission', desc: 'Play the warm-up, then speak or record your take.', icon: '🎮', tint: 'from-amber-50 to-white border-amber-100', badge: 'bg-amber-500 text-white' },
-            { step: '3', title: 'Get your score', desc: 'See what you did well and what to improve next.', icon: '✨', tint: 'from-sky-50 to-white border-sky-100', badge: 'bg-sky-500 text-white' },
+            { step: '1', title: 'Pick a level', desc: 'Start where you are. Each level is a small confidence mission.', border: 'border-emerald-100', badge: 'bg-emerald-500 text-white' },
+            { step: '2', title: 'Do the mission', desc: 'Play the warm-up, then speak or record your take.', border: 'border-amber-100', badge: 'bg-amber-500 text-white' },
+            { step: '3', title: 'Get your score', desc: 'See what you did well and what to improve next.', border: 'border-sky-100', badge: 'bg-sky-500 text-white' },
           ].map((item) => (
-            <div key={item.step} className={`rounded-2xl border bg-gradient-to-br ${item.tint} px-4 py-4 shadow-sm hover:shadow-md transition-shadow dark:from-card dark:to-card dark:border-border/60`}>
+            <div key={item.step} className={`rounded-2xl border ${item.border} bg-white px-4 py-4 shadow-sm hover:shadow-md transition-shadow dark:border-border/60 dark:bg-card`}>
               <div className="flex items-start gap-3">
                 <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${item.badge} text-xs font-bold shadow-sm`}>{item.step}</span>
                 <div>
-                  <p className="text-sm font-semibold text-foreground flex items-center gap-1.5"><span>{item.icon}</span>{item.title}</p>
+                  <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">{item.title}</p>
                   <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{item.desc}</p>
                 </div>
               </div>
@@ -327,7 +223,7 @@ export default function Play() {
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
 
-          <div className="rounded-2xl border border-amber-100 bg-gradient-to-br from-amber-50/70 to-white p-5 shadow-sm hover:shadow-md transition-shadow dark:from-amber-950/10 dark:to-card dark:border-amber-900/30">
+          <div className="rounded-2xl border border-amber-100 bg-white p-5 shadow-sm hover:shadow-md transition-shadow dark:border-amber-900/30 dark:bg-card">
 
             <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
 
@@ -419,19 +315,19 @@ export default function Play() {
 
               <TabsTrigger value="quest" className="rounded-xl px-5 py-2 font-semibold">
 
-                🎯 Quest Ladder (18 Levels)
+                Quest Ladder (18 Levels)
 
               </TabsTrigger>
 
               <TabsTrigger value="ranks" className="rounded-xl px-5 py-2 font-semibold">
 
-                🏆 10 Confidence Ranks
+                10 Confidence Ranks
 
               </TabsTrigger>
 
               <TabsTrigger value="trophies" className="rounded-xl px-5 py-2 font-semibold">
 
-                👑 Trophy Room ({badges.length})
+                Trophy Room ({badges.length})
 
               </TabsTrigger>
 
@@ -445,15 +341,15 @@ export default function Play() {
 
           <TabsContent value="quest" className="space-y-4 animate-fade-in">
 
-            <div className="max-w-2xl mx-auto mb-8 text-center">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-600/80 mb-2">Your confidence path</p>
+            <div className="mb-8 text-center">
+              <p className="text-xs font-semibold tracking-[0.14em] text-emerald-700 dark:text-emerald-300 mb-2">Your confidence path</p>
               <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">One level at a time.</h2>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
                 Each level practices a real-life moment. Mochi guides you, you respond, and you get an honest score before moving on.
               </p>
             </div>
 
-            <LevelPath onSelectLevel={setActiveLevel} />
+            <LevelPath onSelectLevel={handleSelectLevel} />
 
             {/* Community Leaderboard - compare with other speakers */}
             <Card className="mt-8">
@@ -477,7 +373,6 @@ export default function Play() {
                   <div className="space-y-2">
                     {leaderboard.map((entry, i) => {
                       const isMe = entry.isYou;
-                      const rankIcon = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
                       return (
                         <div
                           key={`${entry.name}-${i}`}
@@ -486,7 +381,6 @@ export default function Play() {
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-8 text-center font-bold text-sm">{rankIcon}</div>
                             <div className="min-w-0">
                               <p className={`text-sm font-semibold truncate ${isMe ? 'text-emerald-700 dark:text-emerald-300' : ''}`}>
                                 {entry.name}{isMe ? ' (you)' : ''}
@@ -569,11 +463,6 @@ export default function Play() {
 
                         <div className="flex items-center gap-3">
 
-                          <div className="w-12 h-12 rounded-2xl bg-muted/80 border flex items-center justify-center text-2xl">
-
-                            {rank.emoji}
-
-                          </div>
 
                           <div>
 
@@ -691,7 +580,7 @@ export default function Play() {
 
                       isEarned
 
-                        ? 'border-amber-400/40 bg-gradient-to-br from-amber-500/5 via-card to-card shadow-sm'
+                        ? 'border-amber-400/40 bg-white shadow-sm dark:bg-card'
 
                         : 'border-border/60 bg-muted/30 opacity-60'
 
@@ -703,11 +592,6 @@ export default function Play() {
 
                       <div className="flex items-start justify-between">
 
-                        <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-2xl">
-
-                          {badge.emoji}
-
-                        </div>
 
                         <div className="flex flex-col items-end gap-1">
 

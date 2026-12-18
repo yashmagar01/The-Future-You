@@ -115,7 +115,6 @@ export function CertificateModal({ open, result, rank = 0, totalMembers = 0, onC
   };
 
   const stars = Math.max(0, Math.min(3, result.stars));
-  const starText = '★'.repeat(stars) + '☆'.repeat(3 - stars);
 
   return createPortal(
     <div
@@ -164,8 +163,8 @@ export function CertificateModal({ open, result, rank = 0, totalMembers = 0, onC
                 <span className="pointer-events-none absolute bottom-4 right-4 h-7 w-7 rounded-br-md border-b-2 border-r-2 border-[#c9a24b]/70" />
 
                 {/* faint watermark */}
-                <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[220px] leading-none text-[#c9a24b]/[0.06] select-none">
-                  ✦
+                <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[220px] font-serif leading-none text-[#c9a24b]/[0.05] select-none">
+                  TFY
                 </span>
 
                 <div className="relative text-center">
@@ -228,7 +227,7 @@ export function CertificateModal({ open, result, rank = 0, totalMembers = 0, onC
                     </div>
                     <div>
                       <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#a67c2e]">Rating</p>
-                      <p className="mt-0.5 text-xl tracking-[0.15em] text-[#c9a24b]">{starText}</p>
+                      <p className="mt-0.5 text-lg font-semibold tracking-[0.1em] text-[#c9a24b]">{stars} / 3</p>
                     </div>
                     <div>
                       <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#a67c2e]">Standing</p>

@@ -691,15 +691,15 @@ export const VideoRecorder = ({
                 <p className="text-sm text-muted-foreground mt-3 font-medium">
                   {task ? (
                     recordingTime < task.durationSec
-                      ? `🎯 Keep going — ${task.durationSec - recordingTime}s left to complete the "${task.title}" task.`
-                      : `✅ Task complete (${task.durationSec}s)! Stop when you feel ready — your analysis is waiting.`
+                      ? `Keep going — ${task.durationSec - recordingTime}s left to complete the "${task.title}" task.`
+                      : `Task complete (${task.durationSec}s)! Stop when you feel ready — your analysis is waiting.`
                   ) : targetDuration ? (
                     recordingTime < targetDuration
-                      ? `🎯 Keep going — ${targetDuration - recordingTime}s left to hit the target.`
-                      : '✅ Target reached! Stop when you feel ready — your analysis is waiting.'
+                      ? `Keep going — ${targetDuration - recordingTime}s left to hit the target.`
+                      : 'Target reached! Stop when you feel ready — your analysis is waiting.'
                   ) : recordingTime < 300
-                    ? '💡 Tip: Record at least 5 minutes for better feedback'
-                    : '✨ Great! You\'re doing well'}
+                    ? 'Tip: Record at least 5 minutes for better feedback'
+                    : 'Great! You\'re doing well'}
                 </p>
                 {task && (
                   <p className="text-xs text-muted-foreground/80 mt-2 max-w-md mx-auto text-center">

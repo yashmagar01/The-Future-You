@@ -139,7 +139,7 @@ const Dashboard = () => {
 
         {/* 10-Level Gamification Journey Hub */}
         <div className="mb-8">
-          <Card className="border-border">
+          <Card className="border-border bg-white dark:bg-card shadow-sm">
             <CardContent className="flex flex-col justify-between gap-6 p-6 lg:flex-row lg:items-center">
               <div className="flex-1 space-y-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
@@ -162,7 +162,10 @@ const Dashboard = () => {
                     Current challenge: Level {currentPlayLevel.level}, {currentPlayLevel.title}
                   </h2>
                   <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                    {currentPlayLevel.tagline} · Target {currentPlayLevel.durationTargetSec}s · Clear at {currentPlayLevel.unlockAfterScore}+
+                    {currentPlayLevel.tagline}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Target {currentPlayLevel.durationTargetSec}s  |  Clear at {currentPlayLevel.unlockAfterScore}+
                   </p>
                 </div>
 
@@ -380,7 +383,7 @@ const Dashboard = () => {
                 <span className="font-bold text-foreground">{badges.length}</span> / {allBadges.length} badges unlocked
               </p>
               <Badge variant="outline" className="border-primary/50 text-primary">
-                Level {playerLevel.level} · {playerLevel.currentRank.title}
+                Level {playerLevel.level}: {playerLevel.currentRank.title}
               </Badge>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-8 gap-2">
@@ -389,13 +392,15 @@ const Dashboard = () => {
                 return (
                   <div
                     key={badge.id}
-                    className={`relative flex flex-col items-center justify-center rounded-xl border p-2 text-center ${earned
-                      ? 'bg-primary/5 border-primary/30'
-                      : 'bg-muted/30 border-border/60 opacity-40'
+                    className={`relative flex flex-col items-center justify-center rounded-xl border p-2 text-center shadow-sm ${earned
+                      ? 'bg-white border-primary/30 dark:bg-card'
+                      : 'bg-white/70 border-border opacity-60 dark:bg-card/60'
                     }`}
                     title={earned ? badge.title : 'Locked'}
                   >
-                    <span className="text-xl">{badge.emoji}</span>
+                    <div className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold ${earned ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
+                      {badge.title.slice(0, 1)}
+                    </div>
                     <p className="mt-1 text-[9px] font-semibold leading-tight line-clamp-1">{badge.title}</p>
                     {earned && <CheckCircle2 className="mt-1 h-3 w-3 text-primary" />}
                   </div>

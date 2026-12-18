@@ -13,11 +13,11 @@ import androidx.compose.ui.graphics.Color
 
 // --- Light Theme (Primary - only supported theme per DESIGN.md) ---
 internal val LightColors = lightColorScheme(
-    // Primary - Deep Green (DESIGN.md: 167 76% 28% = #2E7D32 approx)
-    primary = Color(0xFF2E7D32),
+    // Primary - Deep Teal Green (DESIGN.md: HSL 167 76% 28% = #117E66)
+    primary = Color(0xFF117E66),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFB7E8BA),
-    onPrimaryContainer = Color(0xFF0A3D0E),
+    primaryContainer = Color(0xFFB7ECE0),
+    onPrimaryContainer = Color(0xFF063A2F),
 
     // Secondary - Muted warm grey (for subtle accents only)
     secondary = Color(0xFF6B6B6B),
@@ -26,10 +26,10 @@ internal val LightColors = lightColorScheme(
     onSecondaryContainer = Color(0xFF1E1E1E),
 
     // Tertiary - Not used (no third brand color)
-    tertiary = Color(0xFF2E7D32),
+    tertiary = Color(0xFF117E66),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFB7E8BA),
-    onTertiaryContainer = Color(0xFF0A3D0E),
+    tertiaryContainer = Color(0xFFB7ECE0),
+    onTertiaryContainer = Color(0xFF063A2F),
 
     // Error - Standard Material red
     error = Color(0xFFBA1A1A),
@@ -61,7 +61,7 @@ internal val LightColors = lightColorScheme(
     // Inverse (for dialogs on dark)
     inverseSurface = Color(0xFF1E1E1E),
     inverseOnSurface = Color(0xFFFAF8F5),
-    inversePrimary = Color(0xFFB7E8BA),
+    inversePrimary = Color(0xFFB7ECE0),
 
     // Scrim
     scrim = Color(0x52000000),
@@ -72,20 +72,20 @@ internal val LightColors = lightColorScheme(
 
 // --- Dark Theme (Tokens kept in sync per DESIGN.md, but not exposed to users) ---
 internal val DarkColors = darkColorScheme(
-    primary = Color(0xFFB7E8BA),
-    onPrimary = Color(0xFF0A3D0E),
-    primaryContainer = Color(0xFF2E7D32),
-    onPrimaryContainer = Color(0xFFB7E8BA),
+    primary = Color(0xFFB7ECE0),
+    onPrimary = Color(0xFF063A2F),
+    primaryContainer = Color(0xFF117E66),
+    onPrimaryContainer = Color(0xFFB7ECE0),
 
     secondary = Color(0xFFB0B0B0),
     onSecondary = Color(0xFF1E1E1E),
     secondaryContainer = Color(0xFF333333),
     onSecondaryContainer = Color(0xFFF0F0F0),
 
-    tertiary = Color(0xFFB7E8BA),
-    onTertiary = Color(0xFF0A3D0E),
-    tertiaryContainer = Color(0xFF2E7D32),
-    onTertiaryContainer = Color(0xFFB7E8BA),
+    tertiary = Color(0xFFB7ECE0),
+    onTertiary = Color(0xFF063A2F),
+    tertiaryContainer = Color(0xFF117E66),
+    onTertiaryContainer = Color(0xFFB7ECE0),
 
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
@@ -111,7 +111,7 @@ internal val DarkColors = darkColorScheme(
 
     inverseSurface = Color(0xFFFAF8F5),
     inverseOnSurface = Color(0xFF1E1E1E),
-    inversePrimary = Color(0xFF2E7D32),
+    inversePrimary = Color(0xFF117E66),
 
     scrim = Color(0x52000000),
     surfaceTint = Color.Transparent,
@@ -130,8 +130,8 @@ object SemanticColors {
     val OnDestructive = Color.White
 
     // Success - Green (same as primary)
-    val Success = Color(0xFF2E7D32)
-    val SuccessContainer = Color(0xFFB7E8BA)
+    val Success = Color(0xFF117E66)
+    val SuccessContainer = Color(0xFFB7ECE0)
     val OnSuccess = Color.White
 
     // Muted text (DESIGN.md: --muted-foreground: 220 10% 38% = #6B6B6B)

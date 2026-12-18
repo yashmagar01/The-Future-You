@@ -164,7 +164,6 @@ export function LevelCompleteModal({ open, result, onClose, onPlayAgain, onNextL
                           key={badge.id}
                           className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700"
                         >
-                          <span>{badge.emoji}</span>
                           {badge.title}
                         </span>
                       ))}
@@ -248,7 +247,7 @@ export function LevelCompleteModal({ open, result, onClose, onPlayAgain, onNextL
                     onClick={onNextLevel}
                     disabled={isFinalLevel}
                   >
-                    {isFinalLevel ? 'Quest Complete 🏆' : 'Next Level'}
+                    {isFinalLevel ? 'Quest Complete' : 'Next Level'}
                     {!isFinalLevel && <ArrowRight className="ml-1 h-4 w-4" />}
                   </Button>
                 ) : (

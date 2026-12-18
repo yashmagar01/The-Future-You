@@ -174,6 +174,20 @@ class FutureYouViewModelTest {
         assertEquals(120L, homeVm.totalDuration.value)
         assertEquals("2m", homeVm.formatDuration(120))
         assertEquals(86, profileVm.averageScore.value)
+
+        // Saving a third recording reactively updates HomeViewModel totals
+        recordingRepo.save(
+            Recording(
+                id = "rec-3",
+                prompt = "Third prompt",
+                audioPath = "/tmp/c.m4a",
+                durationSeconds = 60,
+                overallScore = 88
+            )
+        )
+        advanceUntilIdle()
+        assertEquals(3, homeVm.totalRecordings.value)
+        assertEquals(180L, homeVm.totalDuration.value)
     }
 
     @Test

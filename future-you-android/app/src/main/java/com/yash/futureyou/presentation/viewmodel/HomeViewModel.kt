@@ -46,11 +46,10 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            recordingRepository.getCount().also { _totalRecordings.value = it }
-        }
-
-        viewModelScope.launch {
-            recordingRepository.getTotalDuration().also { _totalDuration.value = it }
+            recordingRepository.getAll().collect { all ->
+                _totalRecordings.value = all.size
+                _totalDuration.value = all.sumOf { it.durationSeconds.toLong() }
+            }
         }
     }
 

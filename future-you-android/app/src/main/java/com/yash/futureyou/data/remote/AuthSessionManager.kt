@@ -319,7 +319,9 @@ class DataStoreAuthSessionManager internal constructor(
 
         val refreshToken = current.refreshToken
         if (refreshToken.isNullOrBlank()) {
-            markSessionExpired()
+            if (!token.isNullOrBlank() || current.sessionExpired) {
+                markSessionExpired()
+            }
             throw AuthExpiredException("Please sign in to upload and analyze recordings.")
         }
 

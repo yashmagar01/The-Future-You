@@ -1177,8 +1177,14 @@ export function MiniGameStage({ level, onFinish }: { level: PlayLevel; onFinish:
         return <PitchBuilderStage choices={game.choices ?? []} onFinish={onFinish} />;
       case 'curveball':
         return <CurveballStage topics={game.topics ?? []} onFinish={onFinish} />;
+      case 'unsupported':
       default:
-        return <KaraokeStage phrases={game.phrases ?? ['Speak clearly for 20 seconds.']} onFinish={onFinish} />;
+        return (
+          <KaraokeStage
+            phrases={game.phrases?.length ? game.phrases : [game.prompt || level.prompt || 'Speak clearly for 20 seconds.']}
+            onFinish={onFinish}
+          />
+        );
     }
   };
 

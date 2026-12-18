@@ -26,6 +26,9 @@ export default defineConfig({
   server: {
     host: "::",
     port: 8080,
+    fs: {
+      allow: [".."],
+    },
   },
   // ponytail: NO custom manualChunks. A function bucket for charts absorbed shared
   // helpers (tslib) and forced vendor-charts onto every page (measured via
@@ -53,6 +56,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "@shared-content": path.resolve(__dirname, "../shared-content"),
     },
   },
 });

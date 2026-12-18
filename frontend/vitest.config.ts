@@ -13,6 +13,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      '@shared-content': path.resolve(__dirname, '../shared-content'),
     },
   },
 });

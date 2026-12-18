@@ -187,16 +187,18 @@ abstract class FutureYouDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: FutureYouDatabase? = null
 
+        internal fun buildDatabase(context: Context, dbName: String): FutureYouDatabase =
+            Room.databaseBuilder(
+                context.applicationContext,
+                FutureYouDatabase::class.java,
+                dbName
+            )
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .build()
+
         fun getInstance(context: Context): FutureYouDatabase {
             return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    FutureYouDatabase::class.java,
-                    "futureyou.db"
-                )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
-                    .fallbackToDestructiveMigration()
-                    .build()
+                INSTANCE ?: buildDatabase(context, "futureyou.db")
                     .also { INSTANCE = it }
             }
         }

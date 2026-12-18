@@ -153,7 +153,12 @@ export async function syncPlayStateWithSupabase(opts: {
       completed_at: p.completedAt ?? null,
     }));
     if (levelRows.length > 0) {
-      await db.from('play_level_progress').upsert(levelRows, { onConflict: 'user_id,level_id' });
+      const levelsUpsertRes = await db
+        .from('play_level_progress')
+        .upsert(levelRows, { onConflict: 'user_id,level_id' });
+      if (levelsUpsertRes?.error) {
+        return null;
+      }
     }
 
     const remoteState = ((stateRes.data ?? []) as CloudPlayUserStateRow[])[0];
@@ -192,7 +197,10 @@ export async function syncPlayStateWithSupabase(opts: {
       last_active_date: resolvedDate,
       claimed_sessions: mergedClaimed,
     };
-    await db.from('play_user_state').upsert(payload, { onConflict: 'user_id' });
+    const stateUpsertRes = await db.from('play_user_state').upsert(payload, { onConflict: 'user_id' });
+    if (stateUpsertRes?.error) {
+      return null;
+    }
 
     return {
       progress: mergedProgress,
@@ -252,7 +260,12 @@ export async function syncLearnProgressWithSupabase(
       completed_at: v.done ? new Date().toISOString() : null,
     }));
     if (rows.length > 0) {
-      await db.from('learn_progress').upsert(rows, { onConflict: 'user_id,lesson_id' });
+      const learnUpsertRes = await db
+        .from('learn_progress')
+        .upsert(rows, { onConflict: 'user_id,lesson_id' });
+      if (learnUpsertRes?.error) {
+        return null;
+      }
     }
     return merged;
   } catch {

@@ -9,6 +9,7 @@ const cors = require('cors');
 const multer = require('multer');
 const { SCORE_WEIGHTS, computeScores } = require('./scoring');
 const { computeCanonicalLeaderboardXp, validatePlayScorePayload } = require('./playValidation');
+const playScoringConfig = require('../../shared-content/scoring/play-scoring.json');
 
 // Always read this service's own .env, regardless of the directory it is started from.
 require('dotenv').config({ path: path.join(__dirname, '.env') });
@@ -1269,6 +1270,17 @@ async function hasClaimedPlayScoreSession(userId, sessionId) {
   return false;
 }
 
+function isMissingRpcError(error, fnName) {
+  if (!error) return false;
+  const msg = `${error.message || ''} ${error.details || ''} ${error.hint || ''}`;
+  return (
+    error.code === 'PGRST202' ||
+    error.code === '42883' ||
+    msg.includes(`function ${fnName}`) ||
+    msg.includes(`Could not find the function`)
+  );
+}
+
 app.post('/api/play/score', async (req, res) => {
   try {
     const { userId, displayName } = req.body || {};
@@ -1288,7 +1300,62 @@ app.post('/api/play/score', async (req, res) => {
     const cleanSessionId = validated.sessionId;
     const cleanName = sanitizeLeaderboardDisplayName(displayName);
     const nowIso = new Date().toISOString();
+    const xpCfg = playScoringConfig.xp || {};
 
+    // Primary path: database-level atomic RPC (safe across multiple backend instances + rolls back on error).
+    if (typeof supabase.rpc === 'function') {
+      const rpcRes = await supabase.rpc('submit_play_score', {
+        p_user_id: authedUserId,
+        p_level_id: cleanLevelId,
+        p_level_number: safeLevelNum,
+        p_score: safeScore,
+        p_stars: safeStars,
+        p_unlock_threshold: Number(validated.level.unlockAfterScore),
+        p_base_reward: Math.max(0, Math.round(Number(validated.level.xpReward) || 0)),
+        p_star_mult: Number(xpCfg.replayStarImprovementMultiplier ?? 0.2),
+        p_score_mult: Number(xpCfg.replayScoreImprovementMultiplier ?? 0.1),
+        p_session_id: cleanSessionId,
+        p_display_name: cleanName || null,
+      });
+
+      if (!rpcRes.error) {
+        const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+        if (!row) {
+          return res.status(500).json({ error: 'Atomic play score transaction returned no result' });
+        }
+        const responseName =
+          sanitizeLeaderboardDisplayName(row.display_name) ||
+          cleanName ||
+          'You';
+        return res.status(200).json({
+          ok: true,
+          atomicMode: 'rpc',
+          alreadyClaimed: Boolean(row.already_claimed),
+          scoreVerified: Boolean(row.score_verified),
+          xpVerified: Boolean(row.xp_verified),
+          xpSource: 'canonical_level_rules',
+          rewardXp: Math.max(0, Number(row.reward_xp ?? 0)),
+          entry: {
+            userId: authedUserId,
+            name: responseName,
+            score: Number(row.score ?? safeScore),
+            stars: Number(row.stars ?? safeStars),
+            xp: Number(row.xp ?? 0),
+            scoreVerified: Boolean(row.score_verified),
+            xpVerified: Boolean(row.xp_verified),
+            recordedAt: row.recorded_at || nowIso,
+          },
+        });
+      }
+
+      if (!isMissingRpcError(rpcRes.error, 'submit_play_score')) {
+        console.error('[PLAY SCORE RPC ERROR]:', rpcRes.error.message);
+        return res.status(500).json({ error: 'Failed to persist play score' });
+      }
+    }
+
+    // Fallback when migration 20261218000003 is not yet applied:
+    // persist play_scores BEFORE claiming sessionId so a DB failure never poisons retries.
     const outcome = await withPlayScoreLock(`${authedUserId}:${cleanLevelId}`, async () => {
       const { data: existingRows, error: lookupError } = await fetchPlayScoreRowsForLevel(cleanLevelId, authedUserId);
       if (lookupError) {
@@ -1309,6 +1376,7 @@ app.post('/api/play/score', async (req, res) => {
           status: 200,
           body: {
             ok: true,
+            atomicMode: 'fallback_non_transactional',
             alreadyClaimed: true,
             scoreVerified: false,
             xpVerified: false,
@@ -1334,43 +1402,6 @@ app.post('/api/play/score', async (req, res) => {
         stars: safeStars,
         existingRow: bestExisting,
       });
-
-      if (cleanSessionId) {
-        const claim = await claimPlayScoreSession(
-          authedUserId,
-          cleanSessionId,
-          cleanLevelId,
-          safeScore,
-          rewardCalc.rewardXp
-        );
-        if (claim.duplicate) {
-          const responseName =
-            sanitizeLeaderboardDisplayName(bestExisting?.display_name) ||
-            cleanName ||
-            'You';
-          return {
-            status: 200,
-            body: {
-              ok: true,
-              alreadyClaimed: true,
-              scoreVerified: false,
-              xpVerified: false,
-              xpSource: 'canonical_level_rules',
-              rewardXp: 0,
-              entry: {
-                userId: authedUserId,
-                name: responseName,
-                score: Number(bestExisting?.score ?? 0),
-                stars: Number(bestExisting?.stars ?? 0),
-                xp: Number(bestExisting?.xp ?? 0),
-                scoreVerified: false,
-                xpVerified: false,
-                recordedAt: bestExisting?.updated_at || bestExisting?.created_at || nowIso,
-              },
-            },
-          };
-        }
-      }
 
       let persistedRow = bestExisting;
       let rewardXpApplied = 0;
@@ -1452,6 +1483,20 @@ app.post('/api/play/score', async (req, res) => {
         }
       }
 
+      // Record session claim only after play_scores persistence succeeds.
+      if (cleanSessionId) {
+        const claim = await claimPlayScoreSession(
+          authedUserId,
+          cleanSessionId,
+          cleanLevelId,
+          safeScore,
+          rewardXpApplied
+        );
+        if (claim.duplicate) {
+          rewardXpApplied = 0;
+        }
+      }
+
       const responseName =
         sanitizeLeaderboardDisplayName(persistedRow?.display_name) ||
         cleanName ||
@@ -1461,6 +1506,7 @@ app.post('/api/play/score', async (req, res) => {
         status: 200,
         body: {
           ok: true,
+          atomicMode: 'fallback_non_transactional',
           alreadyClaimed: false,
           scoreVerified: Boolean(persistedRow?.score_verified),
           xpVerified: Boolean(persistedRow?.xp_verified),

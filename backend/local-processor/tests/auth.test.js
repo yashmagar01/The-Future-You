@@ -40,8 +40,11 @@ function seed() {
     companion_messages: [],
     play_scores: [],
     play_score_sessions: [],
+    server_reward_ledger: [],
   };
 }
+
+let mockDbFlags = { failNextPlayScoreInsert: false, failNextRpc: false, rpcMissing: false };
 
 let db = seed();
 let mock;
@@ -66,6 +69,150 @@ function createMockSupabase() {
           return { data: { path: storagePath }, error: null };
         },
       }),
+    },
+    rpc: async (fnName, params) => {
+      if (fnName !== 'submit_play_score') {
+        return { data: null, error: { code: 'PGRST202', message: `Could not find the function ${fnName}` } };
+      }
+      if (mockDbFlags.rpcMissing) {
+        return { data: null, error: { code: 'PGRST202', message: 'Could not find the function submit_play_score' } };
+      }
+      // Simulate PostgreSQL advisory lock + ACID rollback semantics for unit/integration tests.
+      const snapScores = structuredClone(db.play_scores);
+      const snapSessions = structuredClone(db.play_score_sessions);
+      const snapLedger = structuredClone(db.server_reward_ledger);
+      try {
+        const nowIso = new Date().toISOString();
+        const userId = params.p_user_id;
+        const levelId = params.p_level_id;
+        const score = params.p_score;
+        const stars = params.p_stars;
+        const threshold = params.p_unlock_threshold;
+        const baseReward = params.p_base_reward;
+        const starMult = params.p_star_mult;
+        const scoreMult = params.p_score_mult;
+        const sessionId = params.p_session_id || null;
+        const displayName = params.p_display_name || null;
+
+        const existing = db.play_scores
+          .filter((r) => r.user_id === userId && r.level_id === levelId)
+          .sort((a, b) => Number(b.score ?? 0) - Number(a.score ?? 0))[0] || null;
+
+        if (sessionId && db.play_score_sessions.some((s) => s.user_id === userId && s.session_id === sessionId)) {
+          return {
+            data: [{
+              already_claimed: true,
+              reward_xp: 0,
+              score: Number(existing?.score ?? 0),
+              stars: Number(existing?.stars ?? 0),
+              xp: Number(existing?.xp ?? 0),
+              display_name: existing?.display_name ?? null,
+              score_verified: Boolean(existing?.score_verified),
+              xp_verified: Boolean(existing?.xp_verified),
+              recorded_at: existing?.updated_at || existing?.created_at || nowIso,
+            }],
+            error: null,
+          };
+        }
+
+        const cleared = score >= threshold;
+        const prevScore = existing ? Number(existing.score ?? 0) : -1;
+        const prevStars = existing ? Number(existing.stars ?? 0) : 0;
+        const prevXp = existing ? Math.max(0, Number(existing.xp ?? 0)) : 0;
+        const prevCleared = Boolean(existing) && prevScore >= threshold;
+
+        let rewardXp = 0;
+        let row = existing;
+
+        if (mockDbFlags.failNextRpc) {
+          mockDbFlags.failNextRpc = false;
+          throw new Error('simulated database write failure inside transaction');
+        }
+
+        if (!existing) {
+          rewardXp = cleared ? Math.max(0, baseReward) : 0;
+          row = {
+            id: `play_scores-${db.play_scores.length + 1}`,
+            user_id: userId,
+            level_id: levelId,
+            level_number: params.p_level_number,
+            score,
+            stars,
+            xp: rewardXp,
+            display_name: displayName,
+            score_verified: false,
+            xp_verified: false,
+            last_session_id: sessionId,
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+          db.play_scores.push(row);
+        } else if (score > prevScore) {
+          const nextStars = Math.max(prevStars, stars);
+          if (cleared) {
+            if (!prevCleared) rewardXp = Math.max(0, baseReward);
+            else if (nextStars > prevStars) rewardXp = Math.max(0, Math.round(baseReward * starMult * (nextStars - prevStars)));
+            else rewardXp = Math.max(0, Math.round(baseReward * scoreMult));
+          }
+          Object.assign(existing, {
+            level_number: params.p_level_number,
+            score,
+            stars: nextStars,
+            xp: prevXp + rewardXp,
+            display_name: displayName || existing.display_name,
+            score_verified: false,
+            xp_verified: false,
+            last_session_id: sessionId || existing.last_session_id,
+            updated_at: nowIso,
+          });
+          row = existing;
+        } else if (displayName && displayName !== existing.display_name) {
+          Object.assign(existing, { display_name: displayName, updated_at: nowIso });
+          row = existing;
+        }
+
+        if (sessionId) {
+          db.play_score_sessions.push({
+            user_id: userId,
+            session_id: sessionId,
+            level_id: levelId,
+            score,
+            reward_xp: rewardXp,
+            score_verified: false,
+            xp_verified: false,
+            created_at: nowIso,
+          });
+          db.server_reward_ledger.push({
+            user_id: userId,
+            session_id: sessionId,
+            source: 'play_score_canonical',
+            level_id: levelId,
+            reward_xp: rewardXp,
+            verified: false,
+            created_at: nowIso,
+          });
+        }
+
+        return {
+          data: [{
+            already_claimed: false,
+            reward_xp: rewardXp,
+            score: Number(row.score),
+            stars: Number(row.stars),
+            xp: Number(row.xp),
+            display_name: row.display_name ?? null,
+            score_verified: false,
+            xp_verified: false,
+            recorded_at: row.updated_at || row.created_at || nowIso,
+          }],
+          error: null,
+        };
+      } catch (err) {
+        db.play_scores = snapScores;
+        db.play_score_sessions = snapSessions;
+        db.server_reward_ledger = snapLedger;
+        return { data: null, error: { code: 'XX000', message: err.message } };
+      }
     },
     from(table) {
       const run = (op, payload, options) => {
@@ -130,6 +277,10 @@ function execute(table, q, filters) {
       updated_at: q._payload.updated_at || nowIso,
       ...q._payload,
     };
+    if (table === 'play_scores' && q._op === 'insert' && mockDbFlags.failNextPlayScoreInsert) {
+      mockDbFlags.failNextPlayScoreInsert = false;
+      return { data: null, error: { code: 'XX000', message: 'simulated play_scores insert failure' } };
+    }
     if (table === 'play_score_sessions' && q._op === 'insert') {
       const dup = rows.find((r) => r.user_id === row.user_id && r.session_id === row.session_id);
       if (dup) {
@@ -571,6 +722,100 @@ describe('play leaderboard & score persistence', () => {
       body: { levelId: 'level-calm-grounded', score: 80, sessionId: 'x'.repeat(129) },
     });
     expect(hugeSession.status).toBe(400);
+  });
+
+  it('rolls back session claim on atomic RPC failure, writes server_reward_ledger, and handles cross-instance concurrency', async () => {
+    // 1. Force DB failure inside submit_play_score: must leave zero play_scores, sessions, or ledger rows.
+    mockDbFlags.failNextRpc = true;
+    const failed = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 68, xp: 180, sessionId: 'tx-retry-1' },
+    });
+    expect(failed.status).toBe(500);
+    expect(db.play_scores).toHaveLength(0);
+    expect(db.play_score_sessions).toHaveLength(0);
+    expect(db.server_reward_ledger).toHaveLength(0);
+
+    // 2. Retry with the SAME sessionId must succeed cleanly and record exactly one ledger row.
+    const retried = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 68, xp: 180, sessionId: 'tx-retry-1' },
+    });
+    expect(retried.status).toBe(200);
+    expect(retried.json.atomicMode).toBe('rpc');
+    expect(retried.json.alreadyClaimed).toBe(false);
+    expect(retried.json.rewardXp).toBe(40);
+    expect(db.play_scores).toHaveLength(1);
+    expect(db.play_score_sessions).toHaveLength(1);
+    expect(db.server_reward_ledger).toHaveLength(1);
+    expect(db.server_reward_ledger[0]).toMatchObject({
+      user_id: 'user-a',
+      session_id: 'tx-retry-1',
+      source: 'play_score_canonical',
+      level_id: 'level-calm-grounded',
+      reward_xp: 40,
+      verified: false,
+    });
+
+    // 3. Two separate backend instances submitting concurrently against the shared DB stay atomic.
+    vi.resetModules();
+    const { default: secondModule } = await import('../server.js');
+    secondModule.setSupabaseClient(createMockSupabase());
+    const secondServer = await new Promise((resolve) => {
+      const s = secondModule.app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    try {
+      const secondUrl = `http://127.0.0.1:${secondServer.address().port}`;
+      const [a, b] = await Promise.all([
+        fetch(`${baseUrl}/api/play/score`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer token-b' },
+          body: JSON.stringify({ levelId: 'level-calm-grounded', score: 65, xp: 180, sessionId: 'multi-1' }),
+        }).then((r) => r.json()),
+        fetch(`${secondUrl}/api/play/score`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer token-b' },
+          body: JSON.stringify({ levelId: 'level-calm-grounded', score: 65, xp: 180, sessionId: 'multi-2' }),
+        }).then((r) => r.json()),
+      ]);
+      expect(a.atomicMode).toBe('rpc');
+      expect(b.atomicMode).toBe('rpc');
+      expect(db.play_scores.filter((r) => r.user_id === 'user-b')).toHaveLength(1);
+      expect(a.rewardXp + b.rewardXp).toBe(40);
+    } finally {
+      await new Promise((resolve) => secondServer.close(resolve));
+    }
+  });
+
+  it('fallback path does not poison sessionId when play_scores insert fails before session claim', async () => {
+    mockDbFlags.rpcMissing = true;
+    mockDbFlags.failNextPlayScoreInsert = true;
+    try {
+      const failed = await request('/api/play/score', {
+        method: 'POST',
+        token: 'token-a',
+        body: { levelId: 'level-calm-grounded', score: 65, sessionId: 'fb-retry-1' },
+      });
+      expect(failed.status).toBe(500);
+      expect(db.play_scores).toHaveLength(0);
+      expect(db.play_score_sessions).toHaveLength(0);
+
+      const retried = await request('/api/play/score', {
+        method: 'POST',
+        token: 'token-a',
+        body: { levelId: 'level-calm-grounded', score: 65, sessionId: 'fb-retry-1' },
+      });
+      expect(retried.status).toBe(200);
+      expect(retried.json.atomicMode).toBe('fallback_non_transactional');
+      expect(retried.json.alreadyClaimed).toBe(false);
+      expect(retried.json.rewardXp).toBe(40);
+      expect(db.play_score_sessions).toHaveLength(1);
+    } finally {
+      mockDbFlags.rpcMissing = false;
+      mockDbFlags.failNextPlayScoreInsert = false;
+    }
   });
 
   it('serializes concurrent duplicate submissions without creating duplicate rows or double XP', async () => {

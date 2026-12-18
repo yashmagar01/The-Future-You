@@ -210,6 +210,7 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
   const badgeDatesRef = useRef(badgeDates);
   const authedUserIdRef = useRef<string | null>(null);
   const cloudSyncTimerRef = useRef<number | null>(null);
+  const pendingCloudSyncRef = useRef(false);
 
   // Derive 10-level Player Rank info
   const playerLevel = useMemo(() => calculatePlayerLevel(xp), [xp]);
@@ -265,7 +266,11 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       lastActiveDate: lastActiveRef.current,
       claimedSessions: [...claimedSessionsRef.current],
     });
-    if (!merged) return;
+    if (!merged) {
+      pendingCloudSyncRef.current = true;
+      return;
+    }
+    pendingCloudSyncRef.current = false;
     progressRef.current = merged.progress;
     setProgress(merged.progress);
     legacyBaseXpRef.current = merged.legacyBaseXp;
@@ -302,7 +307,15 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       authedUserIdRef.current = uid;
       if (uid && changed) void runCloudSync(uid);
     });
+    const handleOnline = () => {
+      const uid = authedUserIdRef.current;
+      if (uid && pendingCloudSyncRef.current) {
+        void runCloudSync(uid);
+      }
+    };
+    window.addEventListener('online', handleOnline);
     return () => {
+      window.removeEventListener('online', handleOnline);
       subscription.unsubscribe();
       if (cloudSyncTimerRef.current !== null) window.clearTimeout(cloudSyncTimerRef.current);
     };

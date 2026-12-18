@@ -1,5 +1,30 @@
-import { describe, expect, it } from 'vitest';
-import { mergePlayXpEvents } from '@/lib/cloudProgress';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockState = {
+  selectResponses: {} as Record<string, { data: unknown[] | null; error: { code?: string; message?: string } | null }>,
+  upsertErrors: {} as Record<string, { code?: string; message?: string } | null>,
+  upsertCalls: [] as Array<{ table: string; values: unknown }>,
+};
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {
+    from: (table: string) => ({
+      select: () => ({
+        eq: async () => mockState.selectResponses[table] ?? { data: [], error: null },
+      }),
+      upsert: async (values: unknown) => {
+        mockState.upsertCalls.push({ table, values });
+        return { error: mockState.upsertErrors[table] ?? null };
+      },
+    }),
+  },
+}));
+
+import {
+  mergePlayXpEvents,
+  syncLearnProgressWithSupabase,
+  syncPlayStateWithSupabase,
+} from '@/lib/cloudProgress';
 
 describe('mergePlayXpEvents', () => {
   it('merges distinct offline session XP events without losing either device reward', () => {
@@ -21,5 +46,105 @@ describe('mergePlayXpEvents', () => {
       { 'sess-1': 48, 'sess-zero': 0 }
     );
     expect(merged).toEqual({ 'sess-1': 48 });
+  });
+});
+
+describe('Supabase upsert error handling', () => {
+  beforeEach(() => {
+    mockState.selectResponses = {
+      play_level_progress: { data: [], error: null },
+      play_user_state: { data: [], error: null },
+      learn_progress: { data: [], error: null },
+    };
+    mockState.upsertErrors = {};
+    mockState.upsertCalls = [];
+  });
+
+  it('returns null when play_level_progress upsert fails instead of claiming success', async () => {
+    mockState.upsertErrors.play_level_progress = { code: '500', message: 'write failed' };
+    const result = await syncPlayStateWithSupabase({
+      userId: 'user-a',
+      progress: {
+        'level-calm-grounded': {
+          bestScore: 80,
+          stars: 3,
+          attempts: 1,
+          status: 'completed',
+          completedAt: '2026-12-18T12:00:00.000Z',
+        },
+      },
+      xp: 40,
+      legacyBaseXp: 0,
+      xpEvents: { 'sess-1': 40 },
+      badges: [],
+      badgeDates: {},
+      streak: 1,
+      longestStreak: 1,
+      lastActiveDate: '2026-12-18',
+      claimedSessions: ['sess-1'],
+    });
+    expect(result).toBeNull();
+  });
+
+  it('returns null when play_user_state upsert fails instead of claiming success', async () => {
+    mockState.upsertErrors.play_user_state = { code: '500', message: 'write failed' };
+    const result = await syncPlayStateWithSupabase({
+      userId: 'user-a',
+      progress: {},
+      xp: 40,
+      legacyBaseXp: 0,
+      xpEvents: { 'sess-1': 40 },
+      badges: [],
+      badgeDates: {},
+      streak: 1,
+      longestStreak: 1,
+      lastActiveDate: '2026-12-18',
+      claimedSessions: ['sess-1'],
+    });
+    expect(result).toBeNull();
+  });
+
+  it('returns null when learn_progress upsert fails instead of claiming success', async () => {
+    mockState.upsertErrors.learn_progress = { code: '500', message: 'write failed' };
+    const result = await syncLearnProgressWithSupabase('user-a', {
+      'lesson-1': { done: true, stars: 3, xp: 20 },
+    });
+    expect(result).toBeNull();
+  });
+
+  it('merges web and android xp_events and returns total only when all upserts succeed', async () => {
+    mockState.selectResponses.play_user_state = {
+      data: [{
+        user_id: 'user-a',
+        xp: 40,
+        legacy_base_xp: 0,
+        xp_events: { 'sess-android-1': 40 },
+        badges: ['badge-calm-starter'],
+        badge_dates: {},
+        streak: 1,
+        longest_streak: 1,
+        last_active_date: '2026-12-18',
+        claimed_sessions: ['sess-android-1'],
+      }],
+      error: null,
+    };
+
+    const result = await syncPlayStateWithSupabase({
+      userId: 'user-a',
+      progress: {},
+      xp: 50,
+      legacyBaseXp: 0,
+      xpEvents: { 'sess-web-1': 50 },
+      badges: [],
+      badgeDates: {},
+      streak: 1,
+      longestStreak: 1,
+      lastActiveDate: '2026-12-18',
+      claimedSessions: ['sess-web-1'],
+    });
+    expect(result).not.toBeNull();
+    expect(result?.xpEvents).toEqual({ 'sess-android-1': 40, 'sess-web-1': 50 });
+    expect(result?.xp).toBe(90);
+    expect(result?.badges).toContain('badge-calm-starter');
   });
 });

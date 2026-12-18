@@ -2,6 +2,7 @@ package com.yash.futureyou.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yash.futureyou.data.preferences.AppPreferences
 import com.yash.futureyou.data.remote.AuthSessionProvider
 import com.yash.futureyou.data.remote.AuthSessionState
 import com.yash.futureyou.data.remote.EndpointMode
@@ -9,6 +10,9 @@ import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.domain.model.UserProfile
 import com.yash.futureyou.domain.repository.RecordingRepository
 import com.yash.futureyou.domain.repository.UserProfileRepository
+import com.yash.futureyou.domain.util.StreakCalculator
+import com.yash.futureyou.domain.util.StreakStats
+import com.yash.futureyou.presentation.designsystem.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,11 +20,27 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class ProfileViewModel @Inject constructor(
+class ProfileViewModel private constructor(
     private val userProfileRepository: UserProfileRepository,
     private val recordingRepository: RecordingRepository,
-    private val authSessionProvider: AuthSessionProvider
+    private val authSessionProvider: AuthSessionProvider,
+    private val appPreferences: AppPreferences?,
+    @Suppress("UNUSED_PARAMETER") marker: Boolean
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        userProfileRepository: UserProfileRepository,
+        recordingRepository: RecordingRepository,
+        authSessionProvider: AuthSessionProvider,
+        appPreferences: AppPreferences
+    ) : this(userProfileRepository, recordingRepository, authSessionProvider, appPreferences, true)
+
+    constructor(
+        userProfileRepository: UserProfileRepository,
+        recordingRepository: RecordingRepository,
+        authSessionProvider: AuthSessionProvider
+    ) : this(userProfileRepository, recordingRepository, authSessionProvider, null, true)
 
     private val _profile = MutableStateFlow<UserProfile?>(null)
     val profile: StateFlow<UserProfile?> = _profile
@@ -28,11 +48,26 @@ class ProfileViewModel @Inject constructor(
     private val _averageScore = MutableStateFlow<Int?>(null)
     val averageScore: StateFlow<Int?> = _averageScore
 
+    private val _totalRecordings = MutableStateFlow(0)
+    val totalRecordings: StateFlow<Int> = _totalRecordings
+
+    private val _totalDurationSeconds = MutableStateFlow(0L)
+    val totalDurationSeconds: StateFlow<Long> = _totalDurationSeconds
+
+    private val _streakStats = MutableStateFlow(StreakStats())
+    val streakStats: StateFlow<StreakStats> = _streakStats
+
     private val _sessionState = MutableStateFlow(AuthSessionState())
     val sessionState: StateFlow<AuthSessionState> = _sessionState
 
     private val _endpointMode = MutableStateFlow(EndpointMode.DEFAULT)
     val endpointMode: StateFlow<EndpointMode> = _endpointMode
+
+    private val _themeMode = MutableStateFlow(ThemeMode.LIGHT)
+    val themeMode: StateFlow<ThemeMode> = _themeMode
+
+    private val _dailyGoalMinutes = MutableStateFlow(5)
+    val dailyGoalMinutes: StateFlow<Int> = _dailyGoalMinutes
 
     private val _authMessage = MutableStateFlow<String?>(null)
     val authMessage: StateFlow<String?> = _authMessage
@@ -43,6 +78,7 @@ class ProfileViewModel @Inject constructor(
     init {
         loadProfile()
         observeAuth()
+        observePreferences()
     }
 
     private fun observeAuth() {
@@ -54,6 +90,17 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    private fun observePreferences() {
+        appPreferences?.let { prefs ->
+            viewModelScope.launch {
+                prefs.themeMode.collect { _themeMode.value = it }
+            }
+            viewModelScope.launch {
+                prefs.dailyGoalMinutes.collect { _dailyGoalMinutes.value = it }
+            }
+        }
+    }
+
     fun loadProfile() {
         viewModelScope.launch {
             userProfileRepository.getCurrent().collect { profile ->
@@ -62,17 +109,31 @@ class ProfileViewModel @Inject constructor(
         }
         viewModelScope.launch {
             recordingRepository.getAll().collect { list ->
+                _totalRecordings.value = list.size
+                _totalDurationSeconds.value = list.sumOf { it.durationSeconds.toLong() }
+                _streakStats.value = StreakCalculator.compute(list)
                 val scored = list.mapNotNull { rec ->
                     rec.overallScore?.takeIf {
                         rec.syncStatus == SyncStatus.COMPLETED || it > 0
                     }
                 }
-                _averageScore.value = if (scored.isNotEmpty()) {
-                    scored.average().toInt()
-                } else {
-                    null
-                }
+                _averageScore.value = if (scored.isNotEmpty()) scored.average().toInt() else null
             }
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            _themeMode.value = mode
+            appPreferences?.setThemeMode(mode)
+        }
+    }
+
+    fun setDailyGoalMinutes(minutes: Int) {
+        viewModelScope.launch {
+            val safe = minutes.coerceIn(1, 60)
+            _dailyGoalMinutes.value = safe
+            appPreferences?.setDailyGoalMinutes(safe)
         }
     }
 

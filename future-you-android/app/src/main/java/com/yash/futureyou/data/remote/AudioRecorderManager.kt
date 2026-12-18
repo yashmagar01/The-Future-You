@@ -15,6 +15,7 @@ interface AudioRecorderController {
     fun resumeRecording(ownerId: String)
     fun stopRecording(ownerId: String): String
     fun cancelRecording(ownerId: String)
+    fun getMaxAmplitude(ownerId: String): Int = 0
 }
 
 /**
@@ -107,6 +108,12 @@ class AudioRecorderManager @Inject constructor(
         }
         currentFile = null
         activeOwnerId = null
+    }
+
+    @Synchronized
+    override fun getMaxAmplitude(ownerId: String): Int {
+        if (activeOwnerId != ownerId) return 0
+        return runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
     }
 
     private fun stopAndReleaseInternal() {

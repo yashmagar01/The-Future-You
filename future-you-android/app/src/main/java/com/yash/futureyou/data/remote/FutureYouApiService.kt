@@ -11,10 +11,16 @@ import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
 
+data class ChatMessageDto(
+    val role: String,
+    val content: String
+)
+
 data class ChatRequest(
     val message: String,
     val sessionId: String = "android-default",
-    val stream: Boolean = false
+    val stream: Boolean = false,
+    val conversationHistory: List<ChatMessageDto> = emptyList()
 )
 
 data class ChatResponse(
@@ -71,6 +77,12 @@ data class RemoteRecordingListResponse(
     val error: String? = null
 )
 
+data class InsightsResponse(
+    val greeting: String? = null,
+    val dailyNudge: String? = null,
+    val reflectionPrompt: String? = null
+)
+
 interface FutureYouApiService {
     @GET("/")
     suspend fun healthCheck(): Response<String>
@@ -80,6 +92,11 @@ interface FutureYouApiService {
         @Header("Authorization") bearerToken: String,
         @Body request: ChatRequest
     ): Response<ChatResponse>
+
+    @GET("/api/insights")
+    suspend fun getInsights(
+        @Header("Authorization") bearerToken: String
+    ): Response<InsightsResponse>
 
     @Multipart
     @POST("/api/recordings/upload")

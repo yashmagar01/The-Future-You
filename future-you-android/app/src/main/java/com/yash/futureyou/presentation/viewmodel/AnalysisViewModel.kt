@@ -82,4 +82,11 @@ class AnalysisViewModel @Inject constructor(
             recordingSyncRepository.refreshStatusOnce(recordingId)
         }
     }
+
+    fun deleteRecording(recordingId: String, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            recordingRepository.delete(recordingId)
+            onDeleted()
+        }
+    }
 }

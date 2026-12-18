@@ -1,0 +1,75 @@
+package com.yash.futureyou.presentation.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.yash.futureyou.data.preferences.AppPreferences
+import com.yash.futureyou.domain.model.Recording
+import com.yash.futureyou.domain.model.SyncStatus
+import com.yash.futureyou.domain.repository.RecordingRepository
+import com.yash.futureyou.domain.util.StreakCalculator
+import com.yash.futureyou.domain.util.StreakStats
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+enum class ProgressFilter(val label: String) {
+    ALL("All"),
+    ANALYZED("Analyzed"),
+    PENDING("Pending")
+}
+
+@HiltViewModel
+class ProgressViewModel @Inject constructor(
+    private val recordingRepository: RecordingRepository,
+    private val appPreferences: AppPreferences
+) : ViewModel() {
+
+    private val _allRecordings = MutableStateFlow<List<Recording>>(emptyList())
+    val allRecordings: StateFlow<List<Recording>> = _allRecordings
+
+    private val _streakStats = MutableStateFlow(StreakStats())
+    val streakStats: StateFlow<StreakStats> = _streakStats
+
+    private val _lastSevenDays = MutableStateFlow<List<Pair<Long, Long>>>(emptyList())
+    val lastSevenDays: StateFlow<List<Pair<Long, Long>>> = _lastSevenDays
+
+    private val _averageScore = MutableStateFlow<Int?>(null)
+    val averageScore: StateFlow<Int?> = _averageScore
+
+    private val _dailyGoalMinutes = MutableStateFlow(5)
+    val dailyGoalMinutes: StateFlow<Int> = _dailyGoalMinutes
+
+    private val _filter = MutableStateFlow(ProgressFilter.ALL)
+    val filter: StateFlow<ProgressFilter> = _filter
+
+    init {
+        viewModelScope.launch {
+            recordingRepository.getAll().collect { list ->
+                _allRecordings.value = list
+                _streakStats.value = StreakCalculator.compute(list)
+                _lastSevenDays.value = StreakCalculator.lastSevenDaysSeconds(list)
+                val scored = list.mapNotNull { rec ->
+                    rec.overallScore?.takeIf { rec.syncStatus == SyncStatus.COMPLETED || it > 0 }
+                }
+                _averageScore.value = if (scored.isNotEmpty()) scored.average().toInt() else null
+            }
+        }
+        viewModelScope.launch {
+            appPreferences.dailyGoalMinutes.collect { mins ->
+                _dailyGoalMinutes.value = mins
+            }
+        }
+    }
+
+    fun setFilter(filter: ProgressFilter) {
+        _filter.value = filter
+    }
+
+    fun deleteRecording(id: String) {
+        viewModelScope.launch {
+            recordingRepository.delete(id)
+        }
+    }
+}

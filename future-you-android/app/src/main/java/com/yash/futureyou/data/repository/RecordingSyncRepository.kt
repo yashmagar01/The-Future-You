@@ -170,7 +170,7 @@ class RecordingSyncRepository private constructor(
                 } catch (authEx: AuthExpiredException) {
                     val authFailed = current.copy(
                         syncStatus = SyncStatus.AUTH_REQUIRED,
-                        lastError = authEx.message ?: "Authentication expired. Please sign in again.",
+                        lastError = authEx.message ?: "Sign in from Profile to upload and analyze recordings.",
                         updatedAt = Date()
                     )
                     recordingRepository.save(authFailed)

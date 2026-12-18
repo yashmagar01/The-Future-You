@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#15181E</color>
+    <color name="surface_white">#1C1F26</color>
+    <color name="surface_container">#23272F</color>
+    <color name="primary_green">#2EB89A</color>
+    <color name="ink">#F7F5F3</color>
+    <color name="muted_foreground">#BFBAB0</color>
+    <color name="border">#353A46</color>
+
+    <!-- Launcher Icon (Dark surface variant) -->
+    <color name="launcher_bg">#15181E</color>
+    <color name="launcher_mark_primary">#2EB89A</color>
+    <color name="launcher_mark_secondary">#F7F5F3</color>
+</resources>

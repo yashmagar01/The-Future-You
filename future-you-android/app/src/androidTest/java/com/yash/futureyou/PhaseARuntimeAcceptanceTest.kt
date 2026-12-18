@@ -49,6 +49,12 @@ class PhaseARuntimeAcceptanceTest {
             grantType: String,
             body: Any
         ): Response<SupabaseTokenResponse> = Response.success(SupabaseTokenResponse())
+
+        override suspend fun logout(
+            url: String,
+            anonKey: String,
+            bearerToken: String
+        ): Response<Unit> = Response.success(Unit)
     }
 
     @Test

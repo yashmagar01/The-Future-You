@@ -13,7 +13,11 @@
     "test:ui": "npm run test:ui --prefix frontend",
     "test:coverage": "npm run test:coverage --prefix frontend",
     "backend": "npm start --prefix backend/local-processor",
-    "backend:dev": "npm run dev --prefix backend/local-processor"
+    "backend:dev": "npm run dev --prefix backend/local-processor",
+    "content:validate": "node shared-content/scripts/validate.mjs",
+    "content:sync": "node shared-content/scripts/sync-android-assets.mjs",
+    "content:test": "node --test shared-content/scripts/validate.test.mjs",
+    "content:check": "node shared-content/scripts/validate.mjs && node --test shared-content/scripts/validate.test.mjs && node shared-content/scripts/sync-android-assets.mjs --check"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

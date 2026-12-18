@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thefutureyou.app/learn/schema.json",
+  "title": "Learn Catalog Schema",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "contentVersion",
+    "supportedCardKinds",
+    "lessons",
+    "legacyRouteAliases",
+    "standaloneLegacyRoutes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "contentVersion": { "$ref": "../schemas/common.schema.json#/$defs/semver" },
+    "supportedCardKinds": {
+      "type": "array",
+      "minItems": 7,
+      "items": { "$ref": "../schemas/common.schema.json#/$defs/learnCardKind" }
+    },
+    "lessons": {
+      "type": "array",
+      "minItems": 18,
+      "maxItems": 18,
+      "items": { "$ref": "../schemas/lesson.schema.json" }
+    },
+    "legacyRouteAliases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["legacyId", "canonicalId", "routePath"],
+        "additionalProperties": false,
+        "properties": {
+          "legacyId": { "$ref": "../schemas/common.schema.json#/$defs/slugId" },
+          "canonicalId": { "$ref": "../schemas/common.schema.json#/$defs/slugId" },
+          "routePath": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "standaloneLegacyRoutes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["routeId", "routePath", "topic", "relatedCanonicalId"],
+        "additionalProperties": false,
+        "properties": {
+          "routeId": { "$ref": "../schemas/common.schema.json#/$defs/slugId" },
+          "routePath": { "type": "string", "minLength": 1 },
+          "topic": { "type": "string", "minLength": 1 },
+          "relatedCanonicalId": { "$ref": "../schemas/common.schema.json#/$defs/slugId" }
+        }
+      }
+    }
+  }
+}

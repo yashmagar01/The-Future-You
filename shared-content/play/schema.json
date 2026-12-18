@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thefutureyou.app/play/schema.json",
+  "title": "Play Catalog Schema",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "contentVersion",
+    "supportedTaskTypes",
+    "supportedGameKinds",
+    "supportedCameraModes",
+    "gameHowTo",
+    "levels",
+    "badges",
+    "taskBadgeIds",
+    "quickQuizzes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "contentVersion": { "$ref": "../schemas/common.schema.json#/$defs/semver" },
+    "supportedTaskTypes": {
+      "type": "array",
+      "minItems": 12,
+      "items": { "$ref": "../schemas/common.schema.json#/$defs/playTaskType" }
+    },
+    "supportedGameKinds": {
+      "type": "array",
+      "minItems": 10,
+      "items": { "$ref": "../schemas/common.schema.json#/$defs/gameKind" }
+    },
+    "supportedCameraModes": {
+      "type": "array",
+      "minItems": 3,
+      "items": { "$ref": "../schemas/common.schema.json#/$defs/cameraMode" }
+    },
+    "gameHowTo": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "levels": {
+      "type": "array",
+      "minItems": 18,
+      "maxItems": 18,
+      "items": { "$ref": "../schemas/play-level.schema.json" }
+    },
+    "badges": {
+      "type": "array",
+      "minItems": 35,
+      "maxItems": 35,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "emoji", "category", "rarity", "description", "criteria"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "../schemas/common.schema.json#/$defs/slugId" },
+          "title": { "type": "string", "minLength": 1 },
+          "emoji": { "type": "string", "minLength": 1 },
+          "category": { "$ref": "../schemas/common.schema.json#/$defs/badgeCategory" },
+          "rarity": { "$ref": "../schemas/common.schema.json#/$defs/badgeRarity" },
+          "description": { "type": "string", "minLength": 1 },
+          "criteria": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "taskBadgeIds": {
+      "type": "object",
+      "additionalProperties": { "$ref": "../schemas/common.schema.json#/$defs/slugId" }
+    },
+    "quickQuizzes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["question", "options", "answerIndex", "explain"],
+        "additionalProperties": false,
+        "properties": {
+          "question": { "type": "string", "minLength": 1 },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "answerIndex": { "type": "integer", "minimum": 0 },
+          "explain": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

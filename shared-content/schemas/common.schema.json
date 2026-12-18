@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thefutureyou.app/schemas/common.schema.json",
+  "title": "The Future You Shared Content Common Definitions",
+  "type": "object",
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "slugId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "minLength": 1
+    },
+    "learnLevel": {
+      "type": "string",
+      "enum": ["easy", "medium", "hard"]
+    },
+    "learnCardKind": {
+      "type": "string",
+      "enum": ["hook", "concept", "flip", "saythis", "quiz", "tryit", "recap"]
+    },
+    "playTaskType": {
+      "type": "string",
+      "enum": [
+        "articulation",
+        "clarity",
+        "conversation",
+        "eye_contact",
+        "voice",
+        "structure",
+        "listening",
+        "habits",
+        "storytelling",
+        "humor",
+        "composure",
+        "pressure"
+      ]
+    },
+    "gameKind": {
+      "type": "string",
+      "enum": [
+        "karaoke",
+        "swipe_quiz",
+        "pitch_builder",
+        "posture_hold",
+        "say_three_ways",
+        "drag_order",
+        "listening_quiz",
+        "filler_hunt",
+        "breathing",
+        "curveball"
+      ]
+    },
+    "cameraMode": {
+      "type": "string",
+      "enum": ["none", "live", "record"]
+    },
+    "badgeCategory": {
+      "type": "string",
+      "enum": ["Level", "Streak", "Skill", "Milestone", "Task"]
+    },
+    "badgeRarity": {
+      "type": "string",
+      "enum": ["Common", "Rare", "Epic", "Legendary"]
+    }
+  }
+}

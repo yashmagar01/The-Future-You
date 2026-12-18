@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "1.0.0",
+  "supportedMajorVersions": [1],
+  "minWebContentVersion": "1.0.0",
+  "minAndroidContentVersion": "1.0.0",
+  "learnLessonCount": 18,
+  "playLevelCount": 18,
+  "badgeCount": 35,
+  "rankCount": 10,
+  "updatedAt": "2026-12-18"
+}

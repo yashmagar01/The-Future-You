@@ -1,6 +1,6 @@
-The Future You: Learn Mode Flashcard Content
-By Anjali. All 12 lessons, level by level, with the text of every card. Each lesson has 7 cards in the same order, written from Anjali's own notes. Keep every card to 2 lines on screen.
-Card order (same for every lesson)
+The Future You: Historical Learn Mode Source Notes
+The original lesson scripts below are preserved as reference material only. They are not active lesson content or a second catalogue. The active 18-lesson course content is maintained in `src/data/flashLessons.ts` and rendered by the Learn course UI.
+The following card sequence documents the previous implementation only:
 1.  Hook
 2.  Concept
 3.  Flip card (question on the front, answer on the back)

@@ -1,291 +1,123 @@
-// Learn mode landing page: the redesigned lesson path inside AppLayout.
-import { useEffect, useState } from 'react'; // hooks: load saved progress once and keep it in state
-import { Link } from 'react-router-dom'; // Link for in-app navigation, never <a href>
-import { // lucide icons used on the lesson tiles
-  ArrowRight, // arrow in the Learn-to-Play buttons
-  BookOpen, // fallback icon for unknown lesson ids
-  Clock3, // icon for the pace lesson
-  Gamepad2, // icon for the Play hand-off card
-  LucideIcon, // type for an icon component
-  MessageCircle, // icon for the filler words lesson
-  Mic2, // icon for the voice lesson
-  Sparkles, // icon for the tone lesson
-  Users, // icon for the posture lesson
-} from 'lucide-react';
-import { AppLayout } from '@/components/AppLayout'; // app shell with top bar and sidebar
-import { Card } from '@/components/ui/card'; // simple card container
-import { Button } from '@/components/ui/button'; // shadcn button, green via className
-import { Badge } from '@/components/ui/badge'; // small status tag
-import { learnLessons } from '@/data/learnLessons'; // the real lesson catalog
-import { flashLessons } from '@/data/flashLessons'; // NEW: our 12 flashcard lessons
-import type { Level } from '@/data/learnTypes'; // NEW: easy / medium / hard type
-import { cn } from '@/lib/utils'; // cn joins class names
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, BookOpen, MessageCircle, Sparkles } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { LearnWorkspace } from "@/components/learn/LearnWorkspace";
+import { learnLessons } from "@/data/flashLessons";
+import {
+  loadLastActiveLearnLessonId,
+  loadLearnProgress,
+  type LearnProgress,
+} from "@/data/learnProgress";
+import type { Level } from "@/data/learnTypes";
 
-// Saved progress shape written by each lesson on completion.
-interface LessonProgress {
-  done?: boolean; // true once the lesson is finished
-  stars?: number; // stars earned, 0 to 3
-  xp?: number; // XP earned
-}
-// Progress for every lesson, keyed by lesson id.
-type ProgressMap = Record<string, LessonProgress>;
-// One entry of the icon lookup.
-type IconMap = Record<string, LucideIcon>;
-
-// NEW: the three flashcard levels, in order, with a label and colours.
-const levels: { key: Level; label: string; badge: string; bar: string }[] = [
-  { key: 'easy', label: 'Easy', badge: 'bg-green-100 text-green-700', bar: 'from-green-400 to-emerald-500' }, // easy: green
-  { key: 'medium', label: 'Medium', badge: 'bg-amber-100 text-amber-700', bar: 'from-amber-400 to-orange-500' }, // medium: amber
-  { key: 'hard', label: 'Hard', badge: 'bg-rose-100 text-rose-700', bar: 'from-rose-400 to-pink-600' }, // hard: rose
+const levels: { key: Level; label: string; description: string; style: string }[] = [
+  { key: "easy", label: "Easy", description: "Build the foundations.", style: "border-emerald-200 bg-emerald-50" },
+  { key: "medium", label: "Medium", description: "Strengthen everyday communication.", style: "border-amber-200 bg-amber-50" },
+  { key: "hard", label: "Hard", description: "Practise high-pressure communication.", style: "border-rose-200 bg-rose-50" },
 ];
 
-// Icon per lesson id; unknown ids fall back to BookOpen at render time.
-const lessonIcons: IconMap = {
-  'cutting-filler-words': MessageCircle, // filler words lesson icon
-  'finding-your-pace': Clock3, // pacing lesson icon
-  'posture-and-body-language': Users, // posture lesson icon
-  'voice-energy-and-volume': Mic2, // voice lesson icon
-  'tone-and-expression': Sparkles, // tone lesson icon
-  'structuring-your-thoughts': BookOpen, // structure lesson icon
-};
-
-// Tile colour classes per lesson id, so colours never depend on list order.
-const lessonTiles: Record<string, string> = {
-  'cutting-filler-words': 'bg-rose-100 text-rose-600', // warm rose tile
-  'finding-your-pace': 'bg-sky-100 text-sky-600', // cool sky tile
-  'posture-and-body-language': 'bg-violet-100 text-violet-600', // violet tile
-  'voice-energy-and-volume': 'bg-amber-100 text-amber-600', // amber tile
-  'tone-and-expression': 'bg-fuchsia-100 text-fuchsia-600', // fuchsia tile
-  'structuring-your-thoughts': 'bg-emerald-100 text-emerald-600', // emerald tile
-};
-// Tile colour for a lesson id, with a neutral default.
-const tileClassFor = (id: string) => lessonTiles[id] ?? 'bg-muted text-muted-foreground';
-// Icon component for a lesson id, with a neutral default.
-const iconFor = (id: string) => lessonIcons[id] ?? BookOpen;
-
-const Learn = () => { // the page: a function that returns UI
-  // Saved progress per lesson id; starts empty so the first paint has no tags.
-  const [progress, setProgress] = useState<ProgressMap>({});
-  // How many lessons are done, for the progress card.
-  const doneCount = learnLessons.filter((lesson) => progress[lesson.id]?.done).length;
-  // Percent of the path finished; guarded against dividing by zero.
-  const percent = learnLessons.length === 0
-    ? 0 // nothing to divide by
-    : Math.round((doneCount / learnLessons.length) * 100); // rounded share of done lessons
-
-  // Read saved progress once after the first render.
-  useEffect(() => {
-    // Build the map locally so one bad entry never breaks the page.
-    const next: ProgressMap = {};
-    // Check each lesson in the catalog.
-    learnLessons.forEach((lesson) => {
-      // Storage can throw (private mode, blocked cookies), so guard every read.
-      try {
-        // Read the raw JSON string for this lesson.
-        const raw = localStorage.getItem(`learn:${lesson.id}`);
-        // Only parse when something was actually saved.
-        if (raw) next[lesson.id] = JSON.parse(raw) as LessonProgress;
-      } catch {
-        // Ignore broken JSON or storage errors and treat the lesson as not done.
-      }
-    });
-    // Hand the collected map to state so the cards re-render.
-    setProgress(next);
-  }, []); // empty list: run once on mount
-
-  return ( // what to draw
-    <AppLayout>
-      {/* single content column, centred and capped in width */}
-      <div className="mx-auto max-w-6xl">
-        {/* small pill above the heading */}
-        <span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-          {/* pill text */}
-          Your learning path
-        </span>
-        {/* big page heading */}
-        <h1 className="mt-4 text-4xl font-bold tracking-tight">Learn</h1>
-        {/* one-line explanation under the heading */}
-        <p className="mt-2 text-muted-foreground">
-          Short lessons that make you clearer and more confident on camera.
-        </p>
-
-        {/* progress card with the percent bar */}
-        <Card className="mt-8 p-6">
-          {/* row holding the numbers and the percent */}
-          <div className="flex items-center justify-between gap-4">
-            {/* left side: what the bar means */}
-            <div>
-              {/* small caption */}
-              <p className="text-sm font-medium text-muted-foreground">Your progress</p>
-              {/* count line */}
-              <p className="mt-1 text-lg font-semibold">
-                {doneCount} of {learnLessons.length} lessons completed
-              </p>
+function ConversationIllustration() {
+  return (
+    <figure
+      className="rounded-3xl border border-white/15 bg-white/10 p-5 backdrop-blur-sm"
+      aria-label="Communication practice moves from listening, to organizing an idea, to responding."
+    >
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[
+          { label: "Listen", icon: <MessageCircle className="h-5 w-5" aria-hidden="true" /> },
+          { label: "Organize", icon: <BookOpen className="h-5 w-5" aria-hidden="true" /> },
+          { label: "Respond", icon: <Sparkles className="h-5 w-5" aria-hidden="true" /> },
+        ].map((step, index) => (
+          <div key={step.label} className="flex min-h-32 min-w-0 flex-col items-start gap-3 rounded-2xl bg-white/95 p-4 text-slate-900">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-100 text-green-800">
+              {step.icon}
+            </span>
+            <div className="w-full min-w-0">
+              <p className="whitespace-nowrap text-xs font-medium uppercase tracking-wide text-muted-foreground">Step {index + 1}</p>
+              <p className="break-words font-semibold leading-tight">{step.label}</p>
             </div>
-            {/* right side: percent number */}
-            <span className="text-3xl font-bold">{percent}%</span>
           </div>
-          {/* grey bar behind */}
-          <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-muted">
-            {/* green bar fills to the percent */}
-            <div
-              className="h-full bg-green-500 transition-all"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-        </Card>
-
-        {/* NEW: flashcard lessons, grouped by level */}
-        <div className="mt-10"> {/* space above the new section */}
-          <h2 className="text-lg font-semibold">Flashcard lessons</h2> {/* section title */}
-          <p className="mt-1 text-sm text-muted-foreground">12 quick lessons, from warm-up to pro level.</p> {/* short explanation */}
-          {levels.map((lvl) => { // one block per level: easy, medium, hard
-            const items = flashLessons.filter((l) => l.level === lvl.key); // only the lessons of this level
-            return ( // the block for this level
-              <div key={lvl.key} className="mt-6"> {/* space between level blocks */}
-                <div className="flex items-center gap-3"> {/* row: level badge + count */}
-                  <Badge className={cn('hover:bg-transparent', lvl.badge)}>{lvl.label}</Badge> {/* coloured level badge */}
-                  <span className="text-sm text-muted-foreground">{items.length} lessons</span> {/* how many lessons in this level */}
-                </div>
-                <div className="mt-3 grid gap-4 md:grid-cols-2 lg:grid-cols-4"> {/* responsive grid of lesson tiles */}
-                  {items.map((lesson, i) => ( // one tile per lesson
-                    <Link key={lesson.id} to={`/learn/flash/${lesson.id}`} className="group"> {/* whole tile is a link to the lesson */}
-                      <Card className="relative h-full overflow-hidden p-4 transition-all duration-200 group-hover:-translate-y-1 group-hover:shadow-lg"> {/* tile lifts on hover */}
-                        <div className={cn('absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r', lvl.bar)} /> {/* coloured strip on top */}
-                        <p className="mt-2 text-xs font-semibold text-muted-foreground">Lesson {i + 1}</p> {/* lesson number inside the level */}
-                        <h3 className="mt-1 text-base font-semibold">{lesson.title}</h3> {/* lesson title */}
-                        <p className="mt-3 text-sm text-muted-foreground">{lesson.cards.length} cards · {lesson.minutes} min</p> {/* size and time */}
-                      </Card>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* row label above the grid */}
-        <div className="mt-10 flex items-center justify-between">
-          {/* section title */}
-          <h2 className="text-lg font-semibold">All lessons</h2>
-          {/* count of lessons in the catalog */}
-          <span className="text-sm text-muted-foreground">{learnLessons.length} lessons</span>
-        </div>
-
-        {/* responsive grid of lesson cards */}
-        <div className="mt-4 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {/* one card per lesson in the real catalog */}
-          {learnLessons.map((lesson) => {
-            // progress saved for this lesson, if any
-            const saved = progress[lesson.id];
-            // true when this lesson has been finished
-            const isDone = saved?.done === true;
-            // stars clamped to 0..3 (kept from the previous version)
-            const stars = Math.min(3, Math.max(0, Math.round(saved?.stars ?? 0)));
-            // icon component chosen by lesson id
-            const Icon = iconFor(lesson.id);
-            // tag shown in the card corner
-            const tag = isDone ? 'Complete' : lesson.available ? 'Available' : 'Coming soon';
-            // tag colours per state
-            const tagClass = isDone
-              ? 'bg-green-100 text-green-700 hover:bg-green-100' // done
-              : lesson.available
-                ? 'bg-sky-100 text-sky-700 hover:bg-sky-100' // open
-                : 'bg-muted text-muted-foreground hover:bg-muted'; // locked
-            return (
-              <Card
-                key={lesson.id}
-                className="flex flex-col p-5 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg"
-              >
-                {/* top row: icon tile and status tag */}
-                <div className="flex items-start justify-between">
-                  {/* coloured icon tile */}
-                  <span className={cn('flex h-11 w-11 items-center justify-center rounded-xl', tileClassFor(lesson.id))}>
-                    {/* the lesson icon */}
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  {/* status tag */}
-                  <Badge className={tagClass}>{tag}</Badge>
-                </div>
-                {/* lesson title */}
-                <h3 className="mt-4 text-base font-semibold">{lesson.title}</h3>
-                {/* lesson topic */}
-                <p className="mt-1 text-sm text-muted-foreground">{lesson.topic}</p>
-                {/* stars and duration row */}
-                <div className="mt-3 flex items-center justify-between text-sm">
-                  {/* stars only when completed */}
-                  <span
-                    aria-label={`${stars} of 3 stars`}
-                    className={isDone ? 'text-amber-500' : 'text-muted-foreground/40'}
-                  >
-                    {[1, 2, 3].map((n) => (
-                      <span key={n}>{isDone && n <= stars ? '★' : '☆'}</span>
-                    ))}
-                  </span>
-                  {/* lesson length */}
-                  <span className="text-muted-foreground">{lesson.minutes} min</span>
-                </div>
-                {/* action area pushed to the card bottom */}
-                <div className="mt-5">
-                  {isDone ? (
-                    <Button asChild variant="outline" className="w-full">
-                      {/* replay link for a finished lesson */}
-                      <Link to={`/learn/${lesson.id}`}>Replay lesson</Link>
-                    </Button>
-                  ) : lesson.available ? (
-                    <Button
-                      asChild
-                      className="w-full bg-green-600 text-white hover:bg-green-700"
-                    >
-                      {/* green start button for an open lesson */}
-                      <Link to={`/learn/${lesson.id}`}>Start lesson</Link>
-                    </Button>
-                  ) : (
-                    <Button variant="outline" disabled className="w-full">
-                      {/* locked lesson */}
-                      Coming soon
-                    </Button>
-                  )}
-                  {/* Hand-off to the matching Play level, when that lesson is open. */}
-                  {lesson.playLevelId && (isDone || lesson.available) && (
-                    <Button asChild variant="ghost" className="mt-1 w-full text-green-700 hover:text-green-800">
-                      <Link to={`/play?level=${lesson.playLevelId}`}>
-                        Practise in Play <ArrowRight className="ml-1 h-4 w-4" />
-                      </Link>
-                    </Button>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-
-        {/* Learn → Play hand-off: every lesson has one matching confidence workout. */}
-        <Card className="mt-10 overflow-hidden border-green-200 bg-gradient-to-br from-green-50 via-card to-card p-6">
-          <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
-            <div className="flex items-start gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-100 text-green-700">
-                <Gamepad2 className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-lg font-semibold">Learned it? Now say it out loud.</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Every lesson has a matching Play level — a short confidence workout where you use
-                  what you just read and get an honest score with Mochi guiding every step.
-                </p>
-              </div>
-            </div>
-            <Button asChild className="w-full shrink-0 bg-green-600 text-white hover:bg-green-700 md:w-auto">
-              <Link to="/play">
-                Go to Play <ArrowRight className="ml-1.5 h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-        </Card>
+        ))}
       </div>
-    </AppLayout>
-  ); // end of what we draw
-}; // end of the page function
+      <figcaption className="mt-4 text-sm leading-relaxed text-white/85">
+        Good communication is a two-way skill: understand the moment, shape your thought, and meet the other person.
+      </figcaption>
+    </figure>
+  );
+}
 
-// Default export for the /learn route.
-export default Learn;
+export default function Learn() {
+  const [progress] = useState<Record<string, LearnProgress>>(loadLearnProgress);
+  const [lastActiveId] = useState<string | null>(loadLastActiveLearnLessonId);
+  const lastCompleted = [...learnLessons].reverse().find((lesson) => progress[lesson.id]?.done);
+  const nextUnfinished = lastCompleted
+    ? learnLessons.find((lesson) => lesson.order > lastCompleted.order && !progress[lesson.id]?.done)
+    : undefined;
+  const continueLesson = learnLessons.find((lesson) => lesson.id === lastActiveId)
+    ?? (lastCompleted ? nextUnfinished ?? lastCompleted : undefined);
+  const firstLesson = learnLessons[0];
+
+  return (
+    <LearnWorkspace activeLessonId={null} progress={progress}>
+      <div className="mx-auto max-w-5xl space-y-8">
+        <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-green-700 via-emerald-700 to-teal-800 p-6 text-white shadow-lg sm:p-9">
+          <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+            <div>
+              <Badge className="border-white/25 bg-white/10 text-white hover:bg-white/10">Learn Mode · 18 lessons</Badge>
+              <h1 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">
+                Make your ideas easier to share.
+              </h1>
+              <p className="mt-4 max-w-2xl leading-relaxed text-white/90">
+                Practise staying grounded, speaking clearly, structuring your answers, and handling difficult conversations.
+                Each lesson gives you a skill you can take into a real conversation.
+              </p>
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/80">
+                You do not need to be naturally confident to improve. Start with one small habit, try it with someone,
+                and build from there.
+              </p>
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                <Button asChild size="lg" className="bg-white font-semibold text-green-900 hover:bg-green-50">
+                  <Link to={`/learn/${firstLesson.id}`}>
+                    Start Learning <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+                {continueLesson && (
+                  <Button asChild size="lg" variant="outline" className="border-white/50 bg-transparent text-white hover:bg-white/10 hover:text-white">
+                    <Link to={`/learn/${continueLesson.id}`}>
+                      Continue: {continueLesson.title}
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+            <ConversationIllustration />
+          </div>
+        </section>
+
+        <section aria-labelledby="course-levels">
+          <div className="mb-4">
+            <h2 id="course-levels" className="text-xl font-bold">A course you can take one step at a time</h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              The 18 lessons move from everyday foundations to more demanding conversations. Choose a level, or begin at the start.
+            </p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {levels.map((level) => {
+              const lessonCount = learnLessons.filter((lesson) => lesson.level === level.key).length;
+              return (
+                <Card key={level.key} className={`p-5 ${level.style}`}>
+                  <h3 className="font-semibold">{level.label}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{level.description}</p>
+                  <p className="mt-4 text-sm font-medium">{lessonCount} lessons</p>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </LearnWorkspace>
+  );
+}

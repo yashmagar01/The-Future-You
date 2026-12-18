@@ -90,6 +90,7 @@ data class PlayScoreRequest(
     val score: Int,
     val stars: Int,
     val xp: Int,
+    val sessionId: String? = null,
     val displayName: String? = null
 )
 
@@ -99,11 +100,18 @@ data class PlayScoreEntryDto(
     val score: Int = 0,
     val stars: Int = 0,
     val xp: Int = 0,
+    val scoreVerified: Boolean? = null,
+    val xpVerified: Boolean? = null,
     val recordedAt: String? = null
 )
 
 data class PlayScoreResponse(
     val ok: Boolean = false,
+    val alreadyClaimed: Boolean? = null,
+    val scoreVerified: Boolean? = null,
+    val xpVerified: Boolean? = null,
+    val xpSource: String? = null,
+    val rewardXp: Int? = null,
     val entry: PlayScoreEntryDto? = null,
     val error: String? = null
 )
@@ -114,6 +122,9 @@ data class LeaderboardEntryDto(
     val score: Int = 0,
     val stars: Int = 0,
     val xp: Int = 0,
+    val score_verified: Boolean? = null,
+    val xp_verified: Boolean? = null,
+    val xp_source: String? = null,
     val recorded_at: String? = null,
     val demo: Boolean? = null
 )

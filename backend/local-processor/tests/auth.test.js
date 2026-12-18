@@ -39,6 +39,7 @@ function seed() {
     storageUploads: [],
     companion_messages: [],
     play_scores: [],
+    play_score_sessions: [],
   };
 }
 
@@ -129,6 +130,12 @@ function execute(table, q, filters) {
       updated_at: q._payload.updated_at || nowIso,
       ...q._payload,
     };
+    if (table === 'play_score_sessions' && q._op === 'insert') {
+      const dup = rows.find((r) => r.user_id === row.user_id && r.session_id === row.session_id);
+      if (dup) {
+        return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+      }
+    }
     if (q._op === 'upsert' && q._options && q._options.onConflict) {
       const keys = q._options.onConflict.split(',');
       const existing = rows.find((r) => keys.every((k) => r[k] === row[k]));
@@ -459,28 +466,139 @@ describe('play leaderboard & score persistence', () => {
     });
     expect(excessiveXp.status).toBe(400);
 
-    // Client attempts to spoof stars=3 and levelNumber=99 for level-calm-grounded (level 1, threshold 60)
+    // Client attempts to spoof stars=3, levelNumber=99, and xp=180 for level-calm-grounded (level 1, threshold 60, xpReward 40)
     const first = await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-calm-grounded', levelNumber: 99, score: 62, stars: 3, xp: 40, displayName: 'Alice' },
+      body: { levelId: 'level-calm-grounded', levelNumber: 99, score: 62, stars: 3, xp: 180, sessionId: 'sess-a-1', displayName: 'Alice' },
     });
     expect(first.status).toBe(200);
     expect(first.json.scoreVerified).toBe(false);
+    expect(first.json.xpVerified).toBe(false);
+    expect(first.json.xpSource).toBe('canonical_level_rules');
+    expect(first.json.alreadyClaimed).toBe(false);
+    expect(first.json.rewardXp).toBe(40);
     expect(first.json.entry.stars).toBe(1);
+    expect(first.json.entry.xp).toBe(40);
+    expect(first.json.entry.xpVerified).toBe(false);
     const createdRow = db.play_scores.find((r) => r.level_id === 'level-calm-grounded');
     expect(createdRow.level_number).toBe(1);
+    expect(createdRow.xp).toBe(40);
     const originalRecordedAt = first.json.entry.recordedAt;
 
-    // Identical score replay must not overwrite stored xp/stars/timestamp
+    // Duplicate sessionId retry must be idempotent even if score/xp are inflated
+    const dupSession = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 99, stars: 3, xp: 180, sessionId: 'sess-a-1' },
+    });
+    expect(dupSession.status).toBe(200);
+    expect(dupSession.json.alreadyClaimed).toBe(true);
+    expect(dupSession.json.rewardXp).toBe(0);
+    expect(dupSession.json.entry.score).toBe(62);
+    expect(dupSession.json.entry.xp).toBe(40);
+    expect(dupSession.json.entry.recordedAt).toBe(originalRecordedAt);
+
+    // Different sessionId with identical score must not overwrite stored xp/stars/timestamp
     const sameScoreReplay = await request('/api/play/score', {
       method: 'POST',
       token: 'token-a',
-      body: { levelId: 'level-calm-grounded', score: 62, stars: 3, xp: 180 },
+      body: { levelId: 'level-calm-grounded', score: 62, stars: 3, xp: 180, sessionId: 'sess-a-2' },
     });
     expect(sameScoreReplay.status).toBe(200);
+    expect(sameScoreReplay.json.alreadyClaimed).toBe(false);
+    expect(sameScoreReplay.json.rewardXp).toBe(0);
     expect(sameScoreReplay.json.entry.xp).toBe(40);
     expect(sameScoreReplay.json.entry.recordedAt).toBe(originalRecordedAt);
+
+    // Lower score replay must not reduce best score, stars, or xp
+    const lowerReplay = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 30, stars: 0, xp: 10, sessionId: 'sess-a-3' },
+    });
+    expect(lowerReplay.status).toBe(200);
+    expect(lowerReplay.json.rewardXp).toBe(0);
+    expect(lowerReplay.json.entry.score).toBe(62);
+    expect(lowerReplay.json.entry.stars).toBe(1);
+    expect(lowerReplay.json.entry.xp).toBe(40);
+
+    // Higher replay (+1 star: 1 -> 2) awards only canonical star-improvement XP: round(40 * 0.2 * 1) = 8
+    const starUpgrade = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 70, xp: 180, sessionId: 'sess-a-4' },
+    });
+    expect(starUpgrade.status).toBe(200);
+    expect(starUpgrade.json.rewardXp).toBe(8);
+    expect(starUpgrade.json.entry.stars).toBe(2);
+    expect(starUpgrade.json.entry.xp).toBe(48);
+
+    // Higher replay (same stars: 2 -> 2) awards only canonical score-improvement XP: round(40 * 0.1) = 4
+    const scoreUpgrade = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 71, xp: 180, sessionId: 'sess-a-5' },
+    });
+    expect(scoreUpgrade.status).toBe(200);
+    expect(scoreUpgrade.json.rewardXp).toBe(4);
+    expect(scoreUpgrade.json.entry.stars).toBe(2);
+    expect(scoreUpgrade.json.entry.xp).toBe(52);
+
+    // Cross-user isolation: user-b can reuse sessionId 'sess-a-1' independently
+    const otherUserSameSession = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-b',
+      body: { levelId: 'level-calm-grounded', score: 20, xp: 40, sessionId: 'sess-a-1' },
+    });
+    expect(otherUserSameSession.status).toBe(200);
+    expect(otherUserSameSession.json.alreadyClaimed).toBe(false);
+    // Failed score below unlockAfterScore (60) earns 0 XP even when client submits xp: 40
+    expect(otherUserSameSession.json.rewardXp).toBe(0);
+    expect(otherUserSameSession.json.entry.stars).toBe(0);
+    expect(otherUserSameSession.json.entry.xp).toBe(0);
+
+    // Invalid sessionId types/lengths are rejected (400)
+    const emptySession = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 80, sessionId: '   ' },
+    });
+    expect(emptySession.status).toBe(400);
+    const hugeSession = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 80, sessionId: 'x'.repeat(129) },
+    });
+    expect(hugeSession.status).toBe(400);
+  });
+
+  it('serializes concurrent duplicate submissions without creating duplicate rows or double XP', async () => {
+    const levelId = 'level-calm-grounded';
+    const [r1, r2, r3] = await Promise.all([
+      request('/api/play/score', {
+        method: 'POST',
+        token: 'token-c',
+        body: { levelId, score: 65, xp: 180, sessionId: 'race-1' },
+      }),
+      request('/api/play/score', {
+        method: 'POST',
+        token: 'token-c',
+        body: { levelId, score: 65, xp: 180, sessionId: 'race-1' },
+      }),
+      request('/api/play/score', {
+        method: 'POST',
+        token: 'token-c',
+        body: { levelId, score: 65, xp: 180, sessionId: 'race-2' },
+      }),
+    ]);
+
+    expect([r1.status, r2.status, r3.status]).toEqual([200, 200, 200]);
+    const userRows = db.play_scores.filter((r) => r.user_id === 'user-c' && r.level_id === levelId);
+    expect(userRows).toHaveLength(1);
+    expect(userRows[0].xp).toBe(40);
+    const totalAwarded = r1.json.rewardXp + r2.json.rewardXp + r3.json.rewardXp;
+    expect(totalAwarded).toBe(40);
   });
 
   it('persists multi-user leaderboard across server restarts using Supabase instead of local JSON', async () => {
@@ -512,8 +630,26 @@ describe('play leaderboard & score persistence', () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.entries).toHaveLength(2);
-      expect(body.entries[0]).toMatchObject({ user_id: 'user-b', name: 'Bob', score: 96, stars: 3, xp: 115 });
-      expect(body.entries[1]).toMatchObject({ user_id: 'user-a', name: 'Alice', score: 84, stars: 3, xp: 75 });
+      expect(body.entries[0]).toMatchObject({
+        user_id: 'user-b',
+        name: 'Bob',
+        score: 96,
+        stars: 3,
+        xp: 70,
+        score_verified: false,
+        xp_verified: false,
+        xp_source: 'canonical_level_rules',
+      });
+      expect(body.entries[1]).toMatchObject({
+        user_id: 'user-a',
+        name: 'Alice',
+        score: 84,
+        stars: 3,
+        xp: 70,
+        score_verified: false,
+        xp_verified: false,
+        xp_source: 'canonical_level_rules',
+      });
     } finally {
       await new Promise((resolve) => restartedServer.close(resolve));
     }

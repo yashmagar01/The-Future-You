@@ -88,7 +88,15 @@ export const api = {
         return response;
     },
 
-    savePlayScore: async (data: { userId: string; levelId: string; score: number; stars?: number; xp?: number; displayName?: string }) => {
+    savePlayScore: async (data: {
+        userId: string;
+        levelId: string;
+        score: number;
+        stars?: number;
+        xp?: number;
+        sessionId?: string;
+        displayName?: string;
+    }) => {
         const headers = await getAuthHeader();
         const response = await fetch(`${localProcessorUrl}/api/play/score`, {
             method: 'POST',
@@ -110,6 +118,9 @@ export const api = {
             score: number;
             stars: number;
             xp: number;
+            score_verified?: boolean;
+            xp_verified?: boolean;
+            xp_source?: string;
             recorded_at?: string;
             demo?: boolean;
         }>;

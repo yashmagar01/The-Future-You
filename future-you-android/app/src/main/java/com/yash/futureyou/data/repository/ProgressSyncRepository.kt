@@ -407,6 +407,7 @@ class ProgressSyncRepository internal constructor(
                         score = item.score,
                         stars = item.stars,
                         xp = item.xp,
+                        sessionId = item.sessionId,
                         displayName = item.displayName
                     )
                 )

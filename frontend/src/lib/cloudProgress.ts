@@ -74,10 +74,27 @@ export function mergePlayLevelMaps(
   return merged;
 }
 
+export function mergePlayXpEvents(
+  localEvents: Record<string, number>,
+  remoteEvents: Record<string, number>
+): Record<string, number> {
+  const merged: Record<string, number> = {};
+  const keys = new Set([...Object.keys(localEvents ?? {}), ...Object.keys(remoteEvents ?? {})]);
+  for (const sessionId of keys) {
+    const lVal = Number.isFinite(Number(localEvents?.[sessionId])) ? Number(localEvents[sessionId]) : 0;
+    const rVal = Number.isFinite(Number(remoteEvents?.[sessionId])) ? Number(remoteEvents[sessionId]) : 0;
+    const amount = Math.max(0, Math.round(Math.max(lVal, rVal)));
+    if (amount > 0) merged[sessionId] = amount;
+  }
+  return merged;
+}
+
 export async function syncPlayStateWithSupabase(opts: {
   userId: string;
   progress: Record<string, LevelProgress>;
   xp: number;
+  legacyBaseXp?: number;
+  xpEvents?: Record<string, number>;
   badges: string[];
   badgeDates: Record<string, string>;
   streak: number;
@@ -87,6 +104,8 @@ export async function syncPlayStateWithSupabase(opts: {
 }): Promise<{
   progress: Record<string, LevelProgress>;
   xp: number;
+  legacyBaseXp: number;
+  xpEvents: Record<string, number>;
   badges: string[];
   badgeDates: Record<string, string>;
   streak: number;
@@ -156,13 +175,16 @@ export async function syncPlayStateWithSupabase(opts: {
       resolvedStreak = Math.max(opts.streak, remoteState?.streak ?? 0);
     }
     const mergedLongest = Math.max(opts.longestStreak, remoteState?.longest_streak ?? 0, resolvedStreak);
-    const mergedXp = Math.max(opts.xp, remoteState?.xp ?? 0);
+    const mergedXpEvents = mergePlayXpEvents(opts.xpEvents ?? {}, remoteState?.xp_events ?? {});
+    const eventsSum = Object.values(mergedXpEvents).reduce((sum, val) => sum + val, 0);
+    const mergedLegacyBase = Math.max(0, Math.round(opts.legacyBaseXp ?? 0), Math.round(remoteState?.legacy_base_xp ?? 0));
+    const mergedXp = Math.max(opts.xp, remoteState?.xp ?? 0, mergedLegacyBase + eventsSum);
 
     const payload: CloudPlayUserStateRow = {
       user_id: opts.userId,
       xp: mergedXp,
-      legacy_base_xp: Math.max(remoteState?.legacy_base_xp ?? 0, 0),
-      xp_events: remoteState?.xp_events ?? {},
+      legacy_base_xp: mergedLegacyBase,
+      xp_events: mergedXpEvents,
       badges: mergedBadges,
       badge_dates: mergedBadgeDates,
       streak: resolvedStreak,
@@ -175,6 +197,8 @@ export async function syncPlayStateWithSupabase(opts: {
     return {
       progress: mergedProgress,
       xp: mergedXp,
+      legacyBaseXp: mergedLegacyBase,
+      xpEvents: mergedXpEvents,
       badges: mergedBadges,
       badgeDates: mergedBadgeDates,
       streak: resolvedStreak,

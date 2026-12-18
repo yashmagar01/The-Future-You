@@ -26,6 +26,7 @@ const maxStreakMultiplier = (progressionConfig.streakMultipliers || []).reduce(
 );
 
 const MAX_LEADERBOARD_XP = Math.ceil(maxLevelXpReward * maxStreakMultiplier);
+const MAX_SESSION_ID_LENGTH = 128;
 
 function resolvePlayLevel(levelId) {
   if (typeof levelId !== 'string') return null;
@@ -45,8 +46,55 @@ function computeStars(score, level) {
   return 1;
 }
 
+/**
+ * Derive leaderboard XP strictly from canonical shared-content rules without
+ * trusting client-submitted XP or unverified streak multipliers.
+ */
+function computeCanonicalLeaderboardXp({ level, score, stars, existingRow }) {
+  if (!level || !Number.isFinite(score)) {
+    return { cleared: false, rewardXp: 0, totalXp: 0, improved: false };
+  }
+  const threshold = Number(level.unlockAfterScore);
+  const baseReward = Math.max(0, Math.round(Number(level.xpReward) || 0));
+  const cleared = score >= threshold;
+  const xpCfg = playScoringConfig.xp || {};
+  const starMult = Number(xpCfg.replayStarImprovementMultiplier ?? 0.2);
+  const scoreMult = Number(xpCfg.replayScoreImprovementMultiplier ?? 0.1);
+
+  const prevScore = existingRow ? Number(existingRow.score ?? 0) : -1;
+  const prevStars = existingRow ? Number(existingRow.stars ?? 0) : 0;
+  const prevXp = existingRow ? Math.max(0, Math.round(Number(existingRow.xp ?? 0))) : 0;
+  const previouslyCleared = Boolean(existingRow) && prevScore >= threshold;
+
+  if (!existingRow) {
+    const rewardXp = cleared ? baseReward : 0;
+    return { cleared, rewardXp, totalXp: rewardXp, improved: true };
+  }
+
+  if (score <= prevScore) {
+    return { cleared: previouslyCleared, rewardXp: 0, totalXp: prevXp, improved: false };
+  }
+
+  let rewardXp = 0;
+  if (cleared) {
+    if (!previouslyCleared) {
+      rewardXp = baseReward;
+    } else if (stars > prevStars) {
+      rewardXp = Math.round(baseReward * starMult * (stars - prevStars));
+    } else {
+      rewardXp = Math.round(baseReward * scoreMult);
+    }
+  }
+  return {
+    cleared: cleared || previouslyCleared,
+    rewardXp: Math.max(0, rewardXp),
+    totalXp: prevXp + Math.max(0, rewardXp),
+    improved: true,
+  };
+}
+
 function validatePlayScorePayload(body) {
-  const { levelId, score, xp } = body || {};
+  const { levelId, score, xp, sessionId } = body || {};
   const level = resolvePlayLevel(levelId);
   if (!level) {
     return {
@@ -66,7 +114,7 @@ function validatePlayScorePayload(body) {
     };
   }
 
-  let safeXp = 0;
+  // Still reject malformed/negative/abusive client xp values, but never persist them directly.
   if (xp !== undefined && xp !== null) {
     if (typeof xp !== 'number' || !Number.isFinite(xp) || xp < 0 || xp > MAX_LEADERBOARD_XP) {
       return {
@@ -75,7 +123,18 @@ function validatePlayScorePayload(body) {
         error: `xp must be a finite number between 0 and ${MAX_LEADERBOARD_XP}`,
       };
     }
-    safeXp = Math.round(xp);
+  }
+
+  let cleanSessionId = null;
+  if (sessionId !== undefined && sessionId !== null) {
+    if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.trim().length > MAX_SESSION_ID_LENGTH) {
+      return {
+        ok: false,
+        status: 400,
+        error: `sessionId must be a non-empty string up to ${MAX_SESSION_ID_LENGTH} characters`,
+      };
+    }
+    cleanSessionId = sessionId.trim();
   }
 
   const safeScore = Math.round(score);
@@ -86,12 +145,15 @@ function validatePlayScorePayload(body) {
     levelNumber: Number(level.level),
     score: safeScore,
     stars: computeStars(safeScore, level),
-    xp: safeXp,
+    sessionId: cleanSessionId,
+    clientXpIgnored: xp !== undefined && xp !== null,
   };
 }
 
 module.exports = {
   MAX_LEADERBOARD_XP,
+  MAX_SESSION_ID_LENGTH,
+  computeCanonicalLeaderboardXp,
   computeStars,
   resolvePlayLevel,
   validatePlayScorePayload,

@@ -82,6 +82,8 @@ const PlayContext = createContext<PlayContextValue | undefined>(undefined);
 // lib/playProgress.ts (v3 interim ladder by activity, v2 shipped ladder 1:1).
 const STORAGE_KEY = PLAY_PROGRESS_STORAGE_KEY;
 const XP_STORAGE_KEY = 'tfu_play_xp_v1';
+const LEGACY_BASE_XP_KEY = 'tfu_play_legacy_base_xp_v1';
+const XP_EVENTS_KEY = 'tfu_play_xp_events_v1';
 const BADGES_STORAGE_KEY = 'tfu_play_badges_v1';
 const BADGE_DATES_KEY = 'tfu_play_badge_dates_v1';
 const STREAK_STORAGE_KEY = 'tfu_play_streak_v1';
@@ -157,6 +159,32 @@ const loadClaimedSessions = (): Set<string> => {
   }
 };
 
+const loadXpEvents = (): Record<string, number> => {
+  try {
+    const raw = readStorage(XP_EVENTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) out[k] = Math.round(n);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+};
+
+const loadLegacyBaseXp = (): number => {
+  const storedBase = readStorage(LEGACY_BASE_XP_KEY);
+  if (storedBase !== null) {
+    const n = Number(storedBase);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+  }
+  // Seed legacy base XP once from existing local XP so event-ledger upgrades never drop prior progress.
+  return Math.max(0, Math.round(loadNumber(XP_STORAGE_KEY, 0)));
+};
+
 export const PlayProvider = ({ children }: { children: ReactNode }) => {
   const [progress, setProgress] = useState<Record<string, LevelProgress>>(loadProgress);
   const [xp, setXp] = useState<number>(() => loadNumber(XP_STORAGE_KEY, 0));
@@ -176,6 +204,8 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
   const longestStreakRef = useRef(longestStreak);
   const lastActiveRef = useRef(lastActiveDate);
   const claimedSessionsRef = useRef(loadClaimedSessions());
+  const xpEventsRef = useRef<Record<string, number>>(loadXpEvents());
+  const legacyBaseXpRef = useRef<number>(loadLegacyBaseXp());
   const xpRef = useRef(xp);
   const badgeDatesRef = useRef(badgeDates);
   const authedUserIdRef = useRef<string | null>(null);
@@ -226,6 +256,8 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       userId,
       progress: progressRef.current,
       xp: xpRef.current,
+      legacyBaseXp: legacyBaseXpRef.current,
+      xpEvents: xpEventsRef.current,
       badges: badgesRef.current,
       badgeDates: badgeDatesRef.current,
       streak: streakRef.current,
@@ -236,6 +268,10 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
     if (!merged) return;
     progressRef.current = merged.progress;
     setProgress(merged.progress);
+    legacyBaseXpRef.current = merged.legacyBaseXp;
+    writeStorage(LEGACY_BASE_XP_KEY, String(merged.legacyBaseXp));
+    xpEventsRef.current = merged.xpEvents;
+    writeStorage(XP_EVENTS_KEY, JSON.stringify(merged.xpEvents));
     xpRef.current = merged.xp;
     setXp(merged.xp);
     badgesRef.current = merged.badges;
@@ -284,6 +320,23 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
 
   const persistClaimedSessions = useCallback(() => {
     writeStorage(CLAIMED_SESSIONS_KEY, JSON.stringify([...claimedSessionsRef.current]));
+  }, []);
+
+  const recordXpAward = useCallback((xpEarned: number, sessionId?: string) => {
+    if (xpEarned <= 0) return;
+    if (sessionId) {
+      const nextEvents = { ...xpEventsRef.current, [sessionId]: xpEarned };
+      xpEventsRef.current = nextEvents;
+      writeStorage(XP_EVENTS_KEY, JSON.stringify(nextEvents));
+      const eventsSum = Object.values(nextEvents).reduce((sum, val) => sum + val, 0);
+      const nextXp = Math.max(xpRef.current + xpEarned, legacyBaseXpRef.current + eventsSum);
+      xpRef.current = nextXp;
+      setXp(nextXp);
+      return;
+    }
+    const nextXp = xpRef.current + xpEarned;
+    xpRef.current = nextXp;
+    setXp(nextXp);
   }, []);
 
   const awardBadge = useCallback((badgeIdOrTitle: string): boolean => {
@@ -461,7 +514,7 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
         }
       }
 
-      if (xpEarned > 0) setXp((value) => value + xpEarned);
+      recordXpAward(xpEarned, sessionId);
 
       const result: LevelResult = {
         levelId,
@@ -479,7 +532,7 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       setLastResult(result);
       return result;
     },
-    [awardBadge, persistClaimedSessions, updateStreak, writeProgress]
+    [awardBadge, persistClaimedSessions, recordXpAward, updateStreak, writeProgress]
   );
 
   const awardReflectionXp = useCallback(
@@ -495,7 +548,7 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       const streakDays = updateStreak();
       const { xpEarned, zeroFillersEligible } = computeDailyReflectionXp({ score, streakDays });
 
-      setXp((value) => value + xpEarned);
+      recordXpAward(xpEarned, sessionId);
 
       let newBadge: string | undefined;
       if (zeroFillersEligible && awardBadge(sharedMilestoneBadges.zeroFillersBadgeId)) {
@@ -504,7 +557,7 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
 
       return { xpEarned, newBadge };
     },
-    [awardBadge, persistClaimedSessions, updateStreak]
+    [awardBadge, persistClaimedSessions, recordXpAward, updateStreak]
   );
 
   const clearLastResult = useCallback(() => setLastResult(null), []);

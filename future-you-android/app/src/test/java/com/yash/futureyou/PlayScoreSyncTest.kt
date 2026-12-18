@@ -179,15 +179,19 @@ class PlayScoreSyncTest {
 
         var networkOnline = false
         val seenAuthHeaders = mutableListOf<String?>()
+        val seenPostBodies = mutableListOf<String>()
         val api = buildTestApi { req ->
             when {
                 req.url.encodedPath == "/api/play/score" && req.method == "POST" -> {
                     if (!networkOnline) throw IOException("No network")
                     seenAuthHeaders.add(req.header("Authorization"))
+                    val buf = okio.Buffer()
+                    req.body?.writeTo(buf)
+                    seenPostBodies.add(buf.readUtf8())
                     if (req.header("Authorization") == "Bearer stale-jwt") {
                         jsonResponse(req, 401, """{"error":"expired"}""")
                     } else {
-                        jsonResponse(req, 200, """{"ok":true,"entry":{"userId":"user-uuid-123","score":80,"stars":3,"xp":40}}""")
+                        jsonResponse(req, 200, """{"ok":true,"scoreVerified":false,"xpVerified":false,"rewardXp":40,"entry":{"userId":"user-uuid-123","score":80,"stars":3,"xp":40}}""")
                     }
                 }
                 req.url.encodedPath == "/api/leaderboard/level-calm-grounded" && req.method == "GET" -> {
@@ -232,6 +236,7 @@ class PlayScoreSyncTest {
         assertTrue(ok)
         assertEquals(0, dao.getPendingScores("user-uuid-123").size)
         assertEquals(listOf("Bearer stale-jwt", "Bearer fresh-jwt"), seenAuthHeaders)
+        assertTrue(seenPostBodies.all { it.contains("\"sessionId\":\"play-offline-1\"") })
         assertEquals(40, dao.getPlayUserStateOnce("user-uuid-123")?.xp)
 
         // Leaderboard filters out demo entries cleanly

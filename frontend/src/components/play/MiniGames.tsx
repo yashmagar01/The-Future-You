@@ -323,33 +323,68 @@ function OrderStage({ items, onFinish, prompt }: StageProps & { items: OrderItem
 /* 3. Karaoke reading                                                  */
 /* ------------------------------------------------------------------ */
 
-const LINE_SECONDS = 6;
+export const LINE_SECONDS = 6;
+const LINE_DURATION_MS = LINE_SECONDS * 1000;
 
-function KaraokeStage({ phrases, onFinish }: StageProps & { phrases: string[] }) {
+export function KaraokeStage({
+  phrases,
+  onFinish,
+  paused = false,
+}: StageProps & { phrases: string[]; paused?: boolean }) {
   const [index, setIndex] = useState(0);
   const [nailed, setNailed] = useState<boolean[]>([]);
-  const [lives, setLives] = useState(3);
-  const done = index >= phrases.length;
-  const progress = Math.round((index / phrases.length) * 100);
+  const [lives, setLives] = useState(QUIZ_LIVES);
+  const totalPhrases = phrases.length;
+  const done = totalPhrases === 0 || index >= totalPhrases;
+  const progress = totalPhrases === 0 ? 100 : Math.round((Math.min(index, totalPhrases) / totalPhrases) * 100);
   const nailedCount = nailed.filter(Boolean).length;
+  const remainingMsRef = useRef<number>(LINE_DURATION_MS);
+  const timerStartRef = useRef<number | null>(null);
+  const resolvedIndexRef = useRef<number>(-1);
+  const finishedRef = useRef(false);
+
+  // Reset per-line countdown whenever the active line changes.
+  useEffect(() => {
+    remainingMsRef.current = LINE_DURATION_MS;
+    timerStartRef.current = null;
+  }, [index, totalPhrases]);
 
   // Each current line must be nailed within LINE_SECONDS, otherwise it is skipped.
   useEffect(() => {
-    if (index >= phrases.length) return;
-    const t = window.setTimeout(() => {
+    if (done || paused) return;
+    const delayMs = Math.max(0, remainingMsRef.current);
+    timerStartRef.current = Date.now();
+    const timer = window.setTimeout(() => {
+      timerStartRef.current = null;
+      remainingMsRef.current = LINE_DURATION_MS;
+      if (resolvedIndexRef.current === index) return;
+      resolvedIndexRef.current = index;
       setNailed((prev) => [...prev, false]);
       setLives((l) => Math.max(0, l - 1));
       setIndex((i) => i + 1);
-    }, LINE_SECONDS);
-    return () => window.clearTimeout(t);
-  }, [index]);
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timer);
+      if (timerStartRef.current !== null) {
+        const elapsed = Date.now() - timerStartRef.current;
+        remainingMsRef.current = Math.max(0, delayMs - elapsed);
+        timerStartRef.current = null;
+      }
+    };
+  }, [index, done, paused, totalPhrases]);
 
   const next = () => {
     if (done) {
-      const score = clampScore((nailedCount / phrases.length) * 100);
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      const score = totalPhrases === 0 ? 0 : clampScore((nailedCount / totalPhrases) * 100);
       onFinish(score);
       return;
     }
+    if (resolvedIndexRef.current === index) return;
+    resolvedIndexRef.current = index;
+    timerStartRef.current = null;
+    remainingMsRef.current = LINE_DURATION_MS;
     setNailed((prev) => [...prev, true]);
     setIndex((i) => i + 1);
   };

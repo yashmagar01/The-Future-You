@@ -23,7 +23,7 @@ const Analysis = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { data: recording, isLoading, error } = useRecording(id || '');
-  const { recordLevelResult, awardReflectionXp, lastResult, clearLastResult, isUnlocked } = usePlay();
+  const { recordLevelResult, awardReflectionXp, submitPlayScoreWithRetry, lastResult, clearLastResult, isUnlocked } = usePlay();
   const { toast } = useToast();
   const [showComplete, setShowComplete] = useState(false);
   const handledKeyRef = useRef<string | null>(null);
@@ -131,26 +131,21 @@ const Analysis = () => {
         setShowComplete(true);
       }
 
-      // Persist the cleared level score to the community leaderboard (best score per user+level).
+      // Queue and persist the cleared level score with durable retry on failure.
       if (!result.alreadyClaimed) {
         const scoreSessionId = recording?.id ?? `analysis-${levelId}-${Math.round(score)}`;
         void (async () => {
-          try {
-            const { data: sessionData } = await supabase.auth.getSession();
-            const userId = sessionData?.session?.user?.id;
-            if (userId) {
-              await api.savePlayScore({
-                userId,
-                levelId,
-                score,
-                stars: result.stars,
-                xp: result.xpEarned,
-                sessionId: scoreSessionId,
-              });
-            }
-          } catch {
-            // Leaderboard persistence is best-effort — never block the XP flow on it.
-          }
+          const { data: sessionData } = await supabase.auth.getSession();
+          const userId = sessionData?.session?.user?.id;
+          if (!userId) return;
+          await submitPlayScoreWithRetry({
+            userId,
+            levelId,
+            score,
+            stars: result.stars,
+            xp: result.xpEarned,
+            sessionId: scoreSessionId,
+          });
         })();
       }
     } else {
@@ -162,7 +157,7 @@ const Analysis = () => {
         });
       }
     }
-  }, [analysisData, levelId, recording?.id, recordLevelResult, awardReflectionXp, toast]);
+  }, [analysisData, levelId, recording?.id, recordLevelResult, awardReflectionXp, submitPlayScoreWithRetry, toast]);
 
   // Build transcript using real word timestamps when stored, falling back to proportional sentence timing
   const displayTranscript: { time: number; text: string }[] = useMemo(() => {

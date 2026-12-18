@@ -107,6 +107,26 @@ export const api = {
         return response.json();
     },
 
+    fetchPlayRewardsSummary: async () => {
+        const headers = await getAuthHeader();
+        const response = await fetch(`${localProcessorUrl}/api/play/rewards/summary`, { headers });
+        if (response.status === 503) {
+            return { status: 'unavailable' as const, summary: null };
+        }
+        if (!response.ok) {
+            throw new Error(`Failed to fetch reward summary (${response.status})`);
+        }
+        const data = (await response.json()) as {
+            userId: string;
+            serverDerivedXp: number;
+            verifiedXp: number;
+            entriesCount: number;
+            clientStateAuthoritative: boolean;
+            trustModel: string;
+        };
+        return { status: 'loaded' as const, summary: data };
+    },
+
     fetchLeaderboard: async (levelId: string) => {
         const headers = await getAuthHeader();
         const response = await fetch(`${localProcessorUrl}/api/leaderboard/${levelId}`, { headers });

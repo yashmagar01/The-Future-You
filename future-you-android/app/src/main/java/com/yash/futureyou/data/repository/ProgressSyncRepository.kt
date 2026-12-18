@@ -22,6 +22,7 @@ import com.yash.futureyou.data.remote.AuthExpiredException
 import com.yash.futureyou.data.remote.AuthSessionProvider
 import com.yash.futureyou.data.remote.FutureYouApiService
 import com.yash.futureyou.data.remote.PlayScoreRequest
+import com.yash.futureyou.data.remote.ServerRewardSummaryDto
 import com.yash.futureyou.data.remote.RemoteLearnProgressDto
 import com.yash.futureyou.data.remote.RemotePlayLevelProgressDto
 import com.yash.futureyou.data.remote.RemotePlayUserStateDto
@@ -47,6 +48,13 @@ enum class ProgressSyncStatus {
     SYNCED,
     AUTH_REQUIRED,
     OFFLINE_RETRY
+}
+
+enum class ServerRewardSummaryStatus {
+    IDLE,
+    LOADED,
+    UNAVAILABLE,
+    ERROR
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -88,6 +96,12 @@ class ProgressSyncRepository internal constructor(
 
     private val _lastSyncMessage = MutableStateFlow<String?>(null)
     val lastSyncMessage: StateFlow<String?> = _lastSyncMessage
+
+    private val _serverRewardSummary = MutableStateFlow<ServerRewardSummaryDto?>(null)
+    val serverRewardSummary: StateFlow<ServerRewardSummaryDto?> = _serverRewardSummary
+
+    private val _serverSummaryStatus = MutableStateFlow(ServerRewardSummaryStatus.IDLE)
+    val serverSummaryStatus: StateFlow<ServerRewardSummaryStatus> = _serverSummaryStatus
 
     val activeScope: Flow<String> = authSessionProvider.sessionState
         .map { state -> if (state.isSignedIn && !state.userId.isNullOrBlank()) state.userId else LOCAL_SCOPE }
@@ -378,6 +392,33 @@ class ProgressSyncRepository internal constructor(
             } catch (e: Exception) {
                 allOk = false
                 lastError = e.message
+            }
+        }
+
+        // 3. Refresh authoritative server-derived reward summary (never marks unverified scores verified).
+        if (!authExpired) {
+            try {
+                val summaryResp = executeWithAuthRefresh { bearer ->
+                    apiService.getPlayRewardsSummary(bearer)
+                }
+                when {
+                    summaryResp.isSuccessful && summaryResp.body() != null -> {
+                        _serverRewardSummary.value = summaryResp.body()
+                        _serverSummaryStatus.value = ServerRewardSummaryStatus.LOADED
+                    }
+                    summaryResp.code() == 503 -> {
+                        _serverRewardSummary.value = null
+                        _serverSummaryStatus.value = ServerRewardSummaryStatus.UNAVAILABLE
+                    }
+                    else -> {
+                        _serverSummaryStatus.value = ServerRewardSummaryStatus.ERROR
+                    }
+                }
+            } catch (_: AuthExpiredException) {
+                authExpired = true
+                allOk = false
+            } catch (_: Exception) {
+                _serverSummaryStatus.value = ServerRewardSummaryStatus.ERROR
             }
         }
 

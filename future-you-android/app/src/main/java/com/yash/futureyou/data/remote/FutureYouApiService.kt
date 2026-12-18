@@ -135,6 +135,15 @@ data class LeaderboardResponse(
     val error: String? = null
 )
 
+data class ServerRewardSummaryDto(
+    val userId: String = "",
+    val serverDerivedXp: Int = 0,
+    val verifiedXp: Int = 0,
+    val entriesCount: Int = 0,
+    val clientStateAuthoritative: Boolean = false,
+    val trustModel: String = "unavailable"
+)
+
 interface FutureYouApiService {
     @GET("/")
     suspend fun healthCheck(): Response<String>
@@ -184,4 +193,9 @@ interface FutureYouApiService {
         @Header("Authorization") bearerToken: String,
         @Path("levelId") levelId: String
     ): Response<LeaderboardResponse>
+
+    @GET("/api/play/rewards/summary")
+    suspend fun getPlayRewardsSummary(
+        @Header("Authorization") bearerToken: String
+    ): Response<ServerRewardSummaryDto>
 }

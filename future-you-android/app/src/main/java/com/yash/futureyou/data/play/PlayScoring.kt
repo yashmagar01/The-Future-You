@@ -450,6 +450,38 @@ object PlayScoring {
         minScore: Int = milestoneBadges.zeroFillersMinScore
     ): Boolean = score != null && score.isFinite() && clampScore(score) >= minScore
 
+    data class XpTrustBreakdown(
+        val totalDisplayXp: Int,
+        val historicalXp: Int,
+        val pendingOfflineXp: Int,
+        val serverDerivedXp: Int?,
+        val verifiedXp: Int,
+        val pendingSubmissionsCount: Int
+    )
+
+    fun computeXpTrustBreakdown(
+        userState: PlayUserState,
+        serverDerivedXp: Int?,
+        verifiedXp: Int,
+        pendingSubmissionsCount: Int
+    ): XpTrustBreakdown {
+        val historical = max(0, userState.legacyBaseXp)
+        val localEventsSum = userState.xpEvents.values.sumOf { max(0, it) }
+        val pendingOffline = if (serverDerivedXp == null) {
+            max(0, userState.xp - historical)
+        } else {
+            max(0, localEventsSum - max(0, serverDerivedXp))
+        }
+        return XpTrustBreakdown(
+            totalDisplayXp = maxOf(0, userState.xp, serverDerivedXp ?: 0),
+            historicalXp = historical,
+            pendingOfflineXp = pendingOffline,
+            serverDerivedXp = serverDerivedXp,
+            verifiedXp = max(0, verifiedXp),
+            pendingSubmissionsCount = max(0, pendingSubmissionsCount)
+        )
+    }
+
     fun isoDateToday(nowEpochMs: Long = System.currentTimeMillis()): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")

@@ -72,7 +72,7 @@ const getBestVoice = () => {
 };
 
 export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
-  const { recordLevelResult } = usePlay();
+  const { recordLevelResult, submitPlayScoreWithRetry } = usePlay();
   const { user } = useAuth();
 
   const [stage, setStage] = useState<Stage>('intro');
@@ -444,17 +444,15 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
           (user.user_metadata?.full_name as string | undefined)?.trim() ||
           (user.user_metadata?.name as string | undefined)?.trim() ||
           user.email?.split('@')[0];
-        await api
-          .savePlayScore({
-            userId: user.id,
-            levelId: level.id,
-            score: safeScore,
-            stars,
-            xp: level.xpReward,
-            sessionId,
-            displayName,
-          })
-          .catch(() => {});
+        await submitPlayScoreWithRetry({
+          userId: user.id,
+          levelId: level.id,
+          score: safeScore,
+          stars,
+          xp: level.xpReward,
+          sessionId,
+          displayName,
+        });
       }
     } finally {
       recordLevelResult(

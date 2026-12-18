@@ -16,8 +16,10 @@ import com.yash.futureyou.data.remote.RemoteLearnProgressDto
 import com.yash.futureyou.data.remote.RemotePlayLevelProgressDto
 import com.yash.futureyou.data.remote.RemotePlayUserStateDto
 import com.yash.futureyou.data.remote.SupabaseProgressApi
+import com.yash.futureyou.data.play.PlayScoring
 import com.yash.futureyou.data.repository.ProgressSyncRepository
 import com.yash.futureyou.data.repository.ProgressSyncScheduler
+import com.yash.futureyou.data.repository.ServerRewardSummaryStatus
 import com.yash.futureyou.data.repository.WorkManagerProgressSyncScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -194,6 +196,13 @@ class PlayScoreSyncTest {
                         jsonResponse(req, 200, """{"ok":true,"scoreVerified":false,"xpVerified":false,"rewardXp":40,"entry":{"userId":"user-uuid-123","score":80,"stars":3,"xp":40}}""")
                     }
                 }
+                req.url.encodedPath == "/api/play/rewards/summary" && req.method == "GET" -> {
+                    jsonResponse(
+                        req,
+                        200,
+                        """{"userId":"user-uuid-123","serverDerivedXp":40,"verifiedXp":0,"entriesCount":1,"clientStateAuthoritative":false,"trustModel":"server_ledger_canonical_unverified_scores"}"""
+                    )
+                }
                 req.url.encodedPath == "/api/leaderboard/level-calm-grounded" && req.method == "GET" -> {
                     jsonResponse(
                         req,
@@ -238,6 +247,23 @@ class PlayScoreSyncTest {
         assertEquals(listOf("Bearer stale-jwt", "Bearer fresh-jwt"), seenAuthHeaders)
         assertTrue(seenPostBodies.all { it.contains("\"sessionId\":\"play-offline-1\"") })
         assertEquals(40, dao.getPlayUserStateOnce("user-uuid-123")?.xp)
+        assertEquals(ServerRewardSummaryStatus.LOADED, repo.serverSummaryStatus.value)
+        assertEquals(40, repo.serverRewardSummary.value?.serverDerivedXp)
+        assertEquals(0, repo.serverRewardSummary.value?.verifiedXp)
+        val breakdown = PlayScoring.computeXpTrustBreakdown(
+            userState = com.yash.futureyou.data.play.PlayUserState(
+                xp = 40,
+                legacyBaseXp = 0,
+                xpEvents = mapOf("play-offline-1" to 40)
+            ),
+            serverDerivedXp = repo.serverRewardSummary.value?.serverDerivedXp,
+            verifiedXp = repo.serverRewardSummary.value?.verifiedXp ?: 0,
+            pendingSubmissionsCount = dao.getPendingScores("user-uuid-123").size
+        )
+        assertEquals(40, breakdown.serverDerivedXp)
+        assertEquals(0, breakdown.verifiedXp)
+        assertEquals(0, breakdown.pendingOfflineXp)
+        assertEquals(0, breakdown.pendingSubmissionsCount)
 
         // Leaderboard filters out demo entries cleanly
         val board = repo.fetchLeaderboard("level-calm-grounded").getOrThrow()

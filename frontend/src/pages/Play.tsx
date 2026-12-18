@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -120,6 +120,7 @@ export default function Play() {
     const loadLeaderboard = async () => {
 
       const level = getNextPlayableLevel(progress);
+      if (!level) return;
 
       try {
 
@@ -358,7 +359,9 @@ export default function Play() {
                   <Trophy className="h-5 w-5 text-amber-500" /> Community Leaderboard
                 </CardTitle>
                 <CardDescription>
-                  How you stack against other members on Level {currentLevel.level}: {currentLevel.game.label}
+                  {currentLevel
+                    ? `How you stack against other members on Level ${currentLevel.level}: ${currentLevel.game.label}`
+                    : 'Play content unavailable'}
                 </CardDescription>
               </CardHeader>
               <CardContent>

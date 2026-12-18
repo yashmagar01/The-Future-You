@@ -50,6 +50,7 @@ import com.yash.futureyou.data.learn.FlashLesson
 import com.yash.futureyou.data.learn.LearnLessonProgress
 import com.yash.futureyou.data.learn.LessonLevel
 import com.yash.futureyou.data.repository.ProgressSyncStatus
+import com.yash.futureyou.data.sharedcontent.SharedContentCatalog
 import com.yash.futureyou.presentation.components.AnimatedBackground
 import com.yash.futureyou.presentation.components.AnimatedCard
 import com.yash.futureyou.presentation.components.FutureYouPrimaryButton
@@ -217,6 +218,22 @@ fun LearnScreen(
             }
 
             // Difficulty filter chips
+            if (lessons.isEmpty()) {
+                item(key = "content_error") {
+                    AnimatedCard(
+                        containerColor = palette.warningContainer.copy(alpha = 0.7f),
+                        borderColor = palette.warning.copy(alpha = 0.35f)
+                    ) {
+                        Text(
+                            text = SharedContentCatalog.bundle.rejectionReason
+                                ?: "Learn content could not be loaded. Please update the app.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.onWarningContainer,
+                            modifier = Modifier.padding(AppSpacing.cardPadding)
+                        )
+                    }
+                }
+            }
             item(key = "filter_chips") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                     item {

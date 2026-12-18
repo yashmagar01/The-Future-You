@@ -247,10 +247,24 @@ export interface CanonicalLearnLessonRecord {
   cards: Card[];
 }
 
+export type CompatibilityIssueCode =
+  | 'UNSUPPORTED_CONTENT_VERSION'
+  | 'UNSUPPORTED_SCHEMA_VERSION'
+  | 'INVALID_CONTENT_FORMAT'
+  | 'UNSUPPORTED_CARD_KIND'
+  | 'UNSUPPORTED_GAME_KIND'
+  | 'UNSUPPORTED_TASK_TYPE';
+
 export interface ContentCompatibilityIssue {
-  domain: 'version' | 'learn' | 'play';
+  domain: 'version' | 'learn' | 'play' | 'scoring';
   itemId: string;
-  code: 'UNSUPPORTED_CONTENT_VERSION' | 'UNSUPPORTED_CARD_KIND' | 'UNSUPPORTED_GAME_KIND' | 'UNSUPPORTED_TASK_TYPE';
+  code: CompatibilityIssueCode;
   rawValue: string;
   fallbackApplied: string;
 }
+
+export type ContentBundleStatus =
+  | 'loaded'
+  | 'rejected_incompatible'
+  | 'rejected_invalid'
+  | 'retained_fallback';

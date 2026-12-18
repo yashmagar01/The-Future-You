@@ -21,7 +21,7 @@ function withTempSharedContent(mutator) {
   }
 }
 
-test('canonical shared-content catalog passes all schema and referential checks', () => {
+test('canonical shared-content catalog passes executable JSON Schema and referential checks', () => {
   const result = validateSharedContent();
   assert.equal(result.ok, true, `Validation errors: ${result.errors.join('; ')}`);
   assert.equal(result.summary.contentVersion, '1.0.0');
@@ -31,32 +31,57 @@ test('canonical shared-content catalog passes all schema and referential checks'
   assert.equal(result.summary.ranks, 10);
 });
 
-test('validator rejects duplicate IDs, invalid card/game kinds, bad badge refs, and version mismatches', () => {
-  const dupLearn = withTempSharedContent((root) => {
-    const p = path.join(root, 'learn/lessons.json');
-    const doc = JSON.parse(fs.readFileSync(p, 'utf8'));
-    doc.lessons[1].id = doc.lessons[0].id;
-    doc.lessons[1].cards[0] = { kind: 'alien_card', text: 'bad' };
-    fs.writeFileSync(p, JSON.stringify(doc));
-  });
-  assert.equal(dupLearn.ok, false);
-  assert.ok(dupLearn.errors.some((e) => e.includes('Duplicate Learn id')));
-  assert.ok(dupLearn.errors.some((e) => e.includes('invalid kind')));
+test('JSON Schema enforces required fields, additionalProperties:false, IDs, card oneOf variants, and score boundaries', () => {
+  // Missing required fields + unexpected additional properties (only caught when executing schemas directly)
+  const schemaViolations = withTempSharedContent((root) => {
+    const learnPath = path.join(root, 'learn/lessons.json');
+    const learnDoc = JSON.parse(fs.readFileSync(learnPath, 'utf8'));
+    delete learnDoc.lessons[0].topic; // required property
+    learnDoc.lessons[0].unexpectedExtraField = 'disallowed'; // additionalProperties: false
+    learnDoc.lessons[0].id = 'Invalid_Upper_Slug'; // slugId regex
+    learnDoc.lessons[0].cards[2] = { kind: 'flip', question: 'Missing answer field' }; // oneOf mismatch
+    fs.writeFileSync(learnPath, JSON.stringify(learnDoc));
 
-  const badPlay = withTempSharedContent((root) => {
-    const p = path.join(root, 'play/levels.json');
-    const doc = JSON.parse(fs.readFileSync(p, 'utf8'));
-    doc.contentVersion = '9.9.9';
-    doc.levels[0].difficulty = 99;
-    doc.levels[0].game.kind = 'unknown_mechanic';
-    doc.levels[0].badge = 'Nonexistent Badge';
-    fs.writeFileSync(p, JSON.stringify(doc));
+    const playPath = path.join(root, 'play/levels.json');
+    const playDoc = JSON.parse(fs.readFileSync(playPath, 'utf8'));
+    playDoc.levels[0].unlockAfterScore = 105; // maximum: 100 boundary
+    playDoc.levels[0].unexpectedExtraLevelProp = true; // additionalProperties: false
+    playDoc.levels[1].game.kind = 'unknown_mechanic'; // gameKind enum
+    fs.writeFileSync(playPath, JSON.stringify(playDoc));
   });
-  assert.equal(badPlay.ok, false);
-  assert.ok(badPlay.errors.some((e) => e.includes('contentVersion')));
-  assert.ok(badPlay.errors.some((e) => e.includes('invalid difficulty')));
-  assert.ok(badPlay.errors.some((e) => e.includes('invalid game.kind')));
-  assert.ok(badPlay.errors.some((e) => e.includes('missing badge reference')));
+
+  assert.equal(schemaViolations.ok, false);
+  assert.ok(schemaViolations.errors.some((e) => e.includes('missing required property "topic"')));
+  assert.ok(schemaViolations.errors.some((e) => e.includes('unexpected additional property "unexpectedExtraField"')));
+  assert.ok(schemaViolations.errors.some((e) => e.includes('Invalid_Upper_Slug')));
+  assert.ok(schemaViolations.errors.some((e) => e.includes('oneOf schema match')));
+  assert.ok(schemaViolations.errors.some((e) => e.includes('unlockAfterScore: 105 > maximum 100')));
+  assert.ok(schemaViolations.errors.some((e) => e.includes('unexpected additional property "unexpectedExtraLevelProp"')));
+  assert.ok(schemaViolations.errors.some((e) => e.includes('unknown_mechanic')));
+});
+
+test('validator catches duplicate IDs, bad badge refs, cross-catalog mismatches, answerIndex bounds, and version drift', () => {
+  const crossErrors = withTempSharedContent((root) => {
+    const learnPath = path.join(root, 'learn/lessons.json');
+    const learnDoc = JSON.parse(fs.readFileSync(learnPath, 'utf8'));
+    learnDoc.lessons[1].id = learnDoc.lessons[0].id; // duplicate id
+    learnDoc.lessons[2].playLevelNumber = 99; // exceeds 18 & mismatches PlayLevel
+    const quizIdx = learnDoc.lessons[0].cards.findIndex((c) => c.kind === 'quiz');
+    learnDoc.lessons[0].cards[quizIdx].answerIndex = 99; // out of options bounds
+    fs.writeFileSync(learnPath, JSON.stringify(learnDoc));
+
+    const playPath = path.join(root, 'play/levels.json');
+    const playDoc = JSON.parse(fs.readFileSync(playPath, 'utf8'));
+    playDoc.contentVersion = '2.0.0'; // version drift + unsupported major
+    playDoc.levels[0].badge = 'Nonexistent Badge';
+    fs.writeFileSync(playPath, JSON.stringify(playDoc));
+  });
+
+  assert.equal(crossErrors.ok, false);
+  assert.ok(crossErrors.errors.some((e) => e.includes('Duplicate Learn id')));
+  assert.ok(crossErrors.errors.some((e) => e.includes('invalid answerIndex 99')));
+  assert.ok(crossErrors.errors.some((e) => e.includes('contentVersion')));
+  assert.ok(crossErrors.errors.some((e) => e.includes('missing badge reference')));
 });
 
 test('packaged Android assets match canonical shared-content files with zero drift', () => {

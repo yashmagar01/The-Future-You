@@ -189,7 +189,8 @@ export const formatTaskDuration = (seconds: number): string => {
 
 export const getNextPlayableLevel = (
   progress: Record<string, LevelProgress>
-): PlayLevel => {
+): PlayLevel | undefined => {
+  if (PLAY_LEVELS.length === 0) return undefined;
   const available = PLAY_LEVELS.find((l) => getLevelStatus(l, progress).status === 'available');
   return available ?? PLAY_LEVELS[PLAY_LEVELS.length - 1];
 };
@@ -260,6 +261,27 @@ export const isLevelUnlocked = (
 
 export const calculatePlayerLevel = (xp: number): PlayerLevelInfo => {
   const clampedXp = Math.max(0, xp);
+  if (PLAYER_RANKS.length === 0) {
+    const fallbackRank: PlayerRank = {
+      level: 1,
+      title: 'Novice Speaker',
+      emoji: '🌱',
+      minXp: 0,
+      maxXp: 100,
+      perk: 'Unlocks Core Video Analysis',
+      description: 'Starting the journey to overcome camera shyness and find your natural speaking voice.',
+      color: 'from-emerald-400 to-green-600',
+    };
+    return {
+      currentRank: fallbackRank,
+      nextRank: null,
+      level: 1,
+      totalXp: clampedXp,
+      xpInCurrentLevel: clampedXp,
+      xpNeededForNextLevel: 0,
+      progressPercent: 100,
+    };
+  }
   let currentRank = PLAYER_RANKS[0];
   for (const rank of PLAYER_RANKS) {
     if (clampedXp >= rank.minXp) currentRank = rank;

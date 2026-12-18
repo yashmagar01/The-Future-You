@@ -90,6 +90,46 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
+data class UnsupportedFallbackSpec(
+    val levelTitle: String,
+    val prompt: String,
+    val generalInstructions: String,
+    val rawGameKind: String,
+    val requiresMic: Boolean = false,
+    val requiresCamera: Boolean = false
+)
+
+sealed interface MiniGameStageRoute {
+    data object NativeGame : MiniGameStageRoute
+    data class GuidedFallback(val spec: UnsupportedFallbackSpec) : MiniGameStageRoute
+}
+
+fun resolveMiniGameStageRoute(level: PlayLevel): MiniGameStageRoute {
+    val game = level.game
+    if (game.kind != GameKind.UNSUPPORTED) return MiniGameStageRoute.NativeGame
+    val primaryPrompt = game.prompt?.takeIf { it.isNotBlank() } ?: level.prompt
+    val instructions = buildString {
+        append("This challenge mechanic (")
+        append(game.rawKind.ifBlank { "unknown" })
+        append(") requires a newer version of The Future You. ")
+        if (level.task.instruction.isNotBlank()) {
+            append(level.task.instruction)
+        } else {
+            append("Practice the prompt calmly at your own pace, then continue when ready.")
+        }
+    }
+    return MiniGameStageRoute.GuidedFallback(
+        UnsupportedFallbackSpec(
+            levelTitle = level.title,
+            prompt = primaryPrompt,
+            generalInstructions = instructions,
+            rawGameKind = game.rawKind,
+            requiresMic = false,
+            requiresCamera = false
+        )
+    )
+}
+
 @Composable
 fun MiniGameStageRouter(
     level: PlayLevel,
@@ -97,9 +137,10 @@ fun MiniGameStageRouter(
 ) {
     val palette = FutureYouThemeTokens.colors
     val game = level.game
+    val route = remember(level.id, game.kind, game.rawKind) { resolveMiniGameStageRoute(level) }
 
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)) {
-        if (game.howToPlay.isNotBlank()) {
+        if (route is MiniGameStageRoute.NativeGame && game.howToPlay.isNotBlank()) {
             Surface(
                 shape = AppShapes.OptionRow,
                 color = palette.infoContainer.copy(alpha = 0.7f),
@@ -168,18 +209,57 @@ fun MiniGameStageRouter(
                 topics = game.topics,
                 onFinish = onFinish
             )
-            GameKind.UNSUPPORTED -> {
-                val promptLines = when {
-                    game.phrases.isNotEmpty() -> game.phrases
-                    !game.prompt.isNullOrBlank() -> listOf(game.prompt)
-                    else -> listOf(level.prompt)
-                }
-                KaraokeStage(
-                    phrases = promptLines,
-                    onFinish = onFinish
+            GameKind.UNSUPPORTED -> UnsupportedGameFallbackStage(
+                spec = (route as MiniGameStageRoute.GuidedFallback).spec,
+                onFinish = onFinish
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnsupportedGameFallbackStage(
+    spec: UnsupportedFallbackSpec,
+    onFinish: (Int) -> Unit
+) {
+    val palette = FutureYouThemeTokens.colors
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)) {
+        Surface(
+            shape = AppShapes.Card,
+            color = palette.warningContainer.copy(alpha = 0.65f),
+            border = BorderStroke(1.dp, palette.warning.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(AppSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "GUIDED PRACTICE FALLBACK",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.onWarningContainer
+                )
+                Text(
+                    text = spec.levelTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = spec.prompt,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = spec.generalInstructions,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.mutedText
                 )
             }
         }
+        FutureYouPrimaryButton(
+            text = "Complete guided practice",
+            onClick = { onFinish(100) }
+        )
     }
 }
 

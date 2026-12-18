@@ -1180,10 +1180,21 @@ export function MiniGameStage({ level, onFinish }: { level: PlayLevel; onFinish:
       case 'unsupported':
       default:
         return (
-          <KaraokeStage
-            phrases={game.phrases?.length ? game.phrases : [game.prompt || level.prompt || 'Speak clearly for 20 seconds.']}
-            onFinish={onFinish}
-          />
+          <div className="space-y-4">
+            <div className="rounded-xl border border-amber-200/70 bg-amber-50/60 dark:bg-amber-950/20 p-4 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                Guided Practice Mode
+              </p>
+              <p className="text-sm font-semibold text-foreground">{level.title}</p>
+              <p className="text-sm text-muted-foreground">{game.prompt || level.prompt}</p>
+              <p className="text-xs text-muted-foreground">
+                This interactive mechanic requires a newer app version. Review the prompt and complete a guided practice round when ready.
+              </p>
+            </div>
+            <Button className="w-full font-bold" onClick={() => onFinish(100)}>
+              I practiced this — continue <ArrowRight className="h-4 w-4 ml-1.5" />
+            </Button>
+          </div>
         );
     }
   };

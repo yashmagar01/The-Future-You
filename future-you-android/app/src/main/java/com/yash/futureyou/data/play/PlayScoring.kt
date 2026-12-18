@@ -222,14 +222,42 @@ object PlayScoring {
         progress: Map<String, LevelProgress>,
         levels: List<PlayLevel> = PlayLevelsData.allLevels
     ): PlayLevel =
-        levels.firstOrNull { getLevelStatus(it, progress, levels).status == LevelStatus.AVAILABLE }
+        getNextPlayableLevelOrNull(progress, levels)
+            ?: throw IllegalStateException("Play level catalog is empty.")
+
+    fun getNextPlayableLevelOrNull(
+        progress: Map<String, LevelProgress>,
+        levels: List<PlayLevel> = PlayLevelsData.allLevels
+    ): PlayLevel? {
+        if (levels.isEmpty()) return null
+        return levels.firstOrNull { getLevelStatus(it, progress, levels).status == LevelStatus.AVAILABLE }
             ?: levels.last()
+    }
 
     fun calculatePlayerLevel(
         xp: Int,
         ranks: List<PlayerRank> = PlayLevelsData.playerRanks
     ): PlayerLevelInfo {
         val clampedXp = max(0, xp)
+        if (ranks.isEmpty()) {
+            val fallbackRank = PlayerRank(
+                level = 1,
+                title = "Novice Speaker",
+                minXp = 0,
+                maxXp = 100,
+                perk = "Unlocks Core Video Analysis",
+                description = "Starting the journey to overcome camera shyness and find your natural speaking voice."
+            )
+            return PlayerLevelInfo(
+                currentRank = fallbackRank,
+                nextRank = null,
+                level = 1,
+                totalXp = clampedXp,
+                xpInCurrentLevel = clampedXp,
+                xpNeededForNextLevel = 0,
+                progressPercent = 100
+            )
+        }
         var currentRank = ranks.first()
         for (rank in ranks) {
             if (clampedXp >= rank.minXp) currentRank = rank

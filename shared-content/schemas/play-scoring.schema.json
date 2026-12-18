@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thefutureyou.app/schemas/play-scoring.schema.json",
+  "title": "Shared Play Scoring Configuration Schema",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "contentVersion",
+    "voice",
+    "stars",
+    "breakdown",
+    "quiz",
+    "xp"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "contentVersion": { "$ref": "./common.schema.json#/$defs/semver" },
+    "voice": {
+      "type": "object",
+      "required": ["rmsThreshold", "fillerWords"],
+      "additionalProperties": false,
+      "properties": {
+        "rmsThreshold": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fillerWords": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "stars": {
+      "type": "object",
+      "required": ["oneStarDelta", "twoStarDelta", "threeStarDelta"],
+      "additionalProperties": false,
+      "properties": {
+        "oneStarDelta": { "type": "integer", "minimum": 0 },
+        "twoStarDelta": { "type": "integer", "minimum": 1 },
+        "threeStarDelta": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "breakdown": {
+      "type": "object",
+      "required": [
+        "minTargetSeconds",
+        "maxTargetSeconds",
+        "warmupWeight",
+        "speakingWeight",
+        "challengesWeight",
+        "lowSpeakingPromptRatio",
+        "defaultPostureCheckpointCount"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "minTargetSeconds": { "type": "integer", "minimum": 1 },
+        "maxTargetSeconds": { "type": "integer", "minimum": 1 },
+        "warmupWeight": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "speakingWeight": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "challengesWeight": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "lowSpeakingPromptRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "defaultPostureCheckpointCount": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "quiz": {
+      "type": "object",
+      "required": [
+        "timerSeconds",
+        "lives",
+        "baseWeight",
+        "maxStreakBonus",
+        "streakBonusPerHit",
+        "maxPointsBonus",
+        "pointsPerBonusStep"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "timerSeconds": { "type": "integer", "minimum": 1 },
+        "lives": { "type": "integer", "minimum": 1 },
+        "baseWeight": { "type": "number", "minimum": 0, "maximum": 1 },
+        "maxStreakBonus": { "type": "integer", "minimum": 0 },
+        "streakBonusPerHit": { "type": "integer", "minimum": 0 },
+        "maxPointsBonus": { "type": "integer", "minimum": 0 },
+        "pointsPerBonusStep": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "xp": {
+      "type": "object",
+      "required": [
+        "replayStarImprovementMultiplier",
+        "replayScoreImprovementMultiplier",
+        "dailyReflectionBaseXp",
+        "dailyReflectionScoreBonusThreshold",
+        "dailyReflectionScoreBonusMultiplier",
+        "zeroFillersScoreThreshold"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "replayStarImprovementMultiplier": { "type": "number", "minimum": 0 },
+        "replayScoreImprovementMultiplier": { "type": "number", "minimum": 0 },
+        "dailyReflectionBaseXp": { "type": "integer", "minimum": 0 },
+        "dailyReflectionScoreBonusThreshold": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "dailyReflectionScoreBonusMultiplier": { "type": "number", "minimum": 0 },
+        "zeroFillersScoreThreshold": { "type": "integer", "minimum": 1, "maximum": 100 }
+      }
+    }
+  }
+}

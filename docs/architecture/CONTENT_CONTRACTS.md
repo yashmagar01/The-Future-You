@@ -15,8 +15,11 @@ shared-content/
 ├── version.json                   # Canonical version manifest & integrity counts
 ├── schemas/
 │   ├── common.schema.json         # Shared enums, slug regexes, semver
+│   ├── version.schema.json        # Version manifest JSON Schema
 │   ├── lesson.schema.json         # LearnLesson + 7 Card union schema
-│   └── play-level.schema.json     # PlayLevel, Task, Game, Guide schema
+│   ├── play-level.schema.json     # PlayLevel, Task, Game, Guide schema
+│   ├── play-scoring.schema.json   # Scoring configuration JSON Schema
+│   └── progression.schema.json    # Progression rank/streak/milestone JSON Schema
 ├── learn/
 │   ├── lessons.json               # Canonical 18 Learn lessons & legacy aliases
 │   └── schema.json                # Learn catalog JSON Schema
@@ -27,7 +30,9 @@ shared-content/
 │   ├── play-scoring.json          # Configurable scoring thresholds & multipliers
 │   └── progression.json           # Canonical 10 PlayerRanks & streak rules
 └── scripts/
-    ├── validate.mjs               # Zero-dependency schema & referential validator
+    ├── json-schema-validator.mjs  # Executable Draft 2020-12 JSON Schema engine
+    ├── validate.mjs               # Schema execution + cross-catalog referential validator
+    ├── validate.test.mjs          # Positive & negative validation tests
     └── sync-android-assets.mjs    # Deterministic sync & --check drift detector for Android assets
 ```
 
@@ -108,12 +113,20 @@ File: `shared-content/play/levels.json` (`play/schema.json`, `schemas/play-level
 
 File: `shared-content/version.json`
 
-- `schemaVersion` (`1`): Structural contract integer. Clients check `schemaVersion <= CLIENT_SUPPORTED_SCHEMA_VERSION`.
+- `schemaVersion` (`1`): Structural contract integer (`1..CLIENT_SUPPORTED_SCHEMA_VERSION`).
 - `contentVersion` (`1.0.0`): Semantic version (`MAJOR.MINOR.PATCH`). Breaking contract changes bump `MAJOR`; additive levels/lessons or new mechanics compatible with fallbacks bump `MINOR`; text edits bump `PATCH`.
-- **Controlled Degradation Rules**:
-  - Unknown `game.kind`: Clients must NOT throw or NPE. Web maps unknown `kind` to `'unsupported'` and renders `KaraokeStage` fallback prompts; Android maps unknown `kind` to `GameKind.UNSUPPORTED` and renders `KaraokeStage` fallback prompts.
-  - Unknown Learn `card.kind`: Web coerces unknown cards to safe `{ kind: 'concept', text: ... }` fallback; Android maps to `LessonCard.Unsupported` with readable fallback UI.
-  - Both platforms record `ContentCompatibilityIssue` diagnostics when version major numbers, schema versions, task types, game kinds, or card kinds exceed client support.
+- **Strict Rejection & Controlled Degradation Rules (Web & Android parity)**:
+  - **Supported `schemaVersion` & `MAJOR` version**: Bundle loads with `status = loaded`, `rejected = false`.
+  - **Unsupported `MAJOR` version or unsupported `schemaVersion`**: The entire bundle is **rejected** (never partially parsed). If a previous compatible bundle exists, adapters retain it cleanly with `status = retained_fallback`, `rejected = true`, and a compatibility diagnostic; on initial load, adapters return an explicit rejected empty bundle (`rejected_incompatible`) and UI screens render an unavailable banner without crashing.
+  - **Malformed JSON or missing required root sections**: Bundle is rejected (`rejected_invalid`) without crashing.
+  - **Unknown `game.kind` within a supported schema/major version**:
+    - Compatibility issue recorded (`UNSUPPORTED_GAME_KIND`), `needsMic` forced `false`, `camera` forced `'none'`, `speakSeconds` forced `0`.
+    - Web renders `Guided Practice Mode` showing level title, original prompt, instructions, and completion button (not `KaraokeStage`).
+    - Android routes via `resolveMiniGameStageRoute` to dedicated `UnsupportedGameFallbackStage` (`GuidedFallback`) showing level title, original prompt, general instructions, and a controlled `"Complete guided practice"` completion action with zero mic/camera requirements.
+  - **Unknown Learn `card.kind` within a supported schema/major version**:
+    - Web coerces unknown cards to `{ kind: 'concept', text: ... }` (`UNSUPPORTED_CARD_KIND`); Android maps to `LessonCard.Unsupported`.
+
+> Note on Stage 2.1 vs Stage 3 scoring: Android (`SharedContentCatalog`) now loads and version-validates all five synchronized JSON files (`version.json`, `learn/lessons.json`, `play/levels.json`, `scoring/play-scoring.json`, `scoring/progression.json`), while scoring formula unification (`play-scoring.json` runtime parameterization + golden test vectors) remains scoped to Stage 3.
 
 ---
 

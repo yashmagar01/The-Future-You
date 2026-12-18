@@ -5,9 +5,11 @@ import scoringJson from '@shared-content/scoring/play-scoring.json';
 import progressionJson from '@shared-content/scoring/progression.json';
 import {
   checkContentVersionCompatibility,
+  parseSharedContentBundle,
   parseSharedLearnCatalog,
   parseSharedPlayCatalog,
   parseSharedProgressionConfig,
+  type SharedContentBundleResult,
 } from './loader';
 import type { ContentCompatibilityIssue, FlashLesson, SharedVersionManifest } from './types';
 
@@ -16,22 +18,44 @@ export {
   CLIENT_SUPPORTED_MAJOR_VERSIONS,
   CLIENT_SUPPORTED_SCHEMA_VERSION,
   checkContentVersionCompatibility,
+  emptyLearnCatalog,
+  emptyPlayCatalog,
+  parseSharedContentBundle,
   parseSharedLearnCatalog,
   parseSharedPlayCatalog,
   parseSharedProgressionConfig,
+  type SharedContentBundleResult,
 } from './loader';
 
-export const sharedContentVersion: SharedVersionManifest = versionJson;
+export function loadSharedContentBundle(
+  input: {
+    version: unknown;
+    learn: unknown;
+    play: unknown;
+    progression: unknown;
+    scoring?: unknown;
+  },
+  previousCompatible?: SharedContentBundleResult<typeof scoringJson>
+): SharedContentBundleResult<typeof scoringJson> {
+  return parseSharedContentBundle(input, previousCompatible);
+}
 
-export const sharedLearnCatalog = parseSharedLearnCatalog(learnJson);
-export const sharedPlayCatalog = parseSharedPlayCatalog(playJson);
-export const sharedProgressionConfig = parseSharedProgressionConfig(progressionJson);
-export const sharedScoringConfig = scoringJson;
+export const sharedContentBundle = loadSharedContentBundle({
+  version: versionJson,
+  learn: learnJson,
+  play: playJson,
+  progression: progressionJson,
+  scoring: scoringJson,
+});
 
-export const sharedCompatibilityIssues: ContentCompatibilityIssue[] = [
-  ...sharedLearnCatalog.compatibilityIssues,
-  ...sharedPlayCatalog.compatibilityIssues,
-];
+export const sharedContentVersion: SharedVersionManifest = sharedContentBundle.version;
+export const sharedLearnCatalog = sharedContentBundle.learn;
+export const sharedPlayCatalog = sharedContentBundle.play;
+export const sharedProgressionConfig = { playerRanks: sharedContentBundle.playerRanks };
+export const sharedScoringConfig = sharedContentBundle.scoringConfig;
+
+export const sharedCompatibilityIssues: ContentCompatibilityIssue[] =
+  sharedContentBundle.compatibilityIssues;
 
 export const sharedFlashLessons = sharedLearnCatalog.flashLessons;
 export const sharedLearnLessons = sharedLearnCatalog.learnLessons;
@@ -40,7 +64,7 @@ export const sharedPlayLevels = sharedPlayCatalog.levels;
 export const sharedBadges = sharedPlayCatalog.badges;
 export const sharedTaskBadgeIds = sharedPlayCatalog.taskBadgeIds;
 export const sharedQuickQuizzes = sharedPlayCatalog.quickQuizzes;
-export const sharedPlayerRanks = sharedProgressionConfig.playerRanks;
+export const sharedPlayerRanks = sharedContentBundle.playerRanks;
 
 export const resolveCanonicalLearnId = (rawId: string): string =>
   sharedLearnCatalog.canonicalIdMap[rawId] ?? rawId;
@@ -51,4 +75,4 @@ export const getFlashLessonById = (idOrLegacyId: string): FlashLesson | undefine
 };
 
 export const isSharedContentCompatible = (): boolean =>
-  checkContentVersionCompatibility(sharedContentVersion).compatible;
+  !sharedContentBundle.rejected && checkContentVersionCompatibility(sharedContentVersion).compatible;

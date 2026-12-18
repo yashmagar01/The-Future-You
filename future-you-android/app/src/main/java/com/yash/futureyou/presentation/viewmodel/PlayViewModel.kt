@@ -124,6 +124,9 @@ class PlayViewModel @Inject constructor(
     fun statusFor(level: PlayLevel, progress: Map<String, LevelProgress>): LevelProgress =
         PlayScoring.getLevelStatus(level, progress)
 
+    fun nextPlayableLevelOrNull(progress: Map<String, LevelProgress>): PlayLevel? =
+        PlayScoring.getNextPlayableLevelOrNull(progress, levels)
+
     fun nextPlayableLevel(progress: Map<String, LevelProgress>): PlayLevel =
-        PlayScoring.getNextPlayableLevel(progress)
+        PlayScoring.getNextPlayableLevel(progress, levels)
 }

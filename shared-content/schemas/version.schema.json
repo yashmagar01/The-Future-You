@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thefutureyou.app/schemas/version.schema.json",
+  "title": "Shared Content Version Manifest Schema",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "contentVersion",
+    "supportedMajorVersions",
+    "minWebContentVersion",
+    "minAndroidContentVersion",
+    "learnLessonCount",
+    "playLevelCount",
+    "badgeCount",
+    "rankCount",
+    "updatedAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "contentVersion": { "$ref": "./common.schema.json#/$defs/semver" },
+    "supportedMajorVersions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "integer", "minimum": 1 }
+    },
+    "minWebContentVersion": { "$ref": "./common.schema.json#/$defs/semver" },
+    "minAndroidContentVersion": { "$ref": "./common.schema.json#/$defs/semver" },
+    "learnLessonCount": { "type": "integer", "minimum": 1 },
+    "playLevelCount": { "type": "integer", "minimum": 1 },
+    "badgeCount": { "type": "integer", "minimum": 1 },
+    "rankCount": { "type": "integer", "minimum": 1 },
+    "updatedAt": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    }
+  }
+}

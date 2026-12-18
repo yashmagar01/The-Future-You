@@ -71,6 +71,7 @@ import com.yash.futureyou.data.play.PlayLevelsData
 import com.yash.futureyou.data.play.PlayScoring
 import com.yash.futureyou.data.play.PlayerRank
 import com.yash.futureyou.data.repository.ProgressSyncStatus
+import com.yash.futureyou.data.sharedcontent.SharedContentCatalog
 import com.yash.futureyou.presentation.components.AnimatedBackground
 import com.yash.futureyou.presentation.components.AnimatedCard
 import com.yash.futureyou.presentation.components.FutureYouPrimaryButton
@@ -105,15 +106,15 @@ fun PlayScreen(
     var activeTab by remember { mutableIntStateOf(0) }
 
     val levels = viewModel.levels
-    val currentLevel = remember(progressMap) { viewModel.nextPlayableLevel(progressMap) }
+    val currentLevel = remember(progressMap, levels) { viewModel.nextPlayableLevelOrNull(progressMap) }
     val playerLevelInfo = remember(userState.xp) { PlayScoring.calculatePlayerLevel(userState.xp) }
-    val completedCount = remember(progressMap) {
+    val completedCount = remember(progressMap, levels) {
         levels.count { viewModel.statusFor(it, progressMap).status == LevelStatus.COMPLETED }
     }
 
     // Load real leaderboard for the current level whenever signed in or level advances.
-    LaunchedEffect(currentLevel.id, sessionState.isSignedIn) {
-        if (sessionState.isSignedIn) {
+    LaunchedEffect(currentLevel?.id, sessionState.isSignedIn) {
+        if (currentLevel != null && sessionState.isSignedIn) {
             viewModel.loadLeaderboard(currentLevel.id)
         }
     }
@@ -326,6 +327,22 @@ fun PlayScreen(
 
                 when (activeTab) {
                     0 -> {
+                        if (levels.isEmpty()) {
+                            item(key = "play_content_error") {
+                                AnimatedCard(
+                                    containerColor = palette.warningContainer.copy(alpha = 0.7f),
+                                    borderColor = palette.warning.copy(alpha = 0.35f)
+                                ) {
+                                    Text(
+                                        text = SharedContentCatalog.bundle.rejectionReason
+                                            ?: "Play content could not be loaded. Please update the app.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.onWarningContainer,
+                                        modifier = Modifier.padding(AppSpacing.cardPadding)
+                                    )
+                                }
+                            }
+                        }
                         // Winding 18-level progression path
                         itemsIndexed(levels, key = { _, lvl -> lvl.id }) { index, level ->
                             val levelProgress = viewModel.statusFor(level, progressMap)
@@ -366,7 +383,7 @@ fun PlayScreen(
                                         )
                                     }
                                     Text(
-                                        text = "Level ${currentLevel.level}: ${currentLevel.game.label}",
+                                        text = currentLevel?.let { "Level ${it.level}: ${it.game.label}" } ?: "Play content unavailable",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.mutedText
                                     )

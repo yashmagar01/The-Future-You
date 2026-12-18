@@ -477,7 +477,7 @@ fun PlaySessionScreen(
                                 text = when (game.camera) {
                                     CameraMode.RECORD -> "Recorded locally on your device. Nothing is uploaded automatically."
                                     CameraMode.LIVE -> "Camera stays live for self-check only and is never recorded."
-                                    CameraMode.NONE -> "Mic only — no camera needed."
+                                    CameraMode.NONE -> if (game.needsMic) "Mic only — no camera needed." else "No camera or mic needed."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.success

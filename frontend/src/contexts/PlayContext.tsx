@@ -19,6 +19,13 @@ import {
   type ScoreBreakdown,
 } from '@/data/playLevels';
 import { PLAY_PROGRESS_STORAGE_KEY, migrateProgress } from '@/lib/playProgress';
+import {
+  clampScore,
+  computeDailyReflectionXp,
+  computeReplayXp,
+  isZeroFillerEligible,
+} from '@/lib/playScoring';
+import { sharedMilestoneBadges } from '@/lib/shared-content';
 import { syncPlayStateWithSupabase } from '@/lib/cloudProgress';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -362,7 +369,7 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       const level = getLevelById(levelId);
       if (!level) throw new Error(`Unknown play level: ${levelId}`);
 
-      const safeScore = Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 0;
+      const safeScore = clampScore(score);
       const cleared = safeScore >= level.unlockAfterScore;
       const stars = computeStars(safeScore, level);
 
@@ -418,33 +425,30 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
 
       if (cleared) {
         // First clear = full reward. Replays only pay for genuine improvement.
-        if (firstClear) {
-          xpEarned = level.xpReward;
-        } else {
-          const starGain = Math.max(0, nextStars - prev.stars);
-          if (starGain > 0) {
-            xpEarned = Math.round(level.xpReward * 0.2 * starGain);
-          } else if (safeScore > prev.bestScore) {
-            xpEarned = Math.round(level.xpReward * 0.1);
-          }
-        }
-
-        const multiplier = getStreakMultiplier(streakDays);
-        xpEarned = Math.round(xpEarned * multiplier);
+        xpEarned = computeReplayXp({
+          xpReward: level.xpReward,
+          firstClear,
+          cleared,
+          previousStars: prev.stars,
+          nextStars,
+          previousBestScore: prev.bestScore,
+          safeScore,
+          streakDays,
+        });
 
         if (awardBadge(level.badge)) {
           const badge = findBadge(level.badge);
           if (badge) badgesEarned.push(badge.id);
         }
-        if (safeScore >= 95 && awardBadge('badge-zero-fillers')) {
-          badgesEarned.push('badge-zero-fillers');
+        if (isZeroFillerEligible(safeScore) && awardBadge(sharedMilestoneBadges.zeroFillersBadgeId)) {
+          badgesEarned.push(sharedMilestoneBadges.zeroFillersBadgeId);
         }
 
         const allCleared = PLAY_LEVELS.every(
           (l) => nextProgress[l.id]?.status === 'completed'
         );
-        if (allCleared && awardBadge('badge-quest-complete')) {
-          badgesEarned.push('badge-quest-complete');
+        if (allCleared && awardBadge(sharedMilestoneBadges.questCompleteBadgeId)) {
+          badgesEarned.push(sharedMilestoneBadges.questCompleteBadgeId);
         }
 
         // Task badge: the level's bot task was completed (eye contact, stability, posture, composure, breathing...).
@@ -489,15 +493,13 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       }
 
       const streakDays = updateStreak();
-      const baseEarned = 50;
-      const scoreBonus = score && score >= 80 ? Math.round((score - 80) * 1.5) : 0;
-      const xpEarned = Math.round((baseEarned + scoreBonus) * getStreakMultiplier(streakDays));
+      const { xpEarned, zeroFillersEligible } = computeDailyReflectionXp({ score, streakDays });
 
       setXp((value) => value + xpEarned);
 
       let newBadge: string | undefined;
-      if (score != null && score >= 95 && awardBadge('badge-zero-fillers')) {
-        newBadge = findBadge('badge-zero-fillers')?.title ?? 'Zero Filler Ninja';
+      if (zeroFillersEligible && awardBadge(sharedMilestoneBadges.zeroFillersBadgeId)) {
+        newBadge = findBadge(sharedMilestoneBadges.zeroFillersBadgeId)?.title ?? 'Zero Filler Ninja';
       }
 
       return { xpEarned, newBadge };

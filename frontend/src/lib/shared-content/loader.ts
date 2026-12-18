@@ -10,11 +10,15 @@ import type {
   LearnLesson,
   LearnStage,
   LegacyRouteAlias,
+  MilestoneBadgesConfig,
   PlayerRank,
   PlayLevel,
+  PlayScoringConfig,
   PlayTaskType,
+  ProgressionConfig,
   QuickQuiz,
   SharedVersionManifest,
+  StreakMultiplierRule,
 } from './types';
 
 export const CLIENT_SUPPORTED_SCHEMA_VERSION = 1;
@@ -570,10 +574,126 @@ export function parseSharedPlayCatalog(
   }
 }
 
+export const DEFAULT_MILESTONE_BADGES: MilestoneBadgesConfig = {
+  zeroFillersBadgeId: 'badge-zero-fillers',
+  zeroFillersMinScore: 95,
+  questCompleteBadgeId: 'badge-quest-complete',
+};
+
+export const DEFAULT_STREAK_MULTIPLIERS: StreakMultiplierRule[] = [
+  { minDays: 7, multiplier: 1.2, label: '+20% XP bonus' },
+  { minDays: 3, multiplier: 1.1, label: '+10% XP bonus' },
+  { minDays: 0, multiplier: 1, label: 'No streak bonus yet' },
+];
+
+export const DEFAULT_PLAY_SCORING_CONFIG: PlayScoringConfig = {
+  schemaVersion: 1,
+  contentVersion: '1.0.0',
+  voice: {
+    rmsThreshold: 0.02,
+    fillerWords: ['um', 'uh', 'like', 'basically', 'so', 'you', 'know', 'actually', 'literally', 'right'],
+  },
+  stars: {
+    oneStarDelta: 0,
+    twoStarDelta: 8,
+    threeStarDelta: 15,
+  },
+  breakdown: {
+    minTargetSeconds: 8,
+    maxTargetSeconds: 120,
+    warmupWeight: 50,
+    speakingWeight: 30,
+    challengesWeight: 20,
+    lowSpeakingPromptRatio: 0.6,
+    defaultPostureCheckpointCount: 4,
+  },
+  quiz: {
+    timerSeconds: 8,
+    lives: 3,
+    baseWeight: 0.88,
+    maxStreakBonus: 10,
+    streakBonusPerHit: 2,
+    maxPointsBonus: 6,
+    pointsPerBonusStep: 40,
+  },
+  xp: {
+    replayStarImprovementMultiplier: 0.2,
+    replayScoreImprovementMultiplier: 0.1,
+    dailyReflectionBaseXp: 50,
+    dailyReflectionScoreBonusThreshold: 80,
+    dailyReflectionScoreBonusMultiplier: 1.5,
+    zeroFillersScoreThreshold: 95,
+  },
+};
+
+export function parseSharedScoringConfig(raw: unknown): {
+  rejected: boolean;
+  rejectionReason?: string;
+  config: PlayScoringConfig;
+  compatibilityIssues: ContentCompatibilityIssue[];
+} {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {
+      rejected: true,
+      rejectionReason: 'Malformed play scoring configuration: expected object.',
+      config: DEFAULT_PLAY_SCORING_CONFIG,
+      compatibilityIssues: [
+        {
+          domain: 'scoring',
+          itemId: 'scoring/play-scoring.json',
+          code: 'INVALID_CONTENT_FORMAT',
+          rawValue: String(raw),
+          fallbackApplied: 'default_scoring_config',
+        },
+      ],
+    };
+  }
+  const doc = raw as Record<string, unknown>;
+  const versionCheck = checkContentVersionCompatibility({
+    schemaVersion: Number(doc.schemaVersion),
+    contentVersion: String(doc.contentVersion ?? ''),
+  });
+  const hasSections =
+    doc.voice &&
+    doc.stars &&
+    doc.breakdown &&
+    doc.quiz &&
+    doc.xp &&
+    typeof doc.voice === 'object' &&
+    typeof doc.stars === 'object' &&
+    typeof doc.breakdown === 'object' &&
+    typeof doc.quiz === 'object' &&
+    typeof doc.xp === 'object';
+  if (!versionCheck.compatible || !hasSections) {
+    return {
+      rejected: true,
+      rejectionReason:
+        versionCheck.reason ?? 'Malformed play scoring configuration: missing required sections.',
+      config: DEFAULT_PLAY_SCORING_CONFIG,
+      compatibilityIssues: [
+        {
+          domain: 'scoring',
+          itemId: 'scoring/play-scoring.json',
+          code: versionCheck.code ?? 'INVALID_CONTENT_FORMAT',
+          rawValue: `${String(doc.schemaVersion)}:${String(doc.contentVersion)}`,
+          fallbackApplied: 'default_scoring_config',
+        },
+      ],
+    };
+  }
+  return {
+    rejected: false,
+    config: doc as unknown as PlayScoringConfig,
+    compatibilityIssues: [],
+  };
+}
+
 export function parseSharedProgressionConfig(raw: unknown): {
   rejected: boolean;
   rejectionReason?: string;
   playerRanks: PlayerRank[];
+  streakMultipliers: StreakMultiplierRule[];
+  milestoneBadges: MilestoneBadgesConfig;
   compatibilityIssues: ContentCompatibilityIssue[];
 } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -582,6 +702,8 @@ export function parseSharedProgressionConfig(raw: unknown): {
       rejected: true,
       rejectionReason: reason,
       playerRanks: [],
+      streakMultipliers: DEFAULT_STREAK_MULTIPLIERS,
+      milestoneBadges: DEFAULT_MILESTONE_BADGES,
       compatibilityIssues: [
         {
           domain: 'scoring',
@@ -604,6 +726,8 @@ export function parseSharedProgressionConfig(raw: unknown): {
       rejected: true,
       rejectionReason: reason,
       playerRanks: [],
+      streakMultipliers: DEFAULT_STREAK_MULTIPLIERS,
+      milestoneBadges: DEFAULT_MILESTONE_BADGES,
       compatibilityIssues: [
         {
           domain: 'scoring',
@@ -615,14 +739,24 @@ export function parseSharedProgressionConfig(raw: unknown): {
       ],
     };
   }
+  const rawStreaks = Array.isArray(doc.streakMultipliers)
+    ? ([...(doc.streakMultipliers as StreakMultiplierRule[])].sort((a, b) => b.minDays - a.minDays))
+    : DEFAULT_STREAK_MULTIPLIERS;
+  const rawMilestones =
+    doc.milestoneBadges && typeof doc.milestoneBadges === 'object'
+      ? (doc.milestoneBadges as MilestoneBadgesConfig)
+      : DEFAULT_MILESTONE_BADGES;
+
   return {
     rejected: false,
     playerRanks: doc.playerRanks as PlayerRank[],
+    streakMultipliers: rawStreaks,
+    milestoneBadges: rawMilestones,
     compatibilityIssues: [],
   };
 }
 
-export interface SharedContentBundleResult<TScoring = Record<string, unknown>> {
+export interface SharedContentBundleResult<TScoring = PlayScoringConfig> {
   status: ContentBundleStatus;
   rejected: boolean;
   rejectionReason?: string;
@@ -630,11 +764,13 @@ export interface SharedContentBundleResult<TScoring = Record<string, unknown>> {
   learn: ParsedLearnCatalog;
   play: ParsedPlayCatalog;
   playerRanks: PlayerRank[];
+  streakMultipliers: StreakMultiplierRule[];
+  milestoneBadges: MilestoneBadgesConfig;
   scoringConfig: TScoring;
   compatibilityIssues: ContentCompatibilityIssue[];
 }
 
-export function parseSharedContentBundle<TScoring = Record<string, unknown>>(
+export function parseSharedContentBundle<TScoring = PlayScoringConfig>(
   input: {
     version: unknown;
     learn: unknown;
@@ -680,7 +816,9 @@ export function parseSharedContentBundle<TScoring = Record<string, unknown>>(
       learn: emptyLearnCatalog(reason, mergedIssues),
       play: emptyPlayCatalog(reason, mergedIssues),
       playerRanks: [],
-      scoringConfig: {} as TScoring,
+      streakMultipliers: DEFAULT_STREAK_MULTIPLIERS,
+      milestoneBadges: DEFAULT_MILESTONE_BADGES,
+      scoringConfig: DEFAULT_PLAY_SCORING_CONFIG as unknown as TScoring,
       compatibilityIssues: mergedIssues,
     };
   };
@@ -704,26 +842,18 @@ export function parseSharedContentBundle<TScoring = Record<string, unknown>>(
       );
     }
 
+    let scoringConfig: PlayScoringConfig = DEFAULT_PLAY_SCORING_CONFIG;
     if (input.scoring !== undefined) {
-      const scoringObj = input.scoring as { schemaVersion?: number; contentVersion?: string } | null;
-      const scoringVersion = checkContentVersionCompatibility(
-        scoringObj && typeof scoringObj === 'object'
-          ? { schemaVersion: Number(scoringObj.schemaVersion), contentVersion: String(scoringObj.contentVersion ?? '') }
-          : null
-      );
-      if (!scoringVersion.compatible) {
-        issues.push({
-          domain: 'scoring',
-          itemId: 'scoring/play-scoring.json',
-          code: scoringVersion.code ?? 'UNSUPPORTED_CONTENT_VERSION',
-          rawValue: JSON.stringify(input.scoring ?? null),
-          fallbackApplied: previousCompatible ? 'retained_fallback' : 'rejected_bundle',
-        });
+      const parsedScoring = parseSharedScoringConfig(input.scoring);
+      if (parsedScoring.rejected) {
+        const firstCode = parsedScoring.compatibilityIssues[0]?.code ?? 'UNSUPPORTED_CONTENT_VERSION';
         return rejectWith(
-          scoringVersion.code === 'INVALID_CONTENT_FORMAT' ? 'rejected_invalid' : 'rejected_incompatible',
-          scoringVersion.reason ?? 'Incompatible scoring config.'
+          firstCode === 'INVALID_CONTENT_FORMAT' ? 'rejected_invalid' : 'rejected_incompatible',
+          parsedScoring.rejectionReason ?? 'Incompatible scoring config.',
+          parsedScoring.compatibilityIssues
         );
       }
+      scoringConfig = parsedScoring.config;
     }
 
     const learn = parseSharedLearnCatalog(input.learn);
@@ -756,7 +886,9 @@ export function parseSharedContentBundle<TScoring = Record<string, unknown>>(
       learn,
       play,
       playerRanks: progression.playerRanks,
-      scoringConfig: (input.scoring ?? {}) as TScoring,
+      streakMultipliers: progression.streakMultipliers,
+      milestoneBadges: progression.milestoneBadges,
+      scoringConfig: scoringConfig as unknown as TScoring,
       compatibilityIssues: [
         ...learn.compatibilityIssues,
         ...play.compatibilityIssues,

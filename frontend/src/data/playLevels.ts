@@ -1,10 +1,14 @@
 import {
   sharedBadges,
+  sharedMilestoneBadges,
   sharedPlayLevels,
   sharedPlayerRanks,
   sharedQuickQuizzes,
+  sharedScoringConfig,
+  sharedStreakMultipliers,
   sharedTaskBadgeIds,
 } from '@/lib/shared-content';
+import { clampScore, resolveStreakMultiplierRule } from '@/lib/playScoring';
 import type {
   GamificationBadge,
   LevelProgress,
@@ -63,13 +67,14 @@ export const getLevelByNumber = (number: number): PlayLevel | undefined =>
   PLAY_LEVELS.find((l) => l.level === number);
 
 export const computeStars = (score: number, level: PlayLevel): number => {
-  if (score < level.unlockAfterScore) return 0;
-  if (score >= level.unlockAfterScore + 15) return 3;
-  if (score >= level.unlockAfterScore + 8) return 2;
+  if (!Number.isFinite(score)) return 0;
+  const safeScore = clampScore(score);
+  const { oneStarDelta, twoStarDelta, threeStarDelta } = sharedScoringConfig.stars;
+  if (safeScore < level.unlockAfterScore + oneStarDelta) return 0;
+  if (safeScore >= level.unlockAfterScore + threeStarDelta) return 3;
+  if (safeScore >= level.unlockAfterScore + twoStarDelta) return 2;
   return 1;
 };
-
-const clampScore = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
 
 export const buildScoreBreakdown = (opts: {
   level: PlayLevel;
@@ -77,13 +82,14 @@ export const buildScoreBreakdown = (opts: {
   seconds: number;
   covered: number;
 }): ScoreBreakdown => {
+  const bd = sharedScoringConfig.breakdown;
   const warm = clampScore(opts.warmup);
   const hasSpeak = !!opts.level.game.needsMic && opts.level.game.speakSeconds > 0;
 
   if (!hasSpeak) {
     const total = warm;
     if (opts.level.game.kind === 'posture_hold') {
-      const totalCues = opts.level.game.challenges?.length ?? 4;
+      const totalCues = opts.level.game.challenges?.length || bd.defaultPostureCheckpointCount;
       const held = Math.round((total / 100) * totalCues);
       return {
         total,
@@ -98,31 +104,33 @@ export const buildScoreBreakdown = (opts: {
     };
   }
 
-  const target = Math.min(120, Math.max(8, opts.level.game.speakSeconds));
-  const duration = Math.min(target, Math.max(0, opts.seconds));
+  const target = Math.min(bd.maxTargetSeconds, Math.max(bd.minTargetSeconds, opts.level.game.speakSeconds));
+  const rawSeconds = Number.isFinite(opts.seconds) ? opts.seconds : 0;
+  const duration = Math.min(target, Math.max(0, rawSeconds));
   const durationFactor = target > 0 ? duration / target : 0;
   const totalChallenges = opts.level.game.challenges?.length ?? 0;
+  const safeCovered = Number.isFinite(opts.covered) ? Math.max(0, Math.min(totalChallenges, opts.covered)) : 0;
 
-  const warmPts = Math.round((warm / 100) * 50);
-  const speakPts = Math.round(durationFactor * 30);
-  const coverPts = totalChallenges > 0 ? Math.round((Math.min(totalChallenges, opts.covered) / totalChallenges) * 20) : 0;
+  const warmPts = Math.round((warm / 100) * bd.warmupWeight);
+  const speakPts = Math.round(durationFactor * bd.speakingWeight);
+  const coverPts = totalChallenges > 0 ? Math.round((safeCovered / totalChallenges) * bd.challengesWeight) : 0;
   const total = Math.min(100, warmPts + speakPts + coverPts);
 
   return {
     total,
     parts: [
-      { label: 'Warm-up game', points: warmPts, max: 50, detail: `${warm}% correct` },
+      { label: 'Warm-up game', points: warmPts, max: bd.warmupWeight, detail: `${warm}% correct` },
       {
         label: 'Speaking time',
         points: speakPts,
-        max: 30,
-        detail: `${Math.round(duration)}s of ${target}s${duration < target * 0.6 ? ' — speak longer' : ''}`,
+        max: bd.speakingWeight,
+        detail: `${Math.round(duration)}s of ${target}s${duration < target * bd.lowSpeakingPromptRatio ? ' — speak longer' : ''}`,
       },
       {
         label: 'Challenges covered',
         points: coverPts,
-        max: 20,
-        detail: totalChallenges > 0 ? `${Math.min(totalChallenges, opts.covered)}/${totalChallenges} ticked` : 'No checklist',
+        max: bd.challengesWeight,
+        detail: totalChallenges > 0 ? `${safeCovered}/${totalChallenges} ticked` : 'No checklist',
       },
     ],
   };
@@ -195,17 +203,13 @@ export const getNextPlayableLevel = (
   return available ?? PLAY_LEVELS[PLAY_LEVELS.length - 1];
 };
 
-export const getStreakMultiplier = (streakDays: number): number => {
-  if (streakDays >= 7) return 1.2;
-  if (streakDays >= 3) return 1.1;
-  return 1;
-};
+export const getStreakMultiplier = (streakDays: number): number =>
+  resolveStreakMultiplierRule(streakDays, sharedStreakMultipliers).multiplier;
 
-export const getStreakMultiplierLabel = (streakDays: number): string => {
-  if (streakDays >= 7) return '+20% XP bonus';
-  if (streakDays >= 3) return '+10% XP bonus';
-  return 'No streak bonus yet';
-};
+export const getStreakMultiplierLabel = (streakDays: number): string =>
+  resolveStreakMultiplierRule(streakDays, sharedStreakMultipliers).label;
+
+export const MILESTONE_BADGES = sharedMilestoneBadges;
 
 export const findBadge = (idOrTitle: string): GamificationBadge | undefined =>
   ALL_BADGES.find((b) => b.id === idOrTitle || b.title === idOrTitle);
@@ -260,7 +264,7 @@ export const isLevelUnlocked = (
 };
 
 export const calculatePlayerLevel = (xp: number): PlayerLevelInfo => {
-  const clampedXp = Math.max(0, xp);
+  const clampedXp = Number.isFinite(xp) ? Math.max(0, Math.round(xp)) : 0;
   if (PLAYER_RANKS.length === 0) {
     const fallbackRank: PlayerRank = {
       level: 1,

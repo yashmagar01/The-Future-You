@@ -420,7 +420,67 @@ describe('play leaderboard & score persistence', () => {
     expect(serialized).not.toContain('@example.test');
     expect(serialized).not.toContain('Private');
     expect(board.json.entries[0].email).toBeUndefined();
-    expect(db.play_scores.some((row) => row.level_number === 2)).toBe(true);
+    expect(db.play_scores.some((row) => row.level_number === 4)).toBe(true);
+  });
+
+  it('validates canonical levelId, score/xp bounds, stars derivation, and identical-score replay idempotency', async () => {
+    const unknownLevel = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-does-not-exist', score: 80, xp: 40 },
+    });
+    expect(unknownLevel.status).toBe(400);
+
+    const outOfRangeScore = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-2', score: 150, xp: 40 },
+    });
+    expect(outOfRangeScore.status).toBe(400);
+
+    const stringScore = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-2', score: '90', xp: 40 },
+    });
+    expect(stringScore.status).toBe(400);
+
+    const negativeXp = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-2', score: 80, xp: -5 },
+    });
+    expect(negativeXp.status).toBe(400);
+
+    const excessiveXp = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-2', score: 80, xp: 999999 },
+    });
+    expect(excessiveXp.status).toBe(400);
+
+    // Client attempts to spoof stars=3 and levelNumber=99 for level-calm-grounded (level 1, threshold 60)
+    const first = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', levelNumber: 99, score: 62, stars: 3, xp: 40, displayName: 'Alice' },
+    });
+    expect(first.status).toBe(200);
+    expect(first.json.scoreVerified).toBe(false);
+    expect(first.json.entry.stars).toBe(1);
+    const createdRow = db.play_scores.find((r) => r.level_id === 'level-calm-grounded');
+    expect(createdRow.level_number).toBe(1);
+    const originalRecordedAt = first.json.entry.recordedAt;
+
+    // Identical score replay must not overwrite stored xp/stars/timestamp
+    const sameScoreReplay = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-calm-grounded', score: 62, stars: 3, xp: 180 },
+    });
+    expect(sameScoreReplay.status).toBe(200);
+    expect(sameScoreReplay.json.entry.xp).toBe(40);
+    expect(sameScoreReplay.json.entry.recordedAt).toBe(originalRecordedAt);
   });
 
   it('persists multi-user leaderboard across server restarts using Supabase instead of local JSON', async () => {
@@ -453,7 +513,7 @@ describe('play leaderboard & score persistence', () => {
       const body = await res.json();
       expect(body.entries).toHaveLength(2);
       expect(body.entries[0]).toMatchObject({ user_id: 'user-b', name: 'Bob', score: 96, stars: 3, xp: 115 });
-      expect(body.entries[1]).toMatchObject({ user_id: 'user-a', name: 'Alice', score: 84, stars: 2, xp: 75 });
+      expect(body.entries[1]).toMatchObject({ user_id: 'user-a', name: 'Alice', score: 84, stars: 3, xp: 75 });
     } finally {
       await new Promise((resolve) => restartedServer.close(resolve));
     }

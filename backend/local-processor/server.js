@@ -8,6 +8,7 @@ const { spawn } = require('child_process');
 const cors = require('cors');
 const multer = require('multer');
 const { SCORE_WEIGHTS, computeScores } = require('./scoring');
+const { validatePlayScorePayload } = require('./playValidation');
 
 // Always read this service's own .env, regardless of the directory it is started from.
 require('dotenv').config({ path: path.join(__dirname, '.env') });
@@ -1156,22 +1157,21 @@ async function fetchPlayScoreRowsForLevel(levelId, userIdFilter = null) {
 
 app.post('/api/play/score', async (req, res) => {
   try {
-    const { userId, levelId, levelNumber, score, stars = 0, xp = 0, displayName } = req.body || {};
-
-    if (!levelId || typeof levelId !== 'string' || !levelId.trim()) {
-      return res.status(400).json({ error: 'levelId is required' });
-    }
-    const cleanLevelId = levelId.trim();
+    const { userId, displayName } = req.body || {};
 
     const authedUserId = resolveUserId(req, res, userId);
     if (!authedUserId) return;
 
-    const safeScore = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
-    const safeStars = Math.max(0, Math.min(3, Math.round(Number(stars) || 0)));
-    const safeXp = Math.max(0, Math.round(Number(xp) || 0));
-    const safeLevelNum = Number.isFinite(Number(levelNumber))
-      ? Number(levelNumber)
-      : Number(cleanLevelId.match(/\d+/)?.[0] || 0);
+    const validated = validatePlayScorePayload(req.body);
+    if (!validated.ok) {
+      return res.status(validated.status).json({ error: validated.error });
+    }
+
+    const cleanLevelId = validated.levelId;
+    const safeScore = validated.score;
+    const safeStars = validated.stars;
+    const safeXp = validated.xp;
+    const safeLevelNum = validated.levelNumber;
     const cleanName = sanitizeLeaderboardDisplayName(displayName);
     const nowIso = new Date().toISOString();
 
@@ -1217,7 +1217,7 @@ app.post('/api/play/score', async (req, res) => {
         return res.status(500).json({ error: 'Failed to persist play score' });
       }
       persistedRow = inserted || insertPayload;
-    } else if (safeScore >= Number(bestExisting.score ?? 0)) {
+    } else if (safeScore > Number(bestExisting.score ?? 0)) {
       const updatePayload = {
         level_number: safeLevelNum,
         score: safeScore,
@@ -1265,6 +1265,7 @@ app.post('/api/play/score', async (req, res) => {
 
     return res.json({
       ok: true,
+      scoreVerified: false,
       entry: {
         userId: authedUserId,
         name: responseName,

@@ -247,6 +247,66 @@ export interface CanonicalLearnLessonRecord {
   cards: Card[];
 }
 
+export interface PlayScoringConfig {
+  schemaVersion: number;
+  contentVersion: string;
+  voice: {
+    rmsThreshold: number;
+    fillerWords: string[];
+  };
+  stars: {
+    oneStarDelta: number;
+    twoStarDelta: number;
+    threeStarDelta: number;
+  };
+  breakdown: {
+    minTargetSeconds: number;
+    maxTargetSeconds: number;
+    warmupWeight: number;
+    speakingWeight: number;
+    challengesWeight: number;
+    lowSpeakingPromptRatio: number;
+    defaultPostureCheckpointCount: number;
+  };
+  quiz: {
+    timerSeconds: number;
+    lives: number;
+    baseWeight: number;
+    maxStreakBonus: number;
+    streakBonusPerHit: number;
+    maxPointsBonus: number;
+    pointsPerBonusStep: number;
+  };
+  xp: {
+    replayStarImprovementMultiplier: number;
+    replayScoreImprovementMultiplier: number;
+    dailyReflectionBaseXp: number;
+    dailyReflectionScoreBonusThreshold: number;
+    dailyReflectionScoreBonusMultiplier: number;
+    zeroFillersScoreThreshold: number;
+  };
+}
+
+export interface StreakMultiplierRule {
+  minDays: number;
+  multiplier: number;
+  label: string;
+}
+
+export interface MilestoneBadgesConfig {
+  zeroFillersBadgeId: string;
+  zeroFillersMinScore: number;
+  questCompleteBadgeId: string;
+}
+
+export interface ProgressionConfig {
+  schemaVersion: number;
+  contentVersion: string;
+  playerRanks: PlayerRank[];
+  streakMultipliers: StreakMultiplierRule[];
+  milestoneBadges: MilestoneBadgesConfig;
+}
+
 export type CompatibilityIssueCode =
   | 'UNSUPPORTED_CONTENT_VERSION'
   | 'UNSUPPORTED_SCHEMA_VERSION'

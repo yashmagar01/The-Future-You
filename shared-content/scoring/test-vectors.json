@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "1.0.0",
+  "clampScore": [
+    { "input": -5, "expected": 0 },
+    { "input": 0, "expected": 0 },
+    { "input": 50.4, "expected": 50 },
+    { "input": 50.5, "expected": 51 },
+    { "input": 100, "expected": 100 },
+    { "input": 120, "expected": 100 },
+    { "input": "NaN", "expected": 0 },
+    { "input": "Infinity", "expected": 0 },
+    { "input": "-Infinity", "expected": 0 }
+  ],
+  "voiceRmsBytes": [
+    { "bytes": [], "expected": 0, "tolerance": 0.000001 },
+    { "bytes": [128, 128, 128, 128], "expected": 0, "tolerance": 0.000001 },
+    { "bytes": [128, 130, 128, 126], "expected": 0.011048543456, "tolerance": 0.000001 },
+    { "bytes": [255, 0, 255, 0], "expected": 0.9961013426, "tolerance": 0.000001 }
+  ],
+  "voiceActivity": [
+    { "rms": 0, "expected": false },
+    { "rms": -0.5, "expected": false },
+    { "rms": 0.019, "expected": false },
+    { "rms": 0.02, "expected": false },
+    { "rms": 0.0201, "expected": true },
+    { "rms": "NaN", "expected": false },
+    { "rms": "Infinity", "expected": false }
+  ],
+  "speakingSeconds": [
+    { "needsMic": true, "meterState": "active", "detectedSeconds": 12.5, "capturedSeconds": 20, "expected": 12.5 },
+    { "needsMic": true, "meterState": "active", "detectedSeconds": 30, "capturedSeconds": 18, "expected": 18 },
+    { "needsMic": true, "meterState": "unavailable", "detectedSeconds": 18, "capturedSeconds": 18, "expected": 0 },
+    { "needsMic": true, "meterState": "idle", "detectedSeconds": 18, "capturedSeconds": 18, "expected": 0 },
+    { "needsMic": false, "meterState": "unavailable", "detectedSeconds": 0, "capturedSeconds": 25, "expected": 25 },
+    { "needsMic": true, "meterState": "active", "detectedSeconds": "NaN", "capturedSeconds": 20, "expected": 0 },
+    { "needsMic": true, "meterState": "active", "detectedSeconds": -4, "capturedSeconds": 20, "expected": 0 },
+    { "needsMic": false, "meterState": "active", "detectedSeconds": 10, "capturedSeconds": "NaN", "expected": 0 }
+  ],
+  "stars": [
+    { "levelId": "level-calm-grounded", "score": 0, "expected": 0 },
+    { "levelId": "level-calm-grounded", "score": 59, "expected": 0 },
+    { "levelId": "level-calm-grounded", "score": 60, "expected": 1 },
+    { "levelId": "level-calm-grounded", "score": 67, "expected": 1 },
+    { "levelId": "level-calm-grounded", "score": 68, "expected": 2 },
+    { "levelId": "level-calm-grounded", "score": 74, "expected": 2 },
+    { "levelId": "level-calm-grounded", "score": 75, "expected": 3 },
+    { "levelId": "level-calm-grounded", "score": 100, "expected": 3 },
+    { "levelId": "level-calm-grounded", "score": "NaN", "expected": 0 },
+    { "levelId": "level-full-command", "score": 85, "expected": 0 },
+    { "levelId": "level-full-command", "score": 86, "expected": 1 },
+    { "levelId": "level-full-command", "score": 93, "expected": 1 },
+    { "levelId": "level-full-command", "score": 94, "expected": 2 },
+    { "levelId": "level-full-command", "score": 100, "expected": 2 }
+  ],
+  "scoreBreakdown": [
+    {
+      "levelId": "level-calm-grounded",
+      "warmup": 100,
+      "seconds": 45,
+      "covered": 5,
+      "expectedTotal": 100,
+      "expectedPoints": [50, 30, 20],
+      "expectedSpeakingDetail": "45s of 45s"
+    },
+    {
+      "levelId": "level-calm-grounded",
+      "warmup": 60,
+      "seconds": 15,
+      "covered": 2,
+      "expectedTotal": 48,
+      "expectedPoints": [30, 10, 8],
+      "expectedSpeakingDetail": "15s of 45s — speak longer"
+    },
+    {
+      "levelId": "level-calm-grounded",
+      "warmup": 80,
+      "seconds": 0,
+      "covered": 0,
+      "expectedTotal": 40,
+      "expectedPoints": [40, 0, 0],
+      "expectedSpeakingDetail": "0s of 45s — speak longer"
+    },
+    {
+      "levelId": "level-calm-grounded",
+      "warmup": 120,
+      "seconds": 999,
+      "covered": 99,
+      "expectedTotal": 100,
+      "expectedPoints": [50, 30, 20],
+      "expectedSpeakingDetail": "45s of 45s"
+    },
+    {
+      "levelId": "level-calm-grounded",
+      "warmup": 50,
+      "seconds": "NaN",
+      "covered": 1,
+      "expectedTotal": 29,
+      "expectedPoints": [25, 0, 4],
+      "expectedSpeakingDetail": "0s of 45s — speak longer"
+    },
+    {
+      "levelId": "level-build-confidence",
+      "warmup": 82,
+      "seconds": 0,
+      "covered": 0,
+      "expectedTotal": 82,
+      "expectedPoints": [82],
+      "expectedSpeakingDetail": null
+    },
+    {
+      "levelId": "level-4",
+      "warmup": 75,
+      "seconds": 0,
+      "covered": 0,
+      "expectedTotal": 75,
+      "expectedPoints": [75],
+      "expectedDetailContains": "3/4 checkpoints held"
+    }
+  ],
+  "quizScore": [
+    { "finalCorrect": 0, "total": 0, "bestStreak": 0, "finalPoints": 0, "expected": 0 },
+    { "finalCorrect": 0, "total": 5, "bestStreak": 0, "finalPoints": 0, "expected": 0 },
+    { "finalCorrect": 5, "total": 5, "bestStreak": 5, "finalPoints": 120, "expected": 100 },
+    { "finalCorrect": 3, "total": 5, "bestStreak": 2, "finalPoints": 79, "expected": 58 },
+    { "finalCorrect": 3, "total": 5, "bestStreak": 2, "finalPoints": 80, "expected": 59 },
+    { "finalCorrect": 10, "total": 5, "bestStreak": -3, "finalPoints": -50, "expected": 88 },
+    { "finalCorrect": -2, "total": 5, "bestStreak": 6, "finalPoints": 400, "expected": 16 }
+  ],
+  "fillerHuntScore": [
+    { "found": 0, "totalFillers": 0, "wrongTaps": 0, "expected": 0 },
+    { "found": 5, "totalFillers": 5, "wrongTaps": 0, "expected": 100 },
+    { "found": 3, "totalFillers": 5, "wrongTaps": 2, "expected": 44 },
+    { "found": 2, "totalFillers": 5, "wrongTaps": 10, "expected": 0 },
+    { "found": 9, "totalFillers": 5, "wrongTaps": 0, "expected": 100 },
+    { "found": -1, "totalFillers": 4, "wrongTaps": -3, "expected": 0 }
+  ],
+  "breathingScore": [
+    { "hits": 0, "bestCombo": 0, "expected": 30 },
+    { "hits": 2, "bestCombo": 2, "expected": 64 },
+    { "hits": 3, "bestCombo": 3, "expected": 81 },
+    { "hits": 4, "bestCombo": 4, "expected": 100 },
+    { "hits": 4, "bestCombo": 5, "expected": 100 },
+    { "hits": 9, "bestCombo": 9, "expected": 100 },
+    { "hits": -2, "bestCombo": -1, "expected": 30 }
+  ],
+  "streakMultiplier": [
+    { "streakDays": -1, "expectedMultiplier": 1.0, "expectedLabel": "No streak bonus yet" },
+    { "streakDays": 0, "expectedMultiplier": 1.0, "expectedLabel": "No streak bonus yet" },
+    { "streakDays": 2, "expectedMultiplier": 1.0, "expectedLabel": "No streak bonus yet" },
+    { "streakDays": 3, "expectedMultiplier": 1.1, "expectedLabel": "+10% XP bonus" },
+    { "streakDays": 6, "expectedMultiplier": 1.1, "expectedLabel": "+10% XP bonus" },
+    { "streakDays": 7, "expectedMultiplier": 1.2, "expectedLabel": "+20% XP bonus" },
+    { "streakDays": 30, "expectedMultiplier": 1.2, "expectedLabel": "+20% XP bonus" }
+  ],
+  "playerLevel": [
+    { "xp": -5, "expectedLevel": 1, "expectedTitle": "Novice Speaker", "expectedProgressPercent": 0, "expectedXpNeeded": 100 },
+    { "xp": 0, "expectedLevel": 1, "expectedTitle": "Novice Speaker", "expectedProgressPercent": 0, "expectedXpNeeded": 100 },
+    { "xp": 99, "expectedLevel": 1, "expectedTitle": "Novice Speaker", "expectedProgressPercent": 99, "expectedXpNeeded": 1 },
+    { "xp": 100, "expectedLevel": 2, "expectedTitle": "Vocal Explorer", "expectedProgressPercent": 0, "expectedXpNeeded": 150 },
+    { "xp": 249, "expectedLevel": 2, "expectedTitle": "Vocal Explorer", "expectedProgressPercent": 99, "expectedXpNeeded": 1 },
+    { "xp": 250, "expectedLevel": 3, "expectedTitle": "Articulate Apprentice", "expectedProgressPercent": 0, "expectedXpNeeded": 200 },
+    { "xp": 3299, "expectedLevel": 9, "expectedTitle": "Charismatic Orator", "expectedProgressPercent": 100, "expectedXpNeeded": 1 },
+    { "xp": 3300, "expectedLevel": 10, "expectedTitle": "The Future You", "expectedProgressPercent": 100, "expectedXpNeeded": 0 },
+    { "xp": 5000, "expectedLevel": 10, "expectedTitle": "The Future You", "expectedProgressPercent": 100, "expectedXpNeeded": 0 },
+    { "xp": 9999, "expectedLevel": 10, "expectedTitle": "The Future You", "expectedProgressPercent": 100, "expectedXpNeeded": 0 }
+  ],
+  "replayXp": [
+    { "xpReward": 40, "firstClear": false, "cleared": false, "previousStars": 0, "nextStars": 0, "previousBestScore": 0, "safeScore": 50, "streakDays": 7, "expected": 0 },
+    { "xpReward": 40, "firstClear": true, "cleared": true, "previousStars": 0, "nextStars": 1, "previousBestScore": 0, "safeScore": 60, "streakDays": 0, "expected": 40 },
+    { "xpReward": 40, "firstClear": true, "cleared": true, "previousStars": 0, "nextStars": 1, "previousBestScore": 0, "safeScore": 60, "streakDays": 3, "expected": 44 },
+    { "xpReward": 40, "firstClear": true, "cleared": true, "previousStars": 0, "nextStars": 1, "previousBestScore": 0, "safeScore": 60, "streakDays": 7, "expected": 48 },
+    { "xpReward": 50, "firstClear": false, "cleared": true, "previousStars": 2, "nextStars": 2, "previousBestScore": 65, "safeScore": 60, "streakDays": 7, "expected": 0 },
+    { "xpReward": 50, "firstClear": false, "cleared": true, "previousStars": 2, "nextStars": 2, "previousBestScore": 65, "safeScore": 65, "streakDays": 7, "expected": 0 },
+    { "xpReward": 50, "firstClear": false, "cleared": true, "previousStars": 2, "nextStars": 2, "previousBestScore": 65, "safeScore": 66, "streakDays": 0, "expected": 5 },
+    { "xpReward": 50, "firstClear": false, "cleared": true, "previousStars": 1, "nextStars": 2, "previousBestScore": 56, "safeScore": 64, "streakDays": 0, "expected": 10 },
+    { "xpReward": 50, "firstClear": false, "cleared": true, "previousStars": 1, "nextStars": 3, "previousBestScore": 56, "safeScore": 80, "streakDays": 7, "expected": 24 },
+    { "xpReward": -20, "firstClear": true, "cleared": true, "previousStars": 0, "nextStars": 1, "previousBestScore": 0, "safeScore": 70, "streakDays": 0, "expected": 0 }
+  ],
+  "dailyReflectionXp": [
+    { "score": null, "streakDays": 0, "expectedXp": 50, "expectedZeroFillers": false },
+    { "score": "NaN", "streakDays": 7, "expectedXp": 60, "expectedZeroFillers": false },
+    { "score": 79, "streakDays": 0, "expectedXp": 50, "expectedZeroFillers": false },
+    { "score": 80, "streakDays": 0, "expectedXp": 50, "expectedZeroFillers": false },
+    { "score": 94, "streakDays": 0, "expectedXp": 71, "expectedZeroFillers": false },
+    { "score": 95, "streakDays": 0, "expectedXp": 73, "expectedZeroFillers": true },
+    { "score": 100, "streakDays": 3, "expectedXp": 88, "expectedZeroFillers": true },
+    { "score": 100, "streakDays": 7, "expectedXp": 96, "expectedZeroFillers": true }
+  ],
+  "badgeEligibility": [
+    { "score": null, "expectedZeroFillers": false },
+    { "score": "NaN", "expectedZeroFillers": false },
+    { "score": 94, "expectedZeroFillers": false },
+    { "score": 94.4, "expectedZeroFillers": false },
+    { "score": 94.5, "expectedZeroFillers": true },
+    { "score": 95, "expectedZeroFillers": true },
+    { "score": 100, "expectedZeroFillers": true }
+  ]
+}

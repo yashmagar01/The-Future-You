@@ -290,9 +290,9 @@ private fun SwipeQuizStage(
     var timedOut by remember { mutableStateOf(false) }
     var streak by remember { mutableIntStateOf(0) }
     var bestStreak by remember { mutableIntStateOf(0) }
-    var lives by remember { mutableIntStateOf(3) }
+    var lives by remember { mutableIntStateOf(PlayScoring.QUIZ_LIVES) }
     var points by remember { mutableIntStateOf(0) }
-    var timeLeft by remember { mutableDoubleStateOf(8.0) }
+    var timeLeft by remember { mutableDoubleStateOf(PlayScoring.QUIZ_TIMER_SECONDS) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
 
     val item = items[index.coerceIn(0, items.lastIndex)]
@@ -317,7 +317,7 @@ private fun SwipeQuizStage(
 
     LaunchedEffect(index, answered, lives) {
         if (answered || lives <= 0) return@LaunchedEffect
-        timeLeft = 8.0
+        timeLeft = PlayScoring.QUIZ_TIMER_SECONDS
         dragOffsetX = 0f
         if (enableAudioPrompt) {
             tts?.speak(item.text)
@@ -325,7 +325,7 @@ private fun SwipeQuizStage(
         val startedMs = System.currentTimeMillis()
         while (!answered && timeLeft > 0.0) {
             delay(100L)
-            timeLeft = max(0.0, 8.0 - (System.currentTimeMillis() - startedMs) / 1000.0)
+            timeLeft = max(0.0, PlayScoring.QUIZ_TIMER_SECONDS - (System.currentTimeMillis() - startedMs) / 1000.0)
         }
         if (!answered && timeLeft <= 0.0 && lives > 0) {
             timedOut = true
@@ -374,7 +374,7 @@ private fun SwipeQuizStage(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(3) { heartIdx ->
+                    repeat(PlayScoring.QUIZ_LIVES) { heartIdx ->
                         Icon(
                             imageVector = Icons.Rounded.Favorite,
                             contentDescription = null,
@@ -411,7 +411,7 @@ private fun SwipeQuizStage(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth((timeLeft / 8.0).toFloat().coerceIn(0f, 1f))
+                    .fillMaxWidth((timeLeft / PlayScoring.QUIZ_TIMER_SECONDS).toFloat().coerceIn(0f, 1f))
                     .height(7.dp)
                     .clip(AppShapes.Pill)
                     .background(if (timeLeft <= 3.0) palette.destructive else MaterialTheme.colorScheme.primary)

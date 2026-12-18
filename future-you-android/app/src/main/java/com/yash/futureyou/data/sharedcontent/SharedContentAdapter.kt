@@ -72,6 +72,78 @@ data class SharedScoringMetadataDto(
     val contentVersion: String = "1.0.0"
 )
 
+data class VoiceScoringConfig(
+    val rmsThreshold: Double = 0.02,
+    val fillerWords: List<String> = listOf(
+        "um", "uh", "like", "basically", "so", "you", "know", "actually", "literally", "right"
+    )
+)
+
+data class StarThresholdsConfig(
+    val oneStarDelta: Int = 0,
+    val twoStarDelta: Int = 8,
+    val threeStarDelta: Int = 15
+)
+
+data class BreakdownScoringConfig(
+    val minTargetSeconds: Int = 8,
+    val maxTargetSeconds: Int = 120,
+    val warmupWeight: Double = 50.0,
+    val speakingWeight: Double = 30.0,
+    val challengesWeight: Double = 20.0,
+    val lowSpeakingPromptRatio: Double = 0.6,
+    val defaultPostureCheckpointCount: Int = 4
+)
+
+data class QuizScoringConfig(
+    val timerSeconds: Int = 8,
+    val lives: Int = 3,
+    val baseWeight: Double = 0.88,
+    val maxStreakBonus: Double = 10.0,
+    val streakBonusPerHit: Double = 2.0,
+    val maxPointsBonus: Double = 6.0,
+    val pointsPerBonusStep: Int = 40
+)
+
+data class XpScoringConfig(
+    val replayStarImprovementMultiplier: Double = 0.2,
+    val replayScoreImprovementMultiplier: Double = 0.1,
+    val dailyReflectionBaseXp: Int = 50,
+    val dailyReflectionScoreBonusThreshold: Int = 80,
+    val dailyReflectionScoreBonusMultiplier: Double = 1.5,
+    val zeroFillersScoreThreshold: Int = 95
+)
+
+data class PlayScoringConfig(
+    val schemaVersion: Int = 1,
+    val contentVersion: String = "1.0.0",
+    val voice: VoiceScoringConfig = VoiceScoringConfig(),
+    val stars: StarThresholdsConfig = StarThresholdsConfig(),
+    val breakdown: BreakdownScoringConfig = BreakdownScoringConfig(),
+    val quiz: QuizScoringConfig = QuizScoringConfig(),
+    val xp: XpScoringConfig = XpScoringConfig()
+)
+
+data class StreakMultiplierRule(
+    val minDays: Int = 0,
+    val multiplier: Double = 1.0,
+    val label: String = "No streak bonus yet"
+)
+
+data class MilestoneBadgesConfig(
+    val zeroFillersBadgeId: String = "badge-zero-fillers",
+    val zeroFillersMinScore: Int = 95,
+    val questCompleteBadgeId: String = "badge-quest-complete"
+)
+
+val DEFAULT_PLAY_SCORING_CONFIG = PlayScoringConfig()
+val DEFAULT_STREAK_MULTIPLIERS: List<StreakMultiplierRule> = listOf(
+    StreakMultiplierRule(minDays = 7, multiplier = 1.2, label = "+20% XP bonus"),
+    StreakMultiplierRule(minDays = 3, multiplier = 1.1, label = "+10% XP bonus"),
+    StreakMultiplierRule(minDays = 0, multiplier = 1.0, label = "No streak bonus yet")
+)
+val DEFAULT_MILESTONE_BADGES = MilestoneBadgesConfig()
+
 data class SharedContentBundle(
     val status: ContentBundleStatus = ContentBundleStatus.LOADED,
     val rejected: Boolean = false,
@@ -82,8 +154,11 @@ data class SharedContentBundle(
     val legacyAliases: Map<String, String>,
     val playLevels: List<PlayLevel>,
     val playerRanks: List<PlayerRank>,
+    val streakMultipliers: List<StreakMultiplierRule> = DEFAULT_STREAK_MULTIPLIERS,
+    val milestoneBadges: MilestoneBadgesConfig = DEFAULT_MILESTONE_BADGES,
     val taskBadgeIds: Map<PlayTaskType, String>,
     val allBadges: List<GamificationBadge>,
+    val scoringConfig: PlayScoringConfig = DEFAULT_PLAY_SCORING_CONFIG,
     val scoringMetadata: SharedScoringMetadataDto? = null,
     val compatibilityIssues: List<ContentCompatibilityIssue> = emptyList()
 )
@@ -168,7 +243,9 @@ private data class PlayLevelDto(
 private data class ProgressionConfigDto(
     val schemaVersion: Int? = null,
     val contentVersion: String? = null,
-    val playerRanks: List<PlayerRank>? = null
+    val playerRanks: List<PlayerRank>? = null,
+    val streakMultipliers: List<StreakMultiplierRule>? = null,
+    val milestoneBadges: MilestoneBadgesConfig? = null
 )
 
 object SharedContentCatalog {
@@ -406,22 +483,45 @@ object SharedContentCatalog {
         val rawRanks = progressionDto.playerRanks
             ?: return rejectWithCode("scoring", "scoring/progression.json", CompatibilityIssueCode.INVALID_CONTENT_FORMAT, "playerRanks=null", "Malformed scoring/progression.json: missing playerRanks.")
 
-        val scoringMeta: SharedScoringMetadataDto? = if (scoringJson != null) {
-            val parsedScoring = runCatching { gson.fromJson(scoringJson, SharedScoringMetadataDto::class.java) }.getOrNull()
+        val resolvedStreakMultipliers = progressionDto.streakMultipliers
+            ?.filter { it.multiplier.isFinite() && it.multiplier > 0.0 }
+            ?.sortedByDescending { it.minDays }
+            ?.takeIf { it.isNotEmpty() }
+            ?: DEFAULT_STREAK_MULTIPLIERS
+
+        val resolvedMilestoneBadges = progressionDto.milestoneBadges
+            ?.let { raw ->
+                MilestoneBadgesConfig(
+                    zeroFillersBadgeId = raw.zeroFillersBadgeId.ifBlank { DEFAULT_MILESTONE_BADGES.zeroFillersBadgeId },
+                    zeroFillersMinScore = raw.zeroFillersMinScore.coerceIn(0, 100),
+                    questCompleteBadgeId = raw.questCompleteBadgeId.ifBlank { DEFAULT_MILESTONE_BADGES.questCompleteBadgeId }
+                )
+            }
+            ?: DEFAULT_MILESTONE_BADGES
+
+        val parsedScoringConfig: PlayScoringConfig
+        val scoringMeta: SharedScoringMetadataDto?
+        if (scoringJson != null) {
+            val rawScoring = runCatching { gson.fromJson(scoringJson, PlayScoringConfig::class.java) }.getOrNull()
                 ?: return rejectWithCode("scoring", "scoring/play-scoring.json", CompatibilityIssueCode.INVALID_CONTENT_FORMAT, "unparseable", "Malformed scoring/play-scoring.json.")
-            val scoringVersionCheck = checkVersionCompatibility(parsedScoring.schemaVersion, parsedScoring.contentVersion)
+            val scoringVersionCheck = checkVersionCompatibility(rawScoring.schemaVersion, rawScoring.contentVersion)
             if (!scoringVersionCheck.compatible) {
                 return rejectWithCode(
                     "version",
                     "scoring/play-scoring.json",
                     scoringVersionCheck.issueCode ?: CompatibilityIssueCode.UNSUPPORTED_CONTENT_VERSION,
-                    "${parsedScoring.schemaVersion}:${parsedScoring.contentVersion}",
+                    "${rawScoring.schemaVersion}:${rawScoring.contentVersion}",
                     scoringVersionCheck.reason ?: "Incompatible scoring/play-scoring.json."
                 )
             }
-            parsedScoring
+            parsedScoringConfig = sanitizeScoringConfig(rawScoring)
+            scoringMeta = SharedScoringMetadataDto(
+                schemaVersion = parsedScoringConfig.schemaVersion,
+                contentVersion = parsedScoringConfig.contentVersion
+            )
         } else {
-            null
+            parsedScoringConfig = DEFAULT_PLAY_SCORING_CONFIG
+            scoringMeta = null
         }
 
         return try {
@@ -574,8 +674,11 @@ object SharedContentCatalog {
                 legacyAliases = aliases,
                 playLevels = playLevels,
                 playerRanks = rawRanks,
+                streakMultipliers = resolvedStreakMultipliers,
+                milestoneBadges = resolvedMilestoneBadges,
                 taskBadgeIds = mappedTaskBadges,
                 allBadges = rawBadges,
+                scoringConfig = parsedScoringConfig,
                 scoringMetadata = scoringMeta,
                 compatibilityIssues = issues
             )
@@ -622,10 +725,64 @@ object SharedContentCatalog {
             legacyAliases = emptyMap(),
             playLevels = emptyList(),
             playerRanks = emptyList(),
+            streakMultipliers = DEFAULT_STREAK_MULTIPLIERS,
+            milestoneBadges = DEFAULT_MILESTONE_BADGES,
             taskBadgeIds = emptyMap(),
             allBadges = emptyList(),
+            scoringConfig = DEFAULT_PLAY_SCORING_CONFIG,
             scoringMetadata = null,
             compatibilityIssues = issues
+        )
+    }
+
+    private fun sanitizeScoringConfig(raw: PlayScoringConfig): PlayScoringConfig {
+        val def = DEFAULT_PLAY_SCORING_CONFIG
+        // Gson can bypass Kotlin non-null defaults when JSON sections are omitted.
+        val voice = raw.voice ?: def.voice
+        val stars = raw.stars ?: def.stars
+        val breakdown = raw.breakdown ?: def.breakdown
+        val quiz = raw.quiz ?: def.quiz
+        val xp = raw.xp ?: def.xp
+        val minSec = breakdown.minTargetSeconds.coerceAtLeast(1)
+        val maxSec = breakdown.maxTargetSeconds.coerceAtLeast(minSec)
+        return PlayScoringConfig(
+            schemaVersion = raw.schemaVersion,
+            contentVersion = raw.contentVersion ?: def.contentVersion,
+            voice = VoiceScoringConfig(
+                rmsThreshold = if (voice.rmsThreshold.isFinite() && voice.rmsThreshold >= 0.0) voice.rmsThreshold else def.voice.rmsThreshold,
+                fillerWords = voice.fillerWords?.map { it.lowercase() }?.takeIf { it.isNotEmpty() } ?: def.voice.fillerWords
+            ),
+            stars = StarThresholdsConfig(
+                oneStarDelta = stars.oneStarDelta.coerceAtLeast(0),
+                twoStarDelta = stars.twoStarDelta.coerceAtLeast(stars.oneStarDelta.coerceAtLeast(0)),
+                threeStarDelta = stars.threeStarDelta.coerceAtLeast(stars.twoStarDelta.coerceAtLeast(0))
+            ),
+            breakdown = BreakdownScoringConfig(
+                minTargetSeconds = minSec,
+                maxTargetSeconds = maxSec,
+                warmupWeight = if (breakdown.warmupWeight.isFinite() && breakdown.warmupWeight >= 0.0) breakdown.warmupWeight else def.breakdown.warmupWeight,
+                speakingWeight = if (breakdown.speakingWeight.isFinite() && breakdown.speakingWeight >= 0.0) breakdown.speakingWeight else def.breakdown.speakingWeight,
+                challengesWeight = if (breakdown.challengesWeight.isFinite() && breakdown.challengesWeight >= 0.0) breakdown.challengesWeight else def.breakdown.challengesWeight,
+                lowSpeakingPromptRatio = if (breakdown.lowSpeakingPromptRatio.isFinite()) breakdown.lowSpeakingPromptRatio.coerceIn(0.0, 1.0) else def.breakdown.lowSpeakingPromptRatio,
+                defaultPostureCheckpointCount = breakdown.defaultPostureCheckpointCount.coerceAtLeast(1)
+            ),
+            quiz = QuizScoringConfig(
+                timerSeconds = quiz.timerSeconds.coerceAtLeast(1),
+                lives = quiz.lives.coerceAtLeast(1),
+                baseWeight = if (quiz.baseWeight.isFinite() && quiz.baseWeight >= 0.0) quiz.baseWeight else def.quiz.baseWeight,
+                maxStreakBonus = if (quiz.maxStreakBonus.isFinite() && quiz.maxStreakBonus >= 0.0) quiz.maxStreakBonus else def.quiz.maxStreakBonus,
+                streakBonusPerHit = if (quiz.streakBonusPerHit.isFinite() && quiz.streakBonusPerHit >= 0.0) quiz.streakBonusPerHit else def.quiz.streakBonusPerHit,
+                maxPointsBonus = if (quiz.maxPointsBonus.isFinite() && quiz.maxPointsBonus >= 0.0) quiz.maxPointsBonus else def.quiz.maxPointsBonus,
+                pointsPerBonusStep = quiz.pointsPerBonusStep.coerceAtLeast(1)
+            ),
+            xp = XpScoringConfig(
+                replayStarImprovementMultiplier = if (xp.replayStarImprovementMultiplier.isFinite() && xp.replayStarImprovementMultiplier >= 0.0) xp.replayStarImprovementMultiplier else def.xp.replayStarImprovementMultiplier,
+                replayScoreImprovementMultiplier = if (xp.replayScoreImprovementMultiplier.isFinite() && xp.replayScoreImprovementMultiplier >= 0.0) xp.replayScoreImprovementMultiplier else def.xp.replayScoreImprovementMultiplier,
+                dailyReflectionBaseXp = xp.dailyReflectionBaseXp.coerceAtLeast(0),
+                dailyReflectionScoreBonusThreshold = xp.dailyReflectionScoreBonusThreshold.coerceIn(0, 100),
+                dailyReflectionScoreBonusMultiplier = if (xp.dailyReflectionScoreBonusMultiplier.isFinite() && xp.dailyReflectionScoreBonusMultiplier >= 0.0) xp.dailyReflectionScoreBonusMultiplier else def.xp.dailyReflectionScoreBonusMultiplier,
+                zeroFillersScoreThreshold = xp.zeroFillersScoreThreshold.coerceIn(0, 100)
+            )
         )
     }
 

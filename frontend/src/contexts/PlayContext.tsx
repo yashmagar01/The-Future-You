@@ -1,4 +1,4 @@
-﻿import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   PLAY_LEVELS,
@@ -19,6 +19,8 @@ import {
   type ScoreBreakdown,
 } from '@/data/playLevels';
 import { PLAY_PROGRESS_STORAGE_KEY, migrateProgress } from '@/lib/playProgress';
+import { syncPlayStateWithSupabase } from '@/lib/cloudProgress';
+import { supabase } from '@/integrations/supabase/client';
 
 export interface LevelResult {
   levelId: string;
@@ -167,6 +169,10 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
   const longestStreakRef = useRef(longestStreak);
   const lastActiveRef = useRef(lastActiveDate);
   const claimedSessionsRef = useRef(loadClaimedSessions());
+  const xpRef = useRef(xp);
+  const badgeDatesRef = useRef(badgeDates);
+  const authedUserIdRef = useRef<string | null>(null);
+  const cloudSyncTimerRef = useRef<number | null>(null);
 
   // Derive 10-level Player Rank info
   const playerLevel = useMemo(() => calculatePlayerLevel(xp), [xp]);
@@ -179,6 +185,7 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     writeStorage(XP_STORAGE_KEY, String(xp));
+    xpRef.current = xp;
   }, [xp]);
 
   useEffect(() => {
@@ -188,6 +195,7 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     writeStorage(BADGE_DATES_KEY, JSON.stringify(badgeDates));
+    badgeDatesRef.current = badgeDates;
   }, [badgeDates]);
 
   useEffect(() => {
@@ -204,6 +212,68 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
     if (lastActiveDate) writeStorage(LAST_ACTIVE_KEY, lastActiveDate);
     lastActiveRef.current = lastActiveDate;
   }, [lastActiveDate]);
+
+  // One-time local migration + cloud sync whenever a Supabase user session becomes active.
+  const runCloudSync = useCallback(async (userId: string) => {
+    const merged = await syncPlayStateWithSupabase({
+      userId,
+      progress: progressRef.current,
+      xp: xpRef.current,
+      badges: badgesRef.current,
+      badgeDates: badgeDatesRef.current,
+      streak: streakRef.current,
+      longestStreak: longestStreakRef.current,
+      lastActiveDate: lastActiveRef.current,
+      claimedSessions: [...claimedSessionsRef.current],
+    });
+    if (!merged) return;
+    progressRef.current = merged.progress;
+    setProgress(merged.progress);
+    xpRef.current = merged.xp;
+    setXp(merged.xp);
+    badgesRef.current = merged.badges;
+    setBadges(merged.badges);
+    badgeDatesRef.current = merged.badgeDates;
+    setBadgeDates(merged.badgeDates);
+    streakRef.current = merged.streak;
+    setStreak(merged.streak);
+    longestStreakRef.current = merged.longestStreak;
+    setLongestStreak(merged.longestStreak);
+    if (merged.lastActiveDate) {
+      lastActiveRef.current = merged.lastActiveDate;
+      setLastActiveDate(merged.lastActiveDate);
+    }
+    claimedSessionsRef.current = new Set(merged.claimedSessions);
+    writeStorage(CLAIMED_SESSIONS_KEY, JSON.stringify(merged.claimedSessions));
+  }, []);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      const uid = session?.user?.id ?? null;
+      authedUserIdRef.current = uid;
+      if (uid) void runCloudSync(uid);
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const uid = session?.user?.id ?? null;
+      const changed = uid !== authedUserIdRef.current;
+      authedUserIdRef.current = uid;
+      if (uid && changed) void runCloudSync(uid);
+    });
+    return () => {
+      subscription.unsubscribe();
+      if (cloudSyncTimerRef.current !== null) window.clearTimeout(cloudSyncTimerRef.current);
+    };
+  }, [runCloudSync]);
+
+  // Debounced background push after local state mutations while signed in.
+  useEffect(() => {
+    const uid = authedUserIdRef.current;
+    if (!uid) return;
+    if (cloudSyncTimerRef.current !== null) window.clearTimeout(cloudSyncTimerRef.current);
+    cloudSyncTimerRef.current = window.setTimeout(() => {
+      void runCloudSync(uid);
+    }, 1200);
+  }, [progress, xp, badges, badgeDates, streak, longestStreak, lastActiveDate, runCloudSync]);
 
   const persistClaimedSessions = useCallback(() => {
     writeStorage(CLAIMED_SESSIONS_KEY, JSON.stringify([...claimedSessionsRef.current]));

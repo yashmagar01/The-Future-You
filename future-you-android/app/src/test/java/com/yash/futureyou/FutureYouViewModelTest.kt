@@ -91,6 +91,7 @@ private class FakeAuthSessionProvider : AuthSessionProvider {
     override val endpointMode = MutableStateFlow(EndpointMode.DEFAULT)
     override suspend fun getValidAccessToken(forceRefresh: Boolean): String = "token-1"
     override suspend fun signIn(email: String, password: String) = Result.success(sessionState.value)
+    override suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String) = Result.success(sessionState.value)
     override suspend fun signOut() { sessionState.value = AuthSessionState() }
     override suspend fun setEndpointMode(mode: EndpointMode) { endpointMode.value = mode }
     override fun getActiveBaseUrl(): String = "http://10.0.2.2:3001/"

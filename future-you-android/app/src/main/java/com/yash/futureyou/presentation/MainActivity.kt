@@ -16,16 +16,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
@@ -43,7 +43,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yash.futureyou.data.preferences.AppPreferences
 import com.yash.futureyou.presentation.analysis.AnalysisScreen
-import com.yash.futureyou.presentation.companion.CompanionScreen
+import com.yash.futureyou.presentation.auth.AuthScreen
 import com.yash.futureyou.presentation.components.FloatingPillBottomNav
 import com.yash.futureyou.presentation.components.LoadingState
 import com.yash.futureyou.presentation.components.NavTabItem
@@ -51,7 +51,11 @@ import com.yash.futureyou.presentation.designsystem.FutureYouTheme
 import com.yash.futureyou.presentation.designsystem.MotionTokens
 import com.yash.futureyou.presentation.designsystem.ThemeMode
 import com.yash.futureyou.presentation.home.HomeScreen
+import com.yash.futureyou.presentation.learn.LearnScreen
+import com.yash.futureyou.presentation.learn.LessonPlayerScreen
 import com.yash.futureyou.presentation.onboarding.OnboardingScreen
+import com.yash.futureyou.presentation.play.PlayScreen
+import com.yash.futureyou.presentation.play.PlaySessionScreen
 import com.yash.futureyou.presentation.profile.ProfileScreen
 import com.yash.futureyou.presentation.progress.ProgressScreen
 import com.yash.futureyou.presentation.recording.RecordingScreen
@@ -61,15 +65,22 @@ import com.yash.futureyou.presentation.viewmodel.ProfileViewModel
 import com.yash.futureyou.presentation.viewmodel.RecordingViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import javax.inject.Inject
 
 private object Routes {
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
+    const val LEARN = "learn"
+    const val LEARN_LESSON = "learn/lesson/{lessonId}"
+    const val PLAY = "play"
+    const val PLAY_SESSION = "play/session/{levelId}"
     const val RECORDING = "recording"
     const val PROGRESS = "progress"
-    const val COACH = "coach"
     const val PROFILE = "profile"
+    const val AUTH = "auth"
     const val ANALYSIS = "analysis/{recordingId}"
 }
 
@@ -110,12 +121,13 @@ class MainActivity : ComponentActivity() {
                     } else {
                         val navBackStackEntry by navController.currentBackStackEntryAsState()
                         val currentRoute = navBackStackEntry?.destination?.route
+                        var pendingPlayLevelId by remember { mutableStateOf<String?>(null) }
 
                         val tabItems = listOf(
                             NavTabItem(Routes.HOME, "Home", Icons.Outlined.Home, Icons.Rounded.Home),
+                            NavTabItem(Routes.LEARN, "Learn", Icons.Outlined.MenuBook, Icons.Rounded.MenuBook),
+                            NavTabItem(Routes.PLAY, "Play", Icons.Outlined.SportsEsports, Icons.Rounded.SportsEsports),
                             NavTabItem(Routes.RECORDING, "Record", Icons.Outlined.Mic, Icons.Rounded.Mic),
-                            NavTabItem(Routes.PROGRESS, "Progress", Icons.Outlined.Insights, Icons.Rounded.Insights),
-                            NavTabItem(Routes.COACH, "Coach", Icons.Outlined.AutoAwesome, Icons.Rounded.AutoAwesome),
                             NavTabItem(Routes.PROFILE, "Profile", Icons.Outlined.Person, Icons.Rounded.Person)
                         )
 
@@ -123,8 +135,8 @@ class MainActivity : ComponentActivity() {
                         val isKeyboardOpen = WindowInsets.ime.getBottom(density) > 0
                         val showBottomNav = !isKeyboardOpen && currentRoute in setOf(
                             Routes.HOME,
-                            Routes.PROGRESS,
-                            Routes.COACH,
+                            Routes.LEARN,
+                            Routes.PLAY,
                             Routes.PROFILE
                         )
 
@@ -142,6 +154,11 @@ class MainActivity : ComponentActivity() {
                                     restoreState = true
                                 }
                             }
+                        }
+
+                        val openPlayLevel: (String) -> Unit = { levelId ->
+                            pendingPlayLevelId = levelId
+                            navigateToTab(Routes.PLAY)
                         }
 
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -170,8 +187,61 @@ class MainActivity : ComponentActivity() {
                                         onRecordClick = { navigateToTab(Routes.RECORDING) },
                                         onRecordingClick = { id -> navController.navigate("analysis/$id") },
                                         onProfileClick = { navigateToTab(Routes.PROFILE) },
-                                        onProgressClick = { navigateToTab(Routes.PROGRESS) },
-                                        onCoachClick = { navigateToTab(Routes.COACH) }
+                                        onProgressClick = { navController.navigate(Routes.PROGRESS) },
+                                        onLearnClick = { navigateToTab(Routes.LEARN) },
+                                        onPlayClick = { navigateToTab(Routes.PLAY) }
+                                    )
+                                }
+
+                                composable(Routes.LEARN) {
+                                    LearnScreen(
+                                        onOpenLesson = { lessonId ->
+                                            navController.navigate("learn/lesson/$lessonId")
+                                        },
+                                        onPracticePlayLevel = openPlayLevel,
+                                        onGoToPlay = { navigateToTab(Routes.PLAY) }
+                                    )
+                                }
+
+                                composable(
+                                    route = Routes.LEARN_LESSON,
+                                    arguments = listOf(navArgument("lessonId") { type = NavType.StringType })
+                                ) { backStackEntry ->
+                                    val lessonId = backStackEntry.arguments?.getString("lessonId").orEmpty()
+                                    LessonPlayerScreen(
+                                        lessonId = lessonId,
+                                        onBack = { navController.popBackStack() },
+                                        onPracticeInPlay = { playLevelId ->
+                                            navController.popBackStack()
+                                            openPlayLevel(playLevelId)
+                                        }
+                                    )
+                                }
+
+                                composable(Routes.PLAY) {
+                                    PlayScreen(
+                                        initialLevelId = pendingPlayLevelId,
+                                        onConsumeInitialLevel = { pendingPlayLevelId = null },
+                                        onStartLevel = { levelId ->
+                                            navController.navigate("play/session/$levelId")
+                                        },
+                                        onOpenAuth = { navController.navigate(Routes.AUTH) }
+                                    )
+                                }
+
+                                composable(
+                                    route = Routes.PLAY_SESSION,
+                                    arguments = listOf(navArgument("levelId") { type = NavType.StringType })
+                                ) { backStackEntry ->
+                                    val levelId = backStackEntry.arguments?.getString("levelId").orEmpty()
+                                    PlaySessionScreen(
+                                        levelId = levelId,
+                                        onBack = { navController.popBackStack() },
+                                        onOpenNextLevel = { nextId ->
+                                            navController.navigate("play/session/$nextId") {
+                                                popUpTo("play/session/$levelId") { inclusive = true }
+                                            }
+                                        }
                                     )
                                 }
 
@@ -182,9 +252,10 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
-                                composable(Routes.COACH) {
-                                    CompanionScreen(
-                                        onOpenProfile = { navigateToTab(Routes.PROFILE) }
+                                composable(Routes.AUTH) {
+                                    AuthScreen(
+                                        onBack = { navController.popBackStack() },
+                                        onAuthenticated = { navController.popBackStack() }
                                     )
                                 }
 
@@ -244,6 +315,8 @@ class MainActivity : ComponentActivity() {
                                                 popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
                                             }
                                         },
+                                        onOpenProgress = { navController.navigate(Routes.PROGRESS) },
+                                        onOpenAuth = { navController.navigate(Routes.AUTH) },
                                         viewModel = profileViewModel
                                     )
                                 }

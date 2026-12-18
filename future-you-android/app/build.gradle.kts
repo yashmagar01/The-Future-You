@@ -34,6 +34,7 @@ val releaseApiBaseUrl = configProp("release.api.base.url", "RELEASE_API_BASE_URL
 val debugApiBaseUrl = configProp("api.base.url", "API_BASE_URL", emulatorApiBaseUrl)
 val supabaseUrl = configProp("supabase.url", "SUPABASE_URL", "")
 val supabaseAnonKey = configProp("supabase.anon.key", "SUPABASE_ANON_KEY", "")
+val googleWebClientId = configProp("google.web.client.id", "GOOGLE_WEB_CLIENT_ID", "")
 
 android {
     namespace = "com.yash.futureyou"
@@ -54,6 +55,7 @@ android {
         buildConfigField("String", "DEVICE_API_BASE_URL", asBuildConfigString(deviceApiBaseUrl))
         buildConfigField("String", "SUPABASE_URL", asBuildConfigString(supabaseUrl))
         buildConfigField("String", "SUPABASE_ANON_KEY", asBuildConfigString(supabaseAnonKey))
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", asBuildConfigString(googleWebClientId))
     }
 
     signingConfigs {
@@ -136,6 +138,9 @@ dependencies {
     val datastoreVersion = "1.1.1"
     val workVersion = "2.9.0"
     val media3Version = "1.4.0"
+    val credentialsVersion = "1.3.0"
+    val googleIdVersion = "1.1.1"
+    val cameraXVersion = "1.3.4"
 
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:$activityVersion")
@@ -166,6 +171,18 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+
+    // Google Credential Manager (native Google Sign-In -> Supabase ID token)
+    implementation("androidx.credentials:credentials:$credentialsVersion")
+    implementation("androidx.credentials:credentials-play-services-auth:$credentialsVersion")
+    implementation("com.google.android.libraries.identity.googleid:googleid:$googleIdVersion")
+
+    // CameraX (live mirror & local video take capture for Play Mode)
+    implementation("androidx.camera:camera-core:$cameraXVersion")
+    implementation("androidx.camera:camera-camera2:$cameraXVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
+    implementation("androidx.camera:camera-view:$cameraXVersion")
+    implementation("androidx.camera:camera-video:$cameraXVersion")
 
     // Coil for images
     implementation("io.coil-kt:coil-compose:2.5.0")

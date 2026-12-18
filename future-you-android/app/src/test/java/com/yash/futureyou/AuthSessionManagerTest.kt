@@ -9,8 +9,13 @@ import com.yash.futureyou.data.remote.AuthExpiredException
 import com.yash.futureyou.data.remote.AuthTokenCipher
 import com.yash.futureyou.data.remote.DataStoreAuthSessionManager
 import com.yash.futureyou.data.remote.EndpointMode
+import com.yash.futureyou.data.remote.GoogleIdTokenSignInRequest
 import com.yash.futureyou.data.remote.SupabaseAuthApi
+import com.yash.futureyou.data.remote.SupabaseAuthUser
 import com.yash.futureyou.data.remote.SupabaseTokenResponse
+import com.yash.futureyou.data.remote.SupabaseUserMetadata
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,6 +79,12 @@ private class StubSupabaseAuthApi : SupabaseAuthApi {
         grantType: String,
         body: Any
     ): Response<SupabaseTokenResponse> = Response.success(SupabaseTokenResponse())
+
+    override suspend fun logout(
+        url: String,
+        anonKey: String,
+        bearerToken: String
+    ): Response<Unit> = Response.success(Unit)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -170,6 +181,12 @@ class AuthSessionManagerTest {
                     expiresIn = 3600L
                 )
             )
+
+            override suspend fun logout(
+                url: String,
+                anonKey: String,
+                bearerToken: String
+            ): Response<Unit> = Response.success(Unit)
         }
 
         cipher.failEncrypt = true
@@ -278,5 +295,112 @@ class AuthSessionManagerTest {
         }
         assertTrue(threw)
         assertFalse(manager.sessionState.first().sessionExpired)
+    }
+
+    @Test
+    fun googleIdTokenExchangeSendsRawNonceAndPersistsEncryptedSessionWithMetadata() = runTest {
+        val file = File(tempFolder.newFolder(), "auth_google.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { file }
+        var capturedGrantType: String? = null
+        var capturedRequest: GoogleIdTokenSignInRequest? = null
+        var logoutBearer: String? = null
+
+        val api = object : SupabaseAuthApi {
+            override suspend fun requestToken(
+                url: String,
+                anonKey: String,
+                grantType: String,
+                body: Any
+            ): Response<SupabaseTokenResponse> {
+                capturedGrantType = grantType
+                capturedRequest = body as GoogleIdTokenSignInRequest
+                return Response.success(
+                    SupabaseTokenResponse(
+                        accessToken = "sb-access-token",
+                        refreshToken = "sb-refresh-token",
+                        expiresIn = 3600L,
+                        user = SupabaseAuthUser(
+                            id = "11111111-2222-3333-4444-555555555555",
+                            email = "speaker@example.com",
+                            userMetadata = SupabaseUserMetadata(
+                                fullName = "Yash Speaker",
+                                avatarUrl = "https://example.com/avatar.png"
+                            )
+                        )
+                    )
+                )
+            }
+
+            override suspend fun logout(url: String, anonKey: String, bearerToken: String): Response<Unit> {
+                logoutBearer = bearerToken
+                return Response.success(Unit)
+            }
+        }
+
+        val manager = DataStoreAuthSessionManager(
+            dataStore = dataStore,
+            authApi = api,
+            tokenCipher = JvmAesGcmTokenCipher(),
+            ioDispatcher = Dispatchers.IO,
+            supabaseUrl = "https://test.supabase.co",
+            supabaseAnonKey = "public-anon-key"
+        )
+
+        val result = manager.signInWithGoogleIdToken("google-jwt-123", "raw-nonce-abc")
+        assertTrue(result.isSuccess)
+        assertEquals("id_token", capturedGrantType)
+        assertEquals("google", capturedRequest?.provider)
+        assertEquals("google-jwt-123", capturedRequest?.idToken)
+        assertEquals("raw-nonce-abc", capturedRequest?.nonce)
+
+        val stored = manager.sessionState.first()
+        assertTrue(stored.isSignedIn)
+        assertEquals("11111111-2222-3333-4444-555555555555", stored.userId)
+        assertEquals("speaker@example.com", stored.email)
+        assertEquals("Yash Speaker", stored.displayName)
+        assertEquals("sb-access-token", stored.accessToken)
+        val rawPrefs = dataStore.data.first()
+        assertTrue(AuthTokenCipher.isEncrypted(rawPrefs[accessKey]))
+        assertTrue(AuthTokenCipher.isEncrypted(rawPrefs[refreshKey]))
+
+        manager.signOut()
+        assertEquals("Bearer sb-access-token", logoutBearer)
+        assertFalse(manager.sessionState.first().isSignedIn)
+        assertNull(manager.sessionState.first().userId)
+    }
+
+    @Test
+    fun googleIdTokenExchangeParsesSupabaseErrorBodyOnFailure() = runTest {
+        val file = File(tempFolder.newFolder(), "auth_google_err.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) { file }
+        val api = object : SupabaseAuthApi {
+            override suspend fun requestToken(
+                url: String,
+                anonKey: String,
+                grantType: String,
+                body: Any
+            ): Response<SupabaseTokenResponse> = Response.error(
+                400,
+                """{"error":"invalid_grant","error_description":"Nonce mismatch detected"}"""
+                    .toResponseBody("application/json".toMediaType())
+            )
+
+            override suspend fun logout(url: String, anonKey: String, bearerToken: String): Response<Unit> =
+                Response.success(Unit)
+        }
+
+        val manager = DataStoreAuthSessionManager(
+            dataStore = dataStore,
+            authApi = api,
+            tokenCipher = JvmAesGcmTokenCipher(),
+            ioDispatcher = Dispatchers.IO,
+            supabaseUrl = "https://test.supabase.co",
+            supabaseAnonKey = "public-anon-key"
+        )
+
+        val result = manager.signInWithGoogleIdToken("bad-token", "bad-nonce")
+        assertTrue(result.isFailure)
+        assertEquals("Nonce mismatch detected", result.exceptionOrNull()?.message)
+        assertFalse(manager.sessionState.first().isSignedIn)
     }
 }

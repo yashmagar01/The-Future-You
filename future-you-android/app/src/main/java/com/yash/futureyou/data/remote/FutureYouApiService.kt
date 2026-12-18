@@ -83,6 +83,47 @@ data class InsightsResponse(
     val reflectionPrompt: String? = null
 )
 
+data class PlayScoreRequest(
+    val userId: String,
+    val levelId: String,
+    val levelNumber: Int,
+    val score: Int,
+    val stars: Int,
+    val xp: Int,
+    val displayName: String? = null
+)
+
+data class PlayScoreEntryDto(
+    val userId: String? = null,
+    val name: String? = null,
+    val score: Int = 0,
+    val stars: Int = 0,
+    val xp: Int = 0,
+    val recordedAt: String? = null
+)
+
+data class PlayScoreResponse(
+    val ok: Boolean = false,
+    val entry: PlayScoreEntryDto? = null,
+    val error: String? = null
+)
+
+data class LeaderboardEntryDto(
+    val user_id: String = "",
+    val name: String? = null,
+    val score: Int = 0,
+    val stars: Int = 0,
+    val xp: Int = 0,
+    val recorded_at: String? = null,
+    val demo: Boolean? = null
+)
+
+data class LeaderboardResponse(
+    val levelId: String = "",
+    val entries: List<LeaderboardEntryDto> = emptyList(),
+    val error: String? = null
+)
+
 interface FutureYouApiService {
     @GET("/")
     suspend fun healthCheck(): Response<String>
@@ -120,4 +161,16 @@ interface FutureYouApiService {
     suspend fun listRecordings(
         @Header("Authorization") bearerToken: String
     ): Response<RemoteRecordingListResponse>
+
+    @POST("/api/play/score")
+    suspend fun savePlayScore(
+        @Header("Authorization") bearerToken: String,
+        @Body request: PlayScoreRequest
+    ): Response<PlayScoreResponse>
+
+    @GET("/api/leaderboard/{levelId}")
+    suspend fun getLeaderboard(
+        @Header("Authorization") bearerToken: String,
+        @Path("levelId") levelId: String
+    ): Response<LeaderboardResponse>
 }

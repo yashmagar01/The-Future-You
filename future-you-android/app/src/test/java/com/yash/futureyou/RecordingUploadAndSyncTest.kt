@@ -88,6 +88,7 @@ private class ScriptableAuthSessionProvider(
     }
 
     override suspend fun signIn(email: String, password: String) = Result.success(sessionState.value)
+    override suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String) = Result.success(sessionState.value)
     override suspend fun signOut() {}
     override suspend fun setEndpointMode(mode: EndpointMode) {}
     override fun getActiveBaseUrl(): String = "https://api.example.test/"

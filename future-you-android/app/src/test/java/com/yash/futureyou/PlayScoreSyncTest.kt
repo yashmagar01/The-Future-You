@@ -1,0 +1,250 @@
+package com.yash.futureyou
+
+import androidx.work.BackoffPolicy
+import androidx.work.NetworkType
+import com.yash.futureyou.data.local.dao.ProgressDao
+import com.yash.futureyou.data.local.entity.LearnProgressEntity
+import com.yash.futureyou.data.local.entity.PendingPlayScoreEntity
+import com.yash.futureyou.data.local.entity.PlayLevelProgressEntity
+import com.yash.futureyou.data.local.entity.PlayUserStateEntity
+import com.yash.futureyou.data.remote.AuthExpiredException
+import com.yash.futureyou.data.remote.AuthSessionProvider
+import com.yash.futureyou.data.remote.AuthSessionState
+import com.yash.futureyou.data.remote.EndpointMode
+import com.yash.futureyou.data.remote.FutureYouApiService
+import com.yash.futureyou.data.remote.RemoteLearnProgressDto
+import com.yash.futureyou.data.remote.RemotePlayLevelProgressDto
+import com.yash.futureyou.data.remote.RemotePlayUserStateDto
+import com.yash.futureyou.data.remote.SupabaseProgressApi
+import com.yash.futureyou.data.repository.ProgressSyncRepository
+import com.yash.futureyou.data.repository.ProgressSyncScheduler
+import com.yash.futureyou.data.repository.WorkManagerProgressSyncScheduler
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.runTest
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.io.IOException
+
+private class FakeProgressDao : ProgressDao {
+    private val learn = MutableStateFlow<List<LearnProgressEntity>>(emptyList())
+    private val play = MutableStateFlow<List<PlayLevelProgressEntity>>(emptyList())
+    private val userStates = MutableStateFlow<Map<String, PlayUserStateEntity>>(emptyMap())
+    private val pending = MutableStateFlow<Map<String, PendingPlayScoreEntity>>(emptyMap())
+
+    override fun observeLearnProgress(userScope: String): Flow<List<LearnProgressEntity>> =
+        learn.map { list -> list.filter { it.userScope == userScope } }
+
+    override suspend fun getLearnProgressOnce(userScope: String): List<LearnProgressEntity> =
+        learn.value.filter { it.userScope == userScope }
+
+    override suspend fun upsertLearnProgress(rows: List<LearnProgressEntity>) {
+        val next = learn.value.associateBy { it.userScope to it.lessonId }.toMutableMap()
+        rows.forEach { next[it.userScope to it.lessonId] = it }
+        learn.value = next.values.toList()
+    }
+
+    override suspend fun upsertLearnProgressItem(row: LearnProgressEntity) {
+        upsertLearnProgress(listOf(row))
+    }
+
+    override fun observePlayLevelProgress(userScope: String): Flow<List<PlayLevelProgressEntity>> =
+        play.map { list -> list.filter { it.userScope == userScope } }
+
+    override suspend fun getPlayLevelProgressOnce(userScope: String): List<PlayLevelProgressEntity> =
+        play.value.filter { it.userScope == userScope }
+
+    override suspend fun upsertPlayLevelProgress(rows: List<PlayLevelProgressEntity>) {
+        val next = play.value.associateBy { it.userScope to it.levelId }.toMutableMap()
+        rows.forEach { next[it.userScope to it.levelId] = it }
+        play.value = next.values.toList()
+    }
+
+    override suspend fun upsertPlayLevelProgressItem(row: PlayLevelProgressEntity) {
+        upsertPlayLevelProgress(listOf(row))
+    }
+
+    override fun observePlayUserState(userScope: String): Flow<PlayUserStateEntity?> =
+        userStates.map { it[userScope] }
+
+    override suspend fun getPlayUserStateOnce(userScope: String): PlayUserStateEntity? =
+        userStates.value[userScope]
+
+    override suspend fun upsertPlayUserState(state: PlayUserStateEntity) {
+        userStates.value = userStates.value + (state.userScope to state)
+    }
+
+    override suspend fun getPendingScores(userScope: String): List<PendingPlayScoreEntity> =
+        pending.value.values.filter { it.userScope == userScope && !it.synced }
+
+    override fun observePendingScoreCount(userScope: String): Flow<Int> =
+        pending.map { map -> map.values.count { it.userScope == userScope && !it.synced } }
+
+    override suspend fun insertPendingScore(item: PendingPlayScoreEntity) {
+        if (!pending.value.containsKey(item.sessionId)) {
+            pending.value = pending.value + (item.sessionId to item)
+        }
+    }
+
+    override suspend fun updatePendingScore(item: PendingPlayScoreEntity) {
+        pending.value = pending.value + (item.sessionId to item)
+    }
+
+    override suspend fun markScoreSynced(sessionId: String) {
+        pending.value[sessionId]?.let { existing ->
+            pending.value = pending.value + (sessionId to existing.copy(synced = true, lastError = null))
+        }
+    }
+
+    override suspend fun pruneSyncedScores(olderThanMs: Long) {
+        pending.value = pending.value.filterValues { !(it.synced && it.createdAtEpochMs < olderThanMs) }
+    }
+}
+
+private class EmptySupabaseProgressApi : SupabaseProgressApi {
+    override suspend fun getLearnProgress(url: String, anonKey: String, bearerToken: String, userIdFilter: String, select: String) =
+        retrofit2.Response.success(emptyList<RemoteLearnProgressDto>())
+    override suspend fun upsertLearnProgress(url: String, anonKey: String, bearerToken: String, prefer: String, onConflict: String, rows: List<RemoteLearnProgressDto>) =
+        retrofit2.Response.success(rows)
+    override suspend fun getPlayLevelProgress(url: String, anonKey: String, bearerToken: String, userIdFilter: String, select: String) =
+        retrofit2.Response.success(emptyList<RemotePlayLevelProgressDto>())
+    override suspend fun upsertPlayLevelProgress(url: String, anonKey: String, bearerToken: String, prefer: String, onConflict: String, rows: List<RemotePlayLevelProgressDto>) =
+        retrofit2.Response.success(rows)
+    override suspend fun getPlayUserState(url: String, anonKey: String, bearerToken: String, userIdFilter: String, select: String) =
+        retrofit2.Response.success(emptyList<RemotePlayUserStateDto>())
+    override suspend fun upsertPlayUserState(url: String, anonKey: String, bearerToken: String, prefer: String, onConflict: String, row: RemotePlayUserStateDto) =
+        retrofit2.Response.success(listOf(row))
+}
+
+class PlayScoreSyncTest {
+
+    private fun buildTestApi(handler: (okhttp3.Request) -> Response): FutureYouApiService {
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain -> handler(chain.request()) })
+            .build()
+        return Retrofit.Builder()
+            .baseUrl("https://api.example.test/")
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(FutureYouApiService::class.java)
+    }
+
+    private fun jsonResponse(request: okhttp3.Request, code: Int, json: String): Response =
+        Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(code)
+            .message(if (code in 200..299) "OK" else "ERR")
+            .body(json.toResponseBody("application/json".toMediaType()))
+            .build()
+
+    @Test
+    fun offlinePlayScoreIsQueuedAndSyncedWithoutDuplicateXpOnRetry() = runTest {
+        val dao = FakeProgressDao()
+        var scheduleCalls = 0
+        val scheduler = object : ProgressSyncScheduler {
+            override fun scheduleSync() { scheduleCalls += 1 }
+        }
+        val auth = object : AuthSessionProvider {
+            override val sessionState = MutableStateFlow(
+                AuthSessionState(
+                    accessToken = "stale-jwt",
+                    refreshToken = "refresh-jwt",
+                    expiresAtEpochMs = Long.MAX_VALUE,
+                    userId = "user-uuid-123",
+                    displayName = "Yash"
+                )
+            )
+            override val endpointMode = MutableStateFlow(EndpointMode.DEFAULT)
+            override suspend fun getValidAccessToken(forceRefresh: Boolean): String =
+                if (forceRefresh) "fresh-jwt" else "stale-jwt"
+            override suspend fun signIn(email: String, password: String) = Result.success(sessionState.value)
+            override suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String) = Result.success(sessionState.value)
+            override suspend fun signOut() {}
+            override suspend fun setEndpointMode(mode: EndpointMode) {}
+            override fun getActiveBaseUrl() = "https://api.example.test/"
+        }
+
+        var networkOnline = false
+        val seenAuthHeaders = mutableListOf<String?>()
+        val api = buildTestApi { req ->
+            when {
+                req.url.encodedPath == "/api/play/score" && req.method == "POST" -> {
+                    if (!networkOnline) throw IOException("No network")
+                    seenAuthHeaders.add(req.header("Authorization"))
+                    if (req.header("Authorization") == "Bearer stale-jwt") {
+                        jsonResponse(req, 401, """{"error":"expired"}""")
+                    } else {
+                        jsonResponse(req, 200, """{"ok":true,"entry":{"userId":"user-uuid-123","score":80,"stars":3,"xp":40}}""")
+                    }
+                }
+                req.url.encodedPath == "/api/leaderboard/level-calm-grounded" && req.method == "GET" -> {
+                    jsonResponse(
+                        req,
+                        200,
+                        """{"levelId":"level-calm-grounded","entries":[
+                          {"user_id":"demo-1","name":"Bot","score":99,"stars":3,"xp":99,"demo":true},
+                          {"user_id":"user-uuid-123","name":"Yash","score":80,"stars":3,"xp":40}
+                        ]}"""
+                    )
+                }
+                else -> jsonResponse(req, 404, """{}""")
+            }
+        }
+
+        val repo = ProgressSyncRepository(
+            progressDao = dao,
+            apiService = api,
+            supabaseProgressApi = EmptySupabaseProgressApi(),
+            authSessionProvider = auth,
+            syncScheduler = scheduler,
+            supabaseUrl = "https://test.supabase.co",
+            supabaseAnonKey = "public-anon"
+        )
+
+        // First attempt offline: saves locally, marks pending, schedules retry
+        val first = repo.recordPlayLevelResult(
+            levelId = "level-calm-grounded",
+            score = 80,
+            sessionId = "play-offline-1",
+            nowEpochMs = 1_735_689_600_000L
+        )
+        assertFalse(first.scoreSynced)
+        assertEquals(40, first.xpEarned)
+        assertEquals(1, dao.getPendingScores("user-uuid-123").size)
+        assertTrue(scheduleCalls >= 1)
+
+        // Network returns: retry refreshes 401 -> 200, clears queue, preserves single XP award
+        networkOnline = true
+        val ok = repo.syncAllPending()
+        assertTrue(ok)
+        assertEquals(0, dao.getPendingScores("user-uuid-123").size)
+        assertEquals(listOf("Bearer stale-jwt", "Bearer fresh-jwt"), seenAuthHeaders)
+        assertEquals(40, dao.getPlayUserStateOnce("user-uuid-123")?.xp)
+
+        // Leaderboard filters out demo entries cleanly
+        val board = repo.fetchLeaderboard("level-calm-grounded").getOrThrow()
+        assertEquals(1, board.size)
+        assertEquals("user-uuid-123", board.single().userId)
+    }
+
+    @Test
+    fun workManagerProgressSyncUsesConnectedNetworkAndExponentialBackoff() {
+        val req = WorkManagerProgressSyncScheduler.buildSyncRequest()
+        assertEquals(NetworkType.CONNECTED, req.workSpec.constraints.requiredNetworkType)
+        assertEquals(BackoffPolicy.EXPONENTIAL, req.workSpec.backoffPolicy)
+        assertEquals(30_000L, req.workSpec.backoffDelayDuration)
+    }
+}

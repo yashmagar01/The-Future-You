@@ -1,0 +1,694 @@
+package com.yash.futureyou.data.repository
+
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import com.yash.futureyou.BuildConfig
+import com.yash.futureyou.data.learn.FlashLessonsData
+import com.yash.futureyou.data.learn.LearnLessonProgress
+import com.yash.futureyou.data.local.dao.ProgressDao
+import com.yash.futureyou.data.local.entity.LearnProgressEntity
+import com.yash.futureyou.data.local.entity.PendingPlayScoreEntity
+import com.yash.futureyou.data.local.entity.PlayLevelProgressEntity
+import com.yash.futureyou.data.local.entity.PlayUserStateEntity
+import com.yash.futureyou.data.play.LeaderboardEntry
+import com.yash.futureyou.data.play.LevelProgress
+import com.yash.futureyou.data.play.LevelResult
+import com.yash.futureyou.data.play.LevelStatus
+import com.yash.futureyou.data.play.PlayLevelsData
+import com.yash.futureyou.data.play.PlayScoring
+import com.yash.futureyou.data.play.PlayUserState
+import com.yash.futureyou.data.play.ScoreBreakdown
+import com.yash.futureyou.data.remote.AuthExpiredException
+import com.yash.futureyou.data.remote.AuthSessionProvider
+import com.yash.futureyou.data.remote.FutureYouApiService
+import com.yash.futureyou.data.remote.PlayScoreRequest
+import com.yash.futureyou.data.remote.RemoteLearnProgressDto
+import com.yash.futureyou.data.remote.RemotePlayLevelProgressDto
+import com.yash.futureyou.data.remote.RemotePlayUserStateDto
+import com.yash.futureyou.data.remote.SupabaseProgressApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import retrofit2.Response
+import javax.inject.Inject
+import javax.inject.Singleton
+
+enum class ProgressSyncStatus {
+    LOCAL_ONLY,
+    PENDING_SYNC,
+    SYNCING,
+    SYNCED,
+    AUTH_REQUIRED,
+    OFFLINE_RETRY
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@Singleton
+class ProgressSyncRepository internal constructor(
+    private val progressDao: ProgressDao,
+    private val apiService: FutureYouApiService,
+    private val supabaseProgressApi: SupabaseProgressApi,
+    private val authSessionProvider: AuthSessionProvider,
+    private val syncScheduler: ProgressSyncScheduler?,
+    private val supabaseUrl: String = BuildConfig.SUPABASE_URL,
+    private val supabaseAnonKey: String = BuildConfig.SUPABASE_ANON_KEY
+) {
+    @Inject
+    constructor(
+        progressDao: ProgressDao,
+        apiService: FutureYouApiService,
+        supabaseProgressApi: SupabaseProgressApi,
+        authSessionProvider: AuthSessionProvider,
+        syncScheduler: ProgressSyncScheduler
+    ) : this(
+        progressDao = progressDao,
+        apiService = apiService,
+        supabaseProgressApi = supabaseProgressApi,
+        authSessionProvider = authSessionProvider,
+        syncScheduler = syncScheduler,
+        supabaseUrl = BuildConfig.SUPABASE_URL,
+        supabaseAnonKey = BuildConfig.SUPABASE_ANON_KEY
+    )
+
+    private val gson = Gson()
+    private val stringListType = object : TypeToken<List<String>>() {}.type
+    private val stringMapType = object : TypeToken<Map<String, String>>() {}.type
+    private val intMapType = object : TypeToken<Map<String, Int>>() {}.type
+    private val syncMutex = Mutex()
+
+    private val _syncStatus = MutableStateFlow(ProgressSyncStatus.LOCAL_ONLY)
+    val syncStatus: StateFlow<ProgressSyncStatus> = _syncStatus
+
+    private val _lastSyncMessage = MutableStateFlow<String?>(null)
+    val lastSyncMessage: StateFlow<String?> = _lastSyncMessage
+
+    val activeScope: Flow<String> = authSessionProvider.sessionState
+        .map { state -> if (state.isSignedIn && !state.userId.isNullOrBlank()) state.userId else LOCAL_SCOPE }
+        .distinctUntilChanged()
+
+    val learnProgress: Flow<Map<String, LearnLessonProgress>> = activeScope.flatMapLatest { scope ->
+        progressDao.observeLearnProgress(scope).map { entities ->
+            entities.associate { it.lessonId to it.toDomain() }
+        }
+    }
+
+    val playLevelProgress: Flow<Map<String, LevelProgress>> = activeScope.flatMapLatest { scope ->
+        progressDao.observePlayLevelProgress(scope).map { entities ->
+            entities.associate { it.levelId to it.toDomain() }
+        }
+    }
+
+    val playUserState: Flow<PlayUserState> = activeScope.flatMapLatest { scope ->
+        progressDao.observePlayUserState(scope).map { entity ->
+            entity?.toDomain() ?: PlayUserState()
+        }
+    }
+
+    val pendingScoreCount: Flow<Int> = activeScope.flatMapLatest { scope ->
+        progressDao.observePendingScoreCount(scope)
+    }
+
+    private suspend fun currentScope(): String {
+        val session = authSessionProvider.sessionState.first()
+        return if (session.isSignedIn && !session.userId.isNullOrBlank()) session.userId else LOCAL_SCOPE
+    }
+
+    suspend fun saveLessonCardPosition(rawLessonId: String, cardIndex: Int) {
+        val lessonId = FlashLessonsData.canonicalId(rawLessonId)
+        val scope = currentScope()
+        val existing = progressDao.getLearnProgressOnce(scope).firstOrNull { it.lessonId == lessonId }
+        if (existing?.done == true) return
+        val now = System.currentTimeMillis()
+        progressDao.upsertLearnProgressItem(
+            LearnProgressEntity(
+                userScope = scope,
+                lessonId = lessonId,
+                done = false,
+                stars = existing?.stars ?: 0,
+                xp = existing?.xp ?: 0,
+                currentCardIndex = cardIndex.coerceAtLeast(0),
+                completedAt = null,
+                updatedAtEpochMs = now,
+                pendingSync = scope != LOCAL_SCOPE
+            )
+        )
+        if (scope != LOCAL_SCOPE) {
+            _syncStatus.value = ProgressSyncStatus.PENDING_SYNC
+            syncScheduler?.scheduleSync()
+        } else {
+            _syncStatus.value = ProgressSyncStatus.LOCAL_ONLY
+        }
+    }
+
+    suspend fun markLessonCompleted(rawLessonId: String, stars: Int = 3, xp: Int = 0) {
+        val lessonId = FlashLessonsData.canonicalId(rawLessonId)
+        val scope = currentScope()
+        val existing = progressDao.getLearnProgressOnce(scope).firstOrNull { it.lessonId == lessonId }
+        val now = System.currentTimeMillis()
+        val completedAt = existing?.completedAt ?: PlayScoring.isoTimestamp(now)
+        progressDao.upsertLearnProgressItem(
+            LearnProgressEntity(
+                userScope = scope,
+                lessonId = lessonId,
+                done = true,
+                stars = maxOf(existing?.stars ?: 0, stars.coerceIn(0, 3)),
+                xp = maxOf(existing?.xp ?: 0, xp.coerceAtLeast(0)),
+                currentCardIndex = 0,
+                completedAt = completedAt,
+                updatedAtEpochMs = now,
+                pendingSync = scope != LOCAL_SCOPE
+            )
+        )
+        if (scope != LOCAL_SCOPE) {
+            _syncStatus.value = ProgressSyncStatus.PENDING_SYNC
+            syncScheduler?.scheduleSync()
+        } else {
+            _syncStatus.value = ProgressSyncStatus.LOCAL_ONLY
+        }
+    }
+
+    suspend fun recordPlayLevelResult(
+        levelId: String,
+        score: Int,
+        sessionId: String,
+        breakdown: ScoreBreakdown? = null,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): LevelResult {
+        val session = authSessionProvider.sessionState.first()
+        val isSignedIn = session.isSignedIn && !session.userId.isNullOrBlank()
+        val scope = if (isSignedIn) session.userId!! else LOCAL_SCOPE
+
+        val currentProgress = progressDao.getPlayLevelProgressOnce(scope)
+            .associate { it.levelId to it.toDomain() }
+        val currentUserState = progressDao.getPlayUserStateOnce(scope)?.toDomain() ?: PlayUserState()
+
+        val transition = PlayScoring.applyLevelResult(
+            currentProgress = currentProgress,
+            currentUserState = currentUserState,
+            levelId = levelId,
+            rawScore = score,
+            sessionId = sessionId,
+            breakdown = breakdown,
+            nowEpochMs = nowEpochMs
+        )
+
+        if (!transition.result.alreadyClaimed) {
+            val updatedLevel = transition.nextProgress.getValue(levelId)
+            progressDao.upsertPlayLevelProgressItem(
+                updatedLevel.toEntity(
+                    userScope = scope,
+                    levelId = levelId,
+                    updatedAtEpochMs = nowEpochMs,
+                    pendingSync = isSignedIn
+                )
+            )
+            progressDao.upsertPlayUserState(
+                transition.nextUserState.toEntity(
+                    userScope = scope,
+                    pendingSync = isSignedIn
+                )
+            )
+
+            // Queue score upload for the backend leaderboard (idempotent via sessionId PK).
+            val safeDisplayName = session.displayName
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.contains("@") }
+            val pendingScore = PendingPlayScoreEntity(
+                sessionId = sessionId,
+                userScope = scope,
+                levelId = levelId,
+                levelNumber = transition.result.level.level,
+                score = transition.result.score,
+                stars = transition.result.stars,
+                xp = transition.result.level.xpReward,
+                displayName = safeDisplayName,
+                attempts = 0,
+                createdAtEpochMs = nowEpochMs,
+                synced = false
+            )
+            progressDao.insertPendingScore(pendingScore)
+
+            if (isSignedIn) {
+                val uploadedImmediately = tryUploadSingleScore(pendingScore, session.userId!!)
+                if (uploadedImmediately) {
+                    syncScheduler?.scheduleSync()
+                    return transition.result.copy(scoreSynced = true)
+                }
+                _syncStatus.value = ProgressSyncStatus.PENDING_SYNC
+                syncScheduler?.scheduleSync()
+            } else {
+                _syncStatus.value = ProgressSyncStatus.LOCAL_ONLY
+            }
+        }
+        return transition.result
+    }
+
+    suspend fun fetchLeaderboard(levelId: String): Result<List<LeaderboardEntry>> {
+        val session = authSessionProvider.sessionState.first()
+        if (!session.isSignedIn) {
+            return Result.failure(AuthExpiredException("Sign in to view the community leaderboard."))
+        }
+        return runCatching {
+            val response = executeWithAuthRefresh { bearer ->
+                apiService.getLeaderboard(bearer, levelId)
+            }
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Leaderboard unavailable (${response.code()}).")
+            }
+            response.body()?.entries.orEmpty()
+                .filter { it.demo != true && !it.user_id.startsWith("demo-") }
+                .map { dto ->
+                    LeaderboardEntry(
+                        userId = dto.user_id,
+                        name = dto.name?.takeIf { it.isNotBlank() && !it.contains("@") } ?: "Member",
+                        score = dto.score,
+                        stars = dto.stars,
+                        xp = dto.xp,
+                        recordedAt = dto.recorded_at
+                    )
+                }
+        }
+    }
+
+    /**
+     * Merges any progress earned while signed out ("local") into the signed-in Supabase UUID scope,
+     * then pulls and merges remote Supabase progress so neither device loses progress.
+     */
+    suspend fun syncAfterSignInOrRefresh(): Boolean = syncMutex.withLock {
+        val session = authSessionProvider.sessionState.first()
+        val userId = session.userId?.takeIf { session.isSignedIn && it.isNotBlank() }
+        if (userId == null) {
+            _syncStatus.value = ProgressSyncStatus.LOCAL_ONLY
+            return false
+        }
+        _syncStatus.value = ProgressSyncStatus.SYNCING
+        mergeLocalScopeIntoUser(userId)
+        val ok = performSyncLocked(userId)
+        return ok
+    }
+
+    suspend fun syncAllPending(): Boolean = syncMutex.withLock {
+        val session = authSessionProvider.sessionState.first()
+        val userId = session.userId?.takeIf { session.isSignedIn && it.isNotBlank() }
+        if (userId == null) {
+            _syncStatus.value = ProgressSyncStatus.LOCAL_ONLY
+            return true
+        }
+        _syncStatus.value = ProgressSyncStatus.SYNCING
+        mergeLocalScopeIntoUser(userId)
+        return performSyncLocked(userId)
+    }
+
+    private suspend fun mergeLocalScopeIntoUser(userId: String) {
+        val now = System.currentTimeMillis()
+        // Merge Learn progress
+        val localLearn = progressDao.getLearnProgressOnce(LOCAL_SCOPE).associate { it.lessonId to it.toDomain() }
+        if (localLearn.isNotEmpty()) {
+            val userLearn = progressDao.getLearnProgressOnce(userId).associate { it.lessonId to it.toDomain() }
+            val merged = ProgressMerger.mergeLearnMaps(userLearn, localLearn)
+            progressDao.upsertLearnProgress(
+                merged.values.map { it.copy(pendingSync = true).toEntity(userId, now) }
+            )
+            // Mark local migrated rows non-pending; preserve local copy as read-only backup or leave scoped.
+        }
+
+        // Merge Play level progress
+        val localPlay = progressDao.getPlayLevelProgressOnce(LOCAL_SCOPE).associate { it.levelId to it.toDomain() }
+        if (localPlay.isNotEmpty()) {
+            val userPlay = progressDao.getPlayLevelProgressOnce(userId).associate { it.levelId to it.toDomain() }
+            val merged = ProgressMerger.mergePlayProgressMaps(userPlay, localPlay)
+            progressDao.upsertPlayLevelProgress(
+                merged.values.mapIndexed { _, lp -> lp }.let {
+                    merged.entries.map { (id, lp) -> lp.toEntity(userId, id, now, pendingSync = true) }
+                }
+            )
+        }
+
+        // Merge Play user state
+        val localState = progressDao.getPlayUserStateOnce(LOCAL_SCOPE)?.toDomain()
+        if (localState != null && (localState.xp > 0 || localState.badges.isNotEmpty() || localState.claimedSessions.isNotEmpty())) {
+            val userState = progressDao.getPlayUserStateOnce(userId)?.toDomain() ?: PlayUserState()
+            val mergedState = ProgressMerger.mergePlayUserState(userState, localState)
+            progressDao.upsertPlayUserState(mergedState.toEntity(userId, pendingSync = true))
+        }
+
+        // Re-scope pending score submissions created while unsigned-in.
+        val localPending = progressDao.getPendingScores(LOCAL_SCOPE)
+        for (item in localPending) {
+            progressDao.updatePendingScore(item.copy(userScope = userId))
+        }
+    }
+
+    private suspend fun performSyncLocked(userId: String): Boolean {
+        var allOk = true
+        var authExpired = false
+        var lastError: String? = null
+
+        // 1. Flush pending Play score submissions to backend /api/play/score
+        val pendingScores = progressDao.getPendingScores(userId)
+        for (item in pendingScores) {
+            try {
+                val uploaded = tryUploadSingleScore(item, userId)
+                if (!uploaded) allOk = false
+            } catch (_: AuthExpiredException) {
+                authExpired = true
+                allOk = false
+                break
+            }
+        }
+        progressDao.pruneSyncedScores(System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000)
+
+        // 2. Sync Learn & Play progress with Supabase PostgREST if configured
+        val configuredUrl = supabaseUrl.trimEnd('/')
+        if (!authExpired && configuredUrl.isNotBlank() && supabaseAnonKey.isNotBlank()) {
+            try {
+                syncLearnProgressWithSupabase(configuredUrl, userId)
+                syncPlayProgressWithSupabase(configuredUrl, userId)
+                syncPlayUserStateWithSupabase(configuredUrl, userId)
+            } catch (_: AuthExpiredException) {
+                authExpired = true
+                allOk = false
+            } catch (e: Exception) {
+                allOk = false
+                lastError = e.message
+            }
+        }
+
+        _syncStatus.value = when {
+            authExpired -> ProgressSyncStatus.AUTH_REQUIRED
+            allOk -> ProgressSyncStatus.SYNCED
+            else -> ProgressSyncStatus.OFFLINE_RETRY
+        }
+        _lastSyncMessage.value = when {
+            authExpired -> "Sign in again to sync progress."
+            allOk -> null
+            !lastError.isNullOrBlank() -> lastError
+            else -> "Saved locally — waiting to retry sync."
+        }
+        return allOk
+    }
+
+    private suspend fun tryUploadSingleScore(item: PendingPlayScoreEntity, userId: String): Boolean {
+        return try {
+            val response = executeWithAuthRefresh { bearer ->
+                apiService.savePlayScore(
+                    bearerToken = bearer,
+                    request = PlayScoreRequest(
+                        userId = userId,
+                        levelId = item.levelId,
+                        levelNumber = item.levelNumber,
+                        score = item.score,
+                        stars = item.stars,
+                        xp = item.xp,
+                        displayName = item.displayName
+                    )
+                )
+            }
+            if (response.isSuccessful) {
+                progressDao.markScoreSynced(item.sessionId)
+                true
+            } else {
+                progressDao.updatePendingScore(
+                    item.copy(
+                        attempts = item.attempts + 1,
+                        lastError = "HTTP ${response.code()}"
+                    )
+                )
+                false
+            }
+        } catch (authEx: AuthExpiredException) {
+            throw authEx
+        } catch (e: Exception) {
+            progressDao.updatePendingScore(
+                item.copy(
+                    attempts = item.attempts + 1,
+                    lastError = e.message ?: "Network error"
+                )
+            )
+            false
+        }
+    }
+
+    private suspend fun syncLearnProgressWithSupabase(baseUrl: String, userId: String) {
+        val url = "$baseUrl/rest/v1/learn_progress"
+        val getResp = executeWithAuthRefresh { bearer ->
+            supabaseProgressApi.getLearnProgress(url, supabaseAnonKey, bearer, "eq.$userId")
+        }
+        if (!getResp.isSuccessful) {
+            throw IllegalStateException(
+                if (getResp.code() == 404) "Cloud Learn sync awaits Supabase migration (saved locally)."
+                else "Learn sync fetch failed (${getResp.code()})."
+            )
+        }
+        val remoteMap = getResp.body().orEmpty().associate { dto ->
+            val id = FlashLessonsData.canonicalId(dto.lessonId)
+            id to LearnLessonProgress(
+                lessonId = id,
+                done = dto.done,
+                stars = dto.stars,
+                xp = dto.xp,
+                currentCardIndex = dto.currentCardIndex,
+                completedAt = dto.completedAt,
+                updatedAtEpochMs = System.currentTimeMillis(),
+                pendingSync = false
+            )
+        }
+        val localMap = progressDao.getLearnProgressOnce(userId).associate { it.lessonId to it.toDomain() }
+        val merged = ProgressMerger.mergeLearnMaps(localMap, remoteMap)
+        val now = System.currentTimeMillis()
+        if (merged.isNotEmpty()) {
+            val dtos = merged.values.map { p ->
+                RemoteLearnProgressDto(
+                    userId = userId,
+                    lessonId = p.lessonId,
+                    done = p.done,
+                    stars = p.stars,
+                    xp = p.xp,
+                    currentCardIndex = p.currentCardIndex,
+                    completedAt = p.completedAt
+                )
+            }
+            val upsertResp = executeWithAuthRefresh { bearer ->
+                supabaseProgressApi.upsertLearnProgress(url, supabaseAnonKey, bearer, rows = dtos)
+            }
+            if (!upsertResp.isSuccessful) {
+                throw IllegalStateException("Learn sync save failed (${upsertResp.code()}).")
+            }
+            progressDao.upsertLearnProgress(
+                merged.values.map { it.copy(pendingSync = false).toEntity(userId, now) }
+            )
+        }
+    }
+
+    private suspend fun syncPlayProgressWithSupabase(baseUrl: String, userId: String) {
+        val url = "$baseUrl/rest/v1/play_level_progress"
+        val getResp = executeWithAuthRefresh { bearer ->
+            supabaseProgressApi.getPlayLevelProgress(url, supabaseAnonKey, bearer, "eq.$userId")
+        }
+        if (!getResp.isSuccessful) {
+            throw IllegalStateException(
+                if (getResp.code() == 404) "Cloud Play sync awaits Supabase migration (saved locally)."
+                else "Play sync fetch failed (${getResp.code()})."
+            )
+        }
+        val remoteMap = getResp.body().orEmpty().associate { dto ->
+            dto.levelId to LevelProgress(
+                bestScore = dto.bestScore,
+                stars = dto.stars,
+                attempts = dto.attempts,
+                status = LevelStatus.fromStorageValue(dto.status),
+                completedAt = dto.completedAt
+            )
+        }
+        val localMap = progressDao.getPlayLevelProgressOnce(userId).associate { it.levelId to it.toDomain() }
+        val merged = ProgressMerger.mergePlayProgressMaps(localMap, remoteMap)
+        val now = System.currentTimeMillis()
+        if (merged.isNotEmpty()) {
+            val dtos = merged.entries.map { (levelId, p) ->
+                RemotePlayLevelProgressDto(
+                    userId = userId,
+                    levelId = levelId,
+                    bestScore = p.bestScore,
+                    stars = p.stars,
+                    attempts = p.attempts,
+                    status = p.status.toStorageValue(),
+                    completedAt = p.completedAt
+                )
+            }
+            val upsertResp = executeWithAuthRefresh { bearer ->
+                supabaseProgressApi.upsertPlayLevelProgress(url, supabaseAnonKey, bearer, rows = dtos)
+            }
+            if (!upsertResp.isSuccessful) {
+                throw IllegalStateException("Play sync save failed (${upsertResp.code()}).")
+            }
+            progressDao.upsertPlayLevelProgress(
+                merged.entries.map { (levelId, p) ->
+                    p.toEntity(userId, levelId, now, pendingSync = false)
+                }
+            )
+        }
+    }
+
+    private suspend fun syncPlayUserStateWithSupabase(baseUrl: String, userId: String) {
+        val url = "$baseUrl/rest/v1/play_user_state"
+        val getResp = executeWithAuthRefresh { bearer ->
+            supabaseProgressApi.getPlayUserState(url, supabaseAnonKey, bearer, "eq.$userId")
+        }
+        if (!getResp.isSuccessful) {
+            throw IllegalStateException(
+                if (getResp.code() == 404) "Cloud XP sync awaits Supabase migration (saved locally)."
+                else "Play state fetch failed (${getResp.code()})."
+            )
+        }
+        val remoteDto = getResp.body()?.firstOrNull()
+        val localState = progressDao.getPlayUserStateOnce(userId)?.toDomain() ?: PlayUserState()
+        val merged = if (remoteDto != null) {
+            val remoteState = PlayUserState(
+                xp = remoteDto.xp,
+                legacyBaseXp = remoteDto.legacyBaseXp,
+                xpEvents = remoteDto.xpEvents,
+                badges = remoteDto.badges,
+                badgeDates = remoteDto.badgeDates,
+                streak = remoteDto.streak,
+                longestStreak = remoteDto.longestStreak,
+                lastActiveDate = remoteDto.lastActiveDate,
+                claimedSessions = remoteDto.claimedSessions.toSet(),
+                updatedAtEpochMs = System.currentTimeMillis(),
+                pendingSync = false
+            )
+            ProgressMerger.mergePlayUserState(localState, remoteState)
+        } else {
+            localState
+        }
+
+        val dto = RemotePlayUserStateDto(
+            userId = userId,
+            xp = merged.xp,
+            legacyBaseXp = merged.legacyBaseXp,
+            xpEvents = merged.xpEvents,
+            badges = merged.badges,
+            badgeDates = merged.badgeDates,
+            streak = merged.streak,
+            longestStreak = merged.longestStreak,
+            lastActiveDate = merged.lastActiveDate,
+            claimedSessions = merged.claimedSessions.toList()
+        )
+        val upsertResp = executeWithAuthRefresh { bearer ->
+            supabaseProgressApi.upsertPlayUserState(url, supabaseAnonKey, bearer, row = dto)
+        }
+        if (!upsertResp.isSuccessful) {
+            throw IllegalStateException("Play state save failed (${upsertResp.code()}).")
+        }
+        progressDao.upsertPlayUserState(merged.toEntity(userId, pendingSync = false))
+    }
+
+    private suspend fun <T> executeWithAuthRefresh(call: suspend (String) -> Response<T>): Response<T> {
+        val token = authSessionProvider.getValidAccessToken(forceRefresh = false)
+        val first = call("Bearer $token")
+        if (first.code() != 401) return first
+        val refreshed = authSessionProvider.getValidAccessToken(forceRefresh = true)
+        return call("Bearer $refreshed")
+    }
+
+    private fun LearnProgressEntity.toDomain() = LearnLessonProgress(
+        lessonId = lessonId,
+        done = done,
+        stars = stars,
+        xp = xp,
+        currentCardIndex = currentCardIndex,
+        completedAt = completedAt,
+        updatedAtEpochMs = updatedAtEpochMs,
+        pendingSync = pendingSync
+    )
+
+    private fun LearnLessonProgress.toEntity(userScope: String, nowEpochMs: Long) = LearnProgressEntity(
+        userScope = userScope,
+        lessonId = lessonId,
+        done = done,
+        stars = stars,
+        xp = xp,
+        currentCardIndex = currentCardIndex,
+        completedAt = completedAt,
+        updatedAtEpochMs = maxOf(updatedAtEpochMs, nowEpochMs),
+        pendingSync = pendingSync
+    )
+
+    private fun PlayLevelProgressEntity.toDomain() = LevelProgress(
+        bestScore = bestScore,
+        stars = stars,
+        attempts = attempts,
+        status = LevelStatus.fromStorageValue(status),
+        completedAt = completedAt
+    )
+
+    private fun LevelProgress.toEntity(
+        userScope: String,
+        levelId: String,
+        updatedAtEpochMs: Long,
+        pendingSync: Boolean
+    ) = PlayLevelProgressEntity(
+        userScope = userScope,
+        levelId = levelId,
+        bestScore = bestScore,
+        stars = stars,
+        attempts = attempts,
+        status = status.toStorageValue(),
+        completedAt = completedAt,
+        updatedAtEpochMs = updatedAtEpochMs,
+        pendingSync = pendingSync
+    )
+
+    private fun PlayUserStateEntity.toDomain(): PlayUserState {
+        val events: Map<String, Int> = runCatching {
+            gson.fromJson<Map<String, Int>>(xpEventsJson, intMapType) ?: emptyMap()
+        }.getOrDefault(emptyMap())
+        val badgesList: List<String> = runCatching {
+            gson.fromJson<List<String>>(badgesJson, stringListType) ?: emptyList()
+        }.getOrDefault(emptyList())
+        val badgeDatesMap: Map<String, String> = runCatching {
+            gson.fromJson<Map<String, String>>(badgeDatesJson, stringMapType) ?: emptyMap()
+        }.getOrDefault(emptyMap())
+        val claimedList: List<String> = runCatching {
+            gson.fromJson<List<String>>(claimedSessionsJson, stringListType) ?: emptyList()
+        }.getOrDefault(emptyList())
+        return PlayUserState(
+            xp = xp,
+            legacyBaseXp = legacyBaseXp,
+            xpEvents = events,
+            badges = badgesList,
+            badgeDates = badgeDatesMap,
+            streak = streak,
+            longestStreak = longestStreak,
+            lastActiveDate = lastActiveDate,
+            claimedSessions = claimedList.toSet(),
+            updatedAtEpochMs = updatedAtEpochMs,
+            pendingSync = pendingSync
+        )
+    }
+
+    private fun PlayUserState.toEntity(userScope: String, pendingSync: Boolean) = PlayUserStateEntity(
+        userScope = userScope,
+        xp = xp,
+        legacyBaseXp = legacyBaseXp,
+        xpEventsJson = gson.toJson(xpEvents),
+        badgesJson = gson.toJson(badges),
+        badgeDatesJson = gson.toJson(badgeDates),
+        streak = streak,
+        longestStreak = longestStreak,
+        lastActiveDate = lastActiveDate,
+        claimedSessionsJson = gson.toJson(claimedSessions.toList()),
+        updatedAtEpochMs = updatedAtEpochMs,
+        pendingSync = pendingSync
+    )
+
+    companion object {
+        const val LOCAL_SCOPE = "local"
+    }
+}

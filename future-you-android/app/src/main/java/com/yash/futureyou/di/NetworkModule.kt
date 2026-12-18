@@ -7,7 +7,10 @@ import com.yash.futureyou.data.remote.AuthSessionProvider
 import com.yash.futureyou.data.remote.DataStoreAuthSessionManager
 import com.yash.futureyou.data.remote.FutureYouApiService
 import com.yash.futureyou.data.remote.SupabaseAuthApi
+import com.yash.futureyou.data.remote.SupabaseProgressApi
+import com.yash.futureyou.data.repository.ProgressSyncScheduler
 import com.yash.futureyou.data.repository.RecordingSyncScheduler
+import com.yash.futureyou.data.repository.WorkManagerProgressSyncScheduler
 import com.yash.futureyou.data.repository.WorkManagerRecordingSyncScheduler
 import dagger.Binds
 import dagger.Module
@@ -57,6 +60,18 @@ object NetworkModule {
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(SupabaseAuthApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideSupabaseProgressApi(@Named("baseOkHttp") okHttpClient: OkHttpClient): SupabaseProgressApi {
+        val placeholderBase = "https://placeholder.supabase.co/"
+        return Retrofit.Builder()
+            .baseUrl(placeholderBase)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(SupabaseProgressApi::class.java)
     }
 
     @Provides
@@ -112,6 +127,10 @@ abstract class AuthBindingsModule {
     @Binds
     @Singleton
     abstract fun bindRecordingSyncScheduler(impl: WorkManagerRecordingSyncScheduler): RecordingSyncScheduler
+
+    @Binds
+    @Singleton
+    abstract fun bindProgressSyncScheduler(impl: WorkManagerProgressSyncScheduler): ProgressSyncScheduler
 
     @Binds
     @Singleton

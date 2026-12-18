@@ -20,6 +20,8 @@ import { learnLessons } from '@/data/learnLessons'; // the real lesson catalog
 import { flashLessons } from '@/data/flashLessons'; // NEW: our 12 flashcard lessons
 import type { Level } from '@/data/learnTypes'; // NEW: easy / medium / hard type
 import { cn } from '@/lib/utils'; // cn joins class names
+import { supabase } from '@/integrations/supabase/client';
+import { syncLearnProgressWithSupabase } from '@/lib/cloudProgress';
 
 // Saved progress shape written by each lesson on completion.
 interface LessonProgress {
@@ -91,6 +93,20 @@ const Learn = () => { // the page: a function that returns UI
     });
     // Hand the collected map to state so the cards re-render.
     setProgress(next);
+    // Merge safely with Supabase cloud progress when signed in (no-op if migration not yet applied).
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session?.user?.id) return;
+      const merged = await syncLearnProgressWithSupabase(session.user.id, next);
+      if (!merged) return;
+      Object.entries(merged).forEach(([lessonId, value]) => {
+        try {
+          localStorage.setItem(`learn:${lessonId}`, JSON.stringify(value));
+        } catch {
+          // ignore storage quota errors
+        }
+      });
+      setProgress(merged);
+    });
   }, []); // empty list: run once on mount
 
   return ( // what to draw

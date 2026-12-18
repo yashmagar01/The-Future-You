@@ -39,10 +39,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -51,8 +53,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yash.futureyou.BuildConfig
 import com.yash.futureyou.data.remote.EndpointMode
+import com.yash.futureyou.data.remote.GoogleCredentialOutcome
+import com.yash.futureyou.data.remote.GoogleCredentialSignInManager
 import com.yash.futureyou.domain.util.StreakCalculator
+import com.yash.futureyou.presentation.auth.GoogleSignInButton
 import com.yash.futureyou.presentation.components.AnimatedBackground
+import kotlinx.coroutines.launch
 import com.yash.futureyou.presentation.components.AnimatedCard
 import com.yash.futureyou.presentation.components.FutureYouIconButton
 import com.yash.futureyou.presentation.components.FutureYouPrimaryButton
@@ -69,9 +75,13 @@ import com.yash.futureyou.presentation.viewmodel.ProfileViewModel
 fun ProfileScreen(
     onClose: (() -> Unit)? = null,
     onResetOnboarding: () -> Unit = {},
+    onOpenProgress: (() -> Unit)? = null,
+    onOpenAuth: (() -> Unit)? = null,
     viewModel: ProfileViewModel = hiltViewModel()
 ) {
     val palette = FutureYouThemeTokens.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val averageScore by viewModel.averageScore.collectAsStateWithLifecycle()
     val totalRecordings by viewModel.totalRecordings.collectAsStateWithLifecycle()
@@ -83,6 +93,7 @@ fun ProfileScreen(
     val dailyGoalMinutes by viewModel.dailyGoalMinutes.collectAsStateWithLifecycle()
     val authMessage by viewModel.authMessage.collectAsStateWithLifecycle()
     val isSigningIn by viewModel.isSigningIn.collectAsStateWithLifecycle()
+    val isGoogleSigningIn by viewModel.isGoogleSigningIn.collectAsStateWithLifecycle()
 
     var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
@@ -200,6 +211,13 @@ fun ProfileScreen(
                             ProfileStatColumn("Time", StreakCalculator.formatDurationCompact(totalDurationSeconds))
                             ProfileStatColumn("Streak", "${streakStats.currentStreak}d")
                             ProfileStatColumn("Avg", averageScore?.toString() ?: "—")
+                        }
+                        if (onOpenProgress != null) {
+                            Spacer(Modifier.height(4.dp))
+                            FutureYouSecondaryButton(
+                                text = "View full progress & history",
+                                onClick = onOpenProgress
+                            )
                         }
                     }
                 }
@@ -327,24 +345,66 @@ fun ProfileScreen(
                         Text("Cloud sync account", style = MaterialTheme.typography.titleLarge)
                         if (sessionState.isSignedIn) {
                             Text(
-                                text = "Signed in as ${sessionState.email ?: "Authenticated member"}",
+                                text = "Signed in as ${sessionState.displayName ?: sessionState.email ?: "Authenticated member"}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            sessionState.email?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.mutedText
+                                )
+                            }
+                            sessionState.userId?.let { uuid ->
+                                Text(
+                                    text = "Supabase ID: ${uuid.take(8)}…${uuid.takeLast(4)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.mutedText
+                                )
+                            }
                             FutureYouSecondaryButton(
                                 text = "Sign out",
                                 isDestructive = true,
-                                onClick = { viewModel.signOut() }
+                                onClick = { viewModel.signOut(context) }
                             )
                         } else {
                             Text(
                                 text = if (sessionState.sessionExpired) {
-                                    "Your previous session expired. Sign in again to resume uploads and AI coaching."
+                                    "Your previous session expired. Sign in again to resume cloud sync and uploads."
                                 } else {
-                                    "You are not signed in. Recordings stay safe locally, and signing in enables AI analysis and coaching."
+                                    "Sign in with Google or email to sync Learn progress, Play scores, and recording analysis with the website."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (sessionState.sessionExpired) palette.destructive else palette.mutedText
+                            )
+                            GoogleSignInButton(
+                                isLoading = isGoogleSigningIn,
+                                enabled = !isSigningIn && !isGoogleSigningIn,
+                                onClick = {
+                                    scope.launch {
+                                        viewModel.setGoogleSigningIn(true)
+                                        when (val outcome = GoogleCredentialSignInManager.requestGoogleIdToken(context)) {
+                                            is GoogleCredentialOutcome.Success -> {
+                                                viewModel.completeGoogleSignIn(
+                                                    idToken = outcome.idToken,
+                                                    rawNonce = outcome.rawNonce,
+                                                    fallbackDisplayName = outcome.displayName,
+                                                    fallbackAvatarUrl = outcome.avatarUrl
+                                                )
+                                            }
+                                            GoogleCredentialOutcome.Cancelled -> {
+                                                viewModel.reportGoogleOutcomeMessage("Google sign-in was cancelled.")
+                                            }
+                                            is GoogleCredentialOutcome.NotConfigured -> {
+                                                viewModel.reportGoogleOutcomeMessage(outcome.message)
+                                            }
+                                            is GoogleCredentialOutcome.Failure -> {
+                                                viewModel.reportGoogleOutcomeMessage(outcome.message)
+                                            }
+                                        }
+                                    }
+                                }
                             )
                             OutlinedTextField(
                                 value = emailInput,
@@ -364,10 +424,16 @@ fun ProfileScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             FutureYouPrimaryButton(
-                                text = if (isSigningIn) "Signing in..." else "Sign in for AI analysis",
-                                enabled = !isSigningIn && emailInput.isNotBlank() && passwordInput.isNotBlank(),
+                                text = if (isSigningIn) "Signing in..." else "Sign in with email",
+                                enabled = !isSigningIn && !isGoogleSigningIn && emailInput.isNotBlank() && passwordInput.isNotBlank(),
                                 onClick = { viewModel.signIn(emailInput, passwordInput) }
                             )
+                            if (onOpenAuth != null) {
+                                FutureYouSecondaryButton(
+                                    text = "Open full sign-in screen",
+                                    onClick = onOpenAuth
+                                )
+                            }
                         }
                         if (!authMessage.isNullOrBlank()) {
                             Text(

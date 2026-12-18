@@ -9,20 +9,33 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.yash.futureyou.data.local.converter.DateConverter
 import com.yash.futureyou.data.local.converter.ListConverter
+import com.yash.futureyou.data.local.dao.ProgressDao
 import com.yash.futureyou.data.local.dao.RecordingDao
 import com.yash.futureyou.data.local.dao.UserProfileDao
+import com.yash.futureyou.data.local.entity.LearnProgressEntity
+import com.yash.futureyou.data.local.entity.PendingPlayScoreEntity
+import com.yash.futureyou.data.local.entity.PlayLevelProgressEntity
+import com.yash.futureyou.data.local.entity.PlayUserStateEntity
 import com.yash.futureyou.data.local.entity.Recording
 import com.yash.futureyou.data.local.entity.UserProfile
 
 @Database(
-    entities = [Recording::class, UserProfile::class],
-    version = 2,
+    entities = [
+        Recording::class,
+        UserProfile::class,
+        LearnProgressEntity::class,
+        PlayLevelProgressEntity::class,
+        PlayUserStateEntity::class,
+        PendingPlayScoreEntity::class
+    ],
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(DateConverter::class, ListConverter::class)
 abstract class FutureYouDatabase : RoomDatabase() {
     abstract fun recordingDao(): RecordingDao
     abstract fun userProfileDao(): UserProfileDao
+    abstract fun progressDao(): ProgressDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -85,6 +98,81 @@ abstract class FutureYouDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `learn_progress` (
+                        `userScope` TEXT NOT NULL,
+                        `lessonId` TEXT NOT NULL,
+                        `done` INTEGER NOT NULL,
+                        `stars` INTEGER NOT NULL,
+                        `xp` INTEGER NOT NULL,
+                        `currentCardIndex` INTEGER NOT NULL,
+                        `completedAt` TEXT,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        `pendingSync` INTEGER NOT NULL,
+                        PRIMARY KEY(`userScope`, `lessonId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `play_level_progress` (
+                        `userScope` TEXT NOT NULL,
+                        `levelId` TEXT NOT NULL,
+                        `bestScore` INTEGER NOT NULL,
+                        `stars` INTEGER NOT NULL,
+                        `attempts` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `completedAt` TEXT,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        `pendingSync` INTEGER NOT NULL,
+                        PRIMARY KEY(`userScope`, `levelId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `play_user_state` (
+                        `userScope` TEXT NOT NULL,
+                        `xp` INTEGER NOT NULL,
+                        `legacyBaseXp` INTEGER NOT NULL,
+                        `xpEventsJson` TEXT NOT NULL,
+                        `badgesJson` TEXT NOT NULL,
+                        `badgeDatesJson` TEXT NOT NULL,
+                        `streak` INTEGER NOT NULL,
+                        `longestStreak` INTEGER NOT NULL,
+                        `lastActiveDate` TEXT,
+                        `claimedSessionsJson` TEXT NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        `pendingSync` INTEGER NOT NULL,
+                        PRIMARY KEY(`userScope`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_play_score_sync` (
+                        `sessionId` TEXT NOT NULL,
+                        `userScope` TEXT NOT NULL,
+                        `levelId` TEXT NOT NULL,
+                        `levelNumber` INTEGER NOT NULL,
+                        `score` INTEGER NOT NULL,
+                        `stars` INTEGER NOT NULL,
+                        `xp` INTEGER NOT NULL,
+                        `displayName` TEXT,
+                        `attempts` INTEGER NOT NULL,
+                        `lastError` TEXT,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `synced` INTEGER NOT NULL,
+                        PRIMARY KEY(`sessionId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: FutureYouDatabase? = null
 
@@ -95,7 +183,7 @@ abstract class FutureYouDatabase : RoomDatabase() {
                     FutureYouDatabase::class.java,
                     "futureyou.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

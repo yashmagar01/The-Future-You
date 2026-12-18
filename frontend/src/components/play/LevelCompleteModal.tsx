@@ -3,7 +3,7 @@ import confetti from 'canvas-confetti';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Award, ArrowRight, RotateCcw, Star, Trophy, Zap } from 'lucide-react';
-import type { LevelResult } from '@/contexts/PlayContext';
+import { usePlay, type LevelResult } from '@/contexts/PlayContext';
 import { findBadge, PLAY_LEVELS, type GamificationBadge } from '@/data/playLevels';
 import { analytics } from '@/lib/analytics';
 import { api } from '@/lib/api';
@@ -20,6 +20,7 @@ interface LevelCompleteModalProps {
 
 export function LevelCompleteModal({ open, result, onClose, onPlayAgain, onNextLevel }: LevelCompleteModalProps) {
   const { user } = useAuth();
+  const { xpBreakdown } = usePlay();
   const [certificateOpen, setCertificateOpen] = useState(false);
   const [leaderboard, setLeaderboard] = useState<Array<{ user_id: string; name?: string; score: number; stars: number; xp: number; recorded_at?: string; demo?: boolean }>>([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
@@ -173,6 +174,9 @@ export function LevelCompleteModal({ open, result, onClose, onPlayAgain, onNextL
                     <span className="inline-flex items-center gap-1">
                       <Zap className="h-4 w-4 text-amber-500" />
                       +{result.xpEarned} XP
+                      <span className="text-[11px] font-normal text-muted-foreground">
+                        {xpBreakdown.pendingSubmissionsCount > 0 ? '(pending sync)' : '(unverified score)'}
+                      </span>
                     </span>
                     {leaderboardLoading ? (
                       <span className="text-muted-foreground">Ranking…</span>

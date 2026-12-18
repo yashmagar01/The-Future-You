@@ -290,4 +290,67 @@ class SharedScoringVectorsTest {
         // Level 18 xpReward (160) * 7-day streak (1.2) = 192.
         assertEquals(192, questDone.result.xpEarned)
     }
+
+    @Test
+    fun enforcesXpTrustBreakdownAccountingInvariantsAcrossAllScenarios() {
+        fun assertInvariants(b: PlayScoring.XpTrustBreakdown, expectedTotal: Int) {
+            assertEquals(expectedTotal, b.totalDisplayXp)
+            assertEquals(b.totalDisplayXp, b.historicalXp + b.clientRecordedXp + b.pendingOfflineXp)
+            if (b.serverSummaryStatus == PlayScoring.ServerSummaryStatus.LOADED) {
+                assertNotNull(b.serverDerivedXp)
+                assertTrue(b.verifiedXp <= b.serverDerivedXp!!)
+                assertEquals(b.serverDerivedXp, b.verifiedXp + b.unverifiedServerDerivedXp!!)
+            } else {
+                assertEquals(null, b.serverDerivedXp)
+                assertEquals(null, b.unverifiedServerDerivedXp)
+                assertEquals(0, b.verifiedXp)
+            }
+        }
+
+        // 1. Historical XP + no server ledger
+        val hist = PlayScoring.computeXpTrustBreakdown(
+            userState = PlayUserState(xp = 120, legacyBaseXp = 120, xpEvents = emptyMap()),
+            pendingSubmissions = emptyList(),
+            serverDerivedXp = null,
+            verifiedXp = 0,
+            serverSummaryStatus = PlayScoring.ServerSummaryStatus.IDLE
+        )
+        assertInvariants(hist, 120)
+        assertEquals(120, hist.historicalXp)
+
+        // 2. Pending offline XP (48 with streak vs 40 canonical estimate), then accepted -> pendingOfflineXp drops to 0
+        val pending = PlayScoring.computeXpTrustBreakdown(
+            userState = PlayUserState(xp = 48, xpEvents = mapOf("sess-1" to 48)),
+            pendingSubmissions = listOf("sess-1" to 40),
+            serverDerivedXp = null,
+            verifiedXp = 0,
+            serverSummaryStatus = PlayScoring.ServerSummaryStatus.UNAVAILABLE
+        )
+        assertInvariants(pending, 48)
+        assertEquals(48, pending.pendingOfflineXp)
+        assertEquals(0, pending.clientRecordedXp)
+
+        val accepted = PlayScoring.computeXpTrustBreakdown(
+            userState = PlayUserState(xp = 48, xpEvents = mapOf("sess-1" to 48)),
+            pendingSubmissions = emptyList(),
+            serverDerivedXp = 40,
+            verifiedXp = 0,
+            serverSummaryStatus = PlayScoring.ServerSummaryStatus.LOADED
+        )
+        assertInvariants(accepted, 48)
+        assertEquals(0, accepted.pendingOfflineXp)
+        assertEquals(48, accepted.clientRecordedXp)
+        assertEquals(40, accepted.serverDerivedXp)
+
+        // 3. Error / unavailable never expose stale server totals
+        val errored = PlayScoring.computeXpTrustBreakdown(
+            userState = PlayUserState(xp = 140, legacyBaseXp = 100, xpEvents = mapOf("sess-1" to 40)),
+            pendingSubmissions = emptyList(),
+            serverDerivedXp = 40,
+            verifiedXp = 40,
+            serverSummaryStatus = PlayScoring.ServerSummaryStatus.ERROR
+        )
+        assertInvariants(errored, 140)
+        assertEquals(0, errored.verifiedXp)
+    }
 }

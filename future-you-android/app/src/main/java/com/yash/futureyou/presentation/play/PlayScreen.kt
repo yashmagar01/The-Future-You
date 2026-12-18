@@ -96,6 +96,7 @@ fun PlayScreen(
     val userState by viewModel.userState.collectAsStateWithLifecycle()
     val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
     val pendingScoreCount by viewModel.pendingScoreCount.collectAsStateWithLifecycle()
+    val xpBreakdown by viewModel.xpTrustBreakdown.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     val leaderboard by viewModel.leaderboard.collectAsStateWithLifecycle()
     val leaderboardLoading by viewModel.leaderboardLoading.collectAsStateWithLifecycle()
@@ -284,6 +285,68 @@ fun PlayScreen(
                             icon = { Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = palette.info, modifier = Modifier.size(16.dp)) },
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                }
+
+                // Auditable XP & verification breakdown
+                item(key = "xp_trust_breakdown") {
+                    val serverLabel = when (xpBreakdown.serverSummaryStatus) {
+                        PlayScoring.ServerSummaryStatus.LOADED -> "${xpBreakdown.serverDerivedXp ?: 0} XP"
+                        PlayScoring.ServerSummaryStatus.UNAVAILABLE -> "Unavailable"
+                        PlayScoring.ServerSummaryStatus.ERROR -> "Sync error"
+                        PlayScoring.ServerSummaryStatus.IDLE -> if (sessionState.isSignedIn) "Checking..." else "Sign in to view"
+                    }
+                    AnimatedCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "XP Breakdown & Verification",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Local XP updates offline right away; server XP reflects canonical rewards recorded from submitted scores.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.mutedText
+                            )
+                            XpBreakdownRow(
+                                label = "Historical XP",
+                                value = "${xpBreakdown.historicalXp} XP",
+                                detail = "Imported pre-ledger progress (offline)"
+                            )
+                            XpBreakdownRow(
+                                label = "Local & Streak XP",
+                                value = "${xpBreakdown.clientRecordedXp} XP",
+                                detail = "Synced plays, reflections & streak bonuses"
+                            )
+                            XpBreakdownRow(
+                                label = "Pending Offline XP",
+                                value = "${xpBreakdown.pendingOfflineXp} XP",
+                                detail = if (xpBreakdown.pendingSubmissionsCount > 0) {
+                                    "${xpBreakdown.pendingSubmissionsCount} queued submission${if (xpBreakdown.pendingSubmissionsCount == 1) "" else "s"} waiting for sync"
+                                } else {
+                                    "All local play scores acknowledged"
+                                }
+                            )
+                            XpBreakdownRow(
+                                label = "Server-derived XP",
+                                value = serverLabel,
+                                detail = "Canonical level rewards in server ledger (unverified scores)"
+                            )
+                            XpBreakdownRow(
+                                label = "Verified XP",
+                                value = "${xpBreakdown.verifiedXp} XP",
+                                detail = if (xpBreakdown.verifiedXp == 0) {
+                                    "Requires server-side gameplay telemetry verification"
+                                } else {
+                                    "Independently verified by server"
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -494,6 +557,39 @@ fun PlayScreen(
                     .padding(bottom = bottomNavClearance)
             )
         }
+    }
+}
+
+@Composable
+private fun XpBreakdownRow(
+    label: String,
+    value: String,
+    detail: String
+) {
+    val palette = FutureYouThemeTokens.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.mutedText
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = value,
+            style = NumericTextStyles.Caption.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

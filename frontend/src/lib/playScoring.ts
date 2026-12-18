@@ -164,6 +164,122 @@ export const isZeroFillerEligible = (
   minScore: number = sharedMilestoneBadges.zeroFillersMinScore
 ): boolean => typeof score === 'number' && Number.isFinite(score) && clampScore(score) >= minScore;
 
+export type ServerSummaryStatus = 'idle' | 'loaded' | 'unavailable' | 'error';
+
+export interface XpTrustBreakdown {
+  /** Total progression XP displayed locally (strict identity: historicalXp + clientRecordedXp + pendingOfflineXp). */
+  totalDisplayXp: number;
+  /** Pre-ledger / imported XP (never verified server-side). */
+  historicalXp: number;
+  /** Local session XP (reflections, streaks, confirmed client plays) not in the pending score queue. */
+  clientRecordedXp: number;
+  /** Portion of local session XP linked to unconfirmed pending score submissions. */
+  pendingOfflineXp: number;
+  /** Sum of canonical XP estimates for pending queue entries not yet mapped in xpEvents. */
+  pendingSubmissionEstimatedXp: number;
+  /** Number of play score submissions still waiting to be accepted by the server. */
+  pendingSubmissionsCount: number;
+  /** Whether local pending queue storage is durably persisted. */
+  durablePersistenceOk: boolean;
+  /** Storage failure message if local queue persistence failed. */
+  queuePersistenceError: string | null;
+  /** Cumulative XP recorded in the tamper-resistant server reward ledger (null if unavailable/error/signed-out). */
+  serverDerivedXp: number | null;
+  /** Portion of serverDerivedXp that is unverified (telemetry not independently verified). */
+  unverifiedServerDerivedXp: number | null;
+  /** Independently verified XP (always <= serverDerivedXp when loaded; 0 without server telemetry verification). */
+  verifiedXp: number;
+  serverSummaryStatus: ServerSummaryStatus;
+}
+
+/**
+ * Auditable XP accounting model separating client-writable local progression from the
+ * tamper-resistant server reward ledger.
+ * Invariant 1 (Local): historicalXp + clientRecordedXp + pendingOfflineXp === totalDisplayXp.
+ * Invariant 2 (Server): when loaded, verifiedXp + unverifiedServerDerivedXp === serverDerivedXp.
+ */
+export const computeXpTrustBreakdown = (opts: {
+  totalLocalXp: number;
+  legacyBaseXp: number;
+  xpEvents: Record<string, number>;
+  pendingSubmissions: ReadonlyArray<{ sessionId: string; xp: number }>;
+  serverDerivedXp: number | null;
+  verifiedXp: number;
+  serverSummaryStatus: ServerSummaryStatus;
+  durablePersistenceOk?: boolean;
+  queuePersistenceError?: string | null;
+}): XpTrustBreakdown => {
+  const safeTotal = Number.isFinite(opts.totalLocalXp) ? Math.max(0, Math.round(opts.totalLocalXp)) : 0;
+  const safeLegacy = Number.isFinite(opts.legacyBaseXp) ? Math.max(0, Math.round(opts.legacyBaseXp)) : 0;
+
+  let trackedEventsSum = 0;
+  const cleanEvents: Record<string, number> = {};
+  for (const [k, v] of Object.entries(opts.xpEvents ?? {})) {
+    const cleanVal = Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0;
+    if (cleanVal > 0) {
+      cleanEvents[k] = cleanVal;
+      trackedEventsSum += cleanVal;
+    }
+  }
+
+  // Clamp tracked events if local total is unexpectedly lower, preserving exact additive sum.
+  const effectiveTracked = Math.min(safeTotal, trackedEventsSum);
+  const historicalXp = Math.max(safeLegacy, safeTotal - effectiveTracked) > safeTotal
+    ? safeTotal
+    : safeTotal - effectiveTracked;
+
+  const uniquePendingIds = new Set<string>();
+  const uniquePendingItems: Array<{ sessionId: string; xp: number }> = [];
+  for (const item of opts.pendingSubmissions ?? []) {
+    if (item.sessionId && !uniquePendingIds.has(item.sessionId)) {
+      uniquePendingIds.add(item.sessionId);
+      uniquePendingItems.push(item);
+    }
+  }
+
+  let pendingInTracked = 0;
+  let pendingSubmissionEstimatedXp = 0;
+  for (const item of uniquePendingItems) {
+    const ev = cleanEvents[item.sessionId] ?? 0;
+    pendingInTracked += ev;
+    const est = Number.isFinite(item.xp) ? Math.max(0, Math.round(item.xp)) : 0;
+    pendingSubmissionEstimatedXp += ev > 0 ? ev : est;
+  }
+
+  const pendingOfflineXp = Math.min(effectiveTracked, pendingInTracked);
+  const clientRecordedXp = Math.max(0, effectiveTracked - pendingOfflineXp);
+
+  const serverLoaded =
+    opts.serverSummaryStatus === 'loaded' &&
+    typeof opts.serverDerivedXp === 'number' &&
+    Number.isFinite(opts.serverDerivedXp);
+  const cleanServerXp = serverLoaded ? Math.max(0, Math.round(opts.serverDerivedXp!)) : null;
+  const cleanVerified =
+    cleanServerXp === null
+      ? 0
+      : Math.min(
+          cleanServerXp,
+          Number.isFinite(opts.verifiedXp) ? Math.max(0, Math.round(opts.verifiedXp)) : 0
+        );
+  const unverifiedServerDerivedXp =
+    cleanServerXp === null ? null : Math.max(0, cleanServerXp - cleanVerified);
+
+  return {
+    totalDisplayXp: safeTotal,
+    historicalXp,
+    clientRecordedXp,
+    pendingOfflineXp,
+    pendingSubmissionEstimatedXp,
+    pendingSubmissionsCount: uniquePendingItems.length,
+    durablePersistenceOk: opts.durablePersistenceOk ?? true,
+    queuePersistenceError: opts.queuePersistenceError ?? null,
+    serverDerivedXp: cleanServerXp,
+    unverifiedServerDerivedXp,
+    verifiedXp: cleanVerified,
+    serverSummaryStatus: opts.serverSummaryStatus,
+  };
+};
+
 export const takeFileExtension = (mimeType: string): string => {
   const type = mimeType.toLowerCase();
   if (type.includes('mp4')) return 'mp4';

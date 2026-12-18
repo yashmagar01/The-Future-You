@@ -256,9 +256,10 @@ class PlayScoreSyncTest {
                 legacyBaseXp = 0,
                 xpEvents = mapOf("play-offline-1" to 40)
             ),
+            pendingSubmissions = emptyList(),
             serverDerivedXp = repo.serverRewardSummary.value?.serverDerivedXp,
             verifiedXp = repo.serverRewardSummary.value?.verifiedXp ?: 0,
-            pendingSubmissionsCount = dao.getPendingScores("user-uuid-123").size
+            serverSummaryStatus = PlayScoring.ServerSummaryStatus.LOADED
         )
         assertEquals(40, breakdown.serverDerivedXp)
         assertEquals(0, breakdown.verifiedXp)
@@ -269,6 +270,76 @@ class PlayScoreSyncTest {
         val board = repo.fetchLeaderboard("level-calm-grounded").getOrThrow()
         assertEquals(1, board.size)
         assertEquals("user-uuid-123", board.single().userId)
+    }
+
+    @Test
+    fun clearsServerRewardSummaryOnAccountSwitchAndRejectsMismatchedUserOrFailure() = runTest {
+        val dao = FakeProgressDao()
+        val sessionFlow = MutableStateFlow(
+            AuthSessionState(
+                accessToken = "jwt",
+                refreshToken = "refresh",
+                expiresAtEpochMs = Long.MAX_VALUE,
+                userId = "user-a",
+                displayName = "Alice"
+            )
+        )
+        val auth = object : AuthSessionProvider {
+            override val sessionState = sessionFlow
+            override val endpointMode = MutableStateFlow(EndpointMode.DEFAULT)
+            override suspend fun getValidAccessToken(forceRefresh: Boolean) = "jwt"
+            override suspend fun signIn(email: String, password: String) = Result.success(sessionFlow.value)
+            override suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String) = Result.success(sessionFlow.value)
+            override suspend fun signOut() { sessionFlow.value = AuthSessionState() }
+            override suspend fun setEndpointMode(mode: EndpointMode) {}
+            override fun getActiveBaseUrl() = "https://api.example.test/"
+        }
+
+        var summaryMode = "user-a-ok"
+        val api = buildTestApi { req ->
+            if (req.url.encodedPath == "/api/play/rewards/summary") {
+                when (summaryMode) {
+                    "user-a-ok" -> jsonResponse(req, 200, """{"userId":"user-a","serverDerivedXp":80,"verifiedXp":0,"entriesCount":2,"clientStateAuthoritative":false,"trustModel":"server_ledger_canonical_unverified_scores"}""")
+                    "mismatched-owner" -> jsonResponse(req, 200, """{"userId":"user-a","serverDerivedXp":80,"verifiedXp":0,"entriesCount":2,"clientStateAuthoritative":false,"trustModel":"server_ledger_canonical_unverified_scores"}""")
+                    "unavailable" -> jsonResponse(req, 503, """{"error":"unavailable"}""")
+                    else -> jsonResponse(req, 500, """{"error":"server error"}""")
+                }
+            } else {
+                jsonResponse(req, 200, """{}""")
+            }
+        }
+        val repo = ProgressSyncRepository(
+            progressDao = dao,
+            apiService = api,
+            supabaseProgressApi = EmptySupabaseProgressApi(),
+            authSessionProvider = auth,
+            syncScheduler = null,
+            supabaseUrl = "",
+            supabaseAnonKey = ""
+        )
+
+        assertTrue(repo.syncAllPending())
+        assertEquals(80, repo.serverRewardSummary.value?.serverDerivedXp)
+        assertEquals(ServerRewardSummaryStatus.LOADED, repo.serverSummaryStatus.value)
+
+        // Switch to user-b while server erroneously returns user-a summary: must reject and clear stale summary.
+        sessionFlow.value = AuthSessionState(
+            accessToken = "jwt",
+            refreshToken = "refresh",
+            expiresAtEpochMs = Long.MAX_VALUE,
+            userId = "user-b",
+            displayName = "Bob"
+        )
+        summaryMode = "mismatched-owner"
+        repo.syncAllPending()
+        assertEquals(null, repo.serverRewardSummary.value)
+        assertEquals(ServerRewardSummaryStatus.ERROR, repo.serverSummaryStatus.value)
+
+        // 503 marks UNAVAILABLE with null summary (never misleading 0).
+        summaryMode = "unavailable"
+        repo.syncAllPending()
+        assertEquals(null, repo.serverRewardSummary.value)
+        assertEquals(ServerRewardSummaryStatus.UNAVAILABLE, repo.serverSummaryStatus.value)
     }
 
     @Test

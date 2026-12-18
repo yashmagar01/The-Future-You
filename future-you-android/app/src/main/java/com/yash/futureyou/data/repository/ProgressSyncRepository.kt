@@ -31,10 +31,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import retrofit2.Response
@@ -103,9 +105,19 @@ class ProgressSyncRepository internal constructor(
     private val _serverSummaryStatus = MutableStateFlow(ServerRewardSummaryStatus.IDLE)
     val serverSummaryStatus: StateFlow<ServerRewardSummaryStatus> = _serverSummaryStatus
 
+    @Volatile
+    private var serverSummaryOwnerScope: String? = null
+
     val activeScope: Flow<String> = authSessionProvider.sessionState
         .map { state -> if (state.isSignedIn && !state.userId.isNullOrBlank()) state.userId else LOCAL_SCOPE }
         .distinctUntilChanged()
+        .onEach { nextScope ->
+            if (serverSummaryOwnerScope != nextScope) {
+                serverSummaryOwnerScope = nextScope
+                _serverRewardSummary.value = null
+                _serverSummaryStatus.value = ServerRewardSummaryStatus.IDLE
+            }
+        }
 
     val learnProgress: Flow<Map<String, LearnLessonProgress>> = activeScope.flatMapLatest { scope ->
         progressDao.observeLearnProgress(scope).map { entities ->
@@ -127,6 +139,32 @@ class ProgressSyncRepository internal constructor(
 
     val pendingScoreCount: Flow<Int> = activeScope.flatMapLatest { scope ->
         progressDao.observePendingScoreCount(scope)
+    }
+
+    val xpTrustBreakdown: Flow<PlayScoring.XpTrustBreakdown> = combine(
+        activeScope,
+        playUserState,
+        pendingScoreCount,
+        serverRewardSummary,
+        serverSummaryStatus
+    ) { scope, userState, pendingCount, summary, status ->
+        val pendingItems = progressDao.getPendingScores(scope).map { it.sessionId to it.xp }
+        val scopedSummary = summary?.takeIf { it.userId == scope }
+        val effectiveStatus = when {
+            scope == LOCAL_SCOPE -> PlayScoring.ServerSummaryStatus.IDLE
+            summary != null && summary.userId != scope -> PlayScoring.ServerSummaryStatus.IDLE
+            status == ServerRewardSummaryStatus.LOADED -> PlayScoring.ServerSummaryStatus.LOADED
+            status == ServerRewardSummaryStatus.UNAVAILABLE -> PlayScoring.ServerSummaryStatus.UNAVAILABLE
+            status == ServerRewardSummaryStatus.ERROR -> PlayScoring.ServerSummaryStatus.ERROR
+            else -> PlayScoring.ServerSummaryStatus.IDLE
+        }
+        PlayScoring.computeXpTrustBreakdown(
+            userState = userState,
+            pendingSubmissions = if (pendingItems.isNotEmpty()) pendingItems else List(pendingCount) { "pending-$it" to 0 },
+            serverDerivedXp = scopedSummary?.serverDerivedXp,
+            verifiedXp = scopedSummary?.verifiedXp ?: 0,
+            serverSummaryStatus = effectiveStatus
+        )
     }
 
     private suspend fun currentScope(): String {
@@ -395,30 +433,50 @@ class ProgressSyncRepository internal constructor(
             }
         }
 
-        // 3. Refresh authoritative server-derived reward summary (never marks unverified scores verified).
+        // 3. Refresh authoritative server-derived reward summary strictly for the signed-in userId.
         if (!authExpired) {
+            if (serverSummaryOwnerScope != userId) {
+                serverSummaryOwnerScope = userId
+                _serverRewardSummary.value = null
+            }
             try {
                 val summaryResp = executeWithAuthRefresh { bearer ->
                     apiService.getPlayRewardsSummary(bearer)
                 }
-                when {
-                    summaryResp.isSuccessful && summaryResp.body() != null -> {
-                        _serverRewardSummary.value = summaryResp.body()
-                        _serverSummaryStatus.value = ServerRewardSummaryStatus.LOADED
-                    }
-                    summaryResp.code() == 503 -> {
-                        _serverRewardSummary.value = null
-                        _serverSummaryStatus.value = ServerRewardSummaryStatus.UNAVAILABLE
-                    }
-                    else -> {
-                        _serverSummaryStatus.value = ServerRewardSummaryStatus.ERROR
+                val currentSession = authSessionProvider.sessionState.first()
+                val stillSameUser = currentSession.isSignedIn && currentSession.userId == userId
+                if (stillSameUser) {
+                    val body = summaryResp.body()
+                    val validBody = body != null &&
+                        body.userId == userId &&
+                        body.serverDerivedXp >= 0 &&
+                        body.verifiedXp >= 0
+                    when {
+                        summaryResp.isSuccessful && validBody -> {
+                            _serverRewardSummary.value = body
+                            _serverSummaryStatus.value = ServerRewardSummaryStatus.LOADED
+                        }
+                        summaryResp.code() == 503 -> {
+                            _serverRewardSummary.value = null
+                            _serverSummaryStatus.value = ServerRewardSummaryStatus.UNAVAILABLE
+                        }
+                        else -> {
+                            _serverRewardSummary.value = null
+                            _serverSummaryStatus.value = ServerRewardSummaryStatus.ERROR
+                        }
                     }
                 }
             } catch (_: AuthExpiredException) {
+                _serverRewardSummary.value = null
+                _serverSummaryStatus.value = ServerRewardSummaryStatus.ERROR
                 authExpired = true
                 allOk = false
             } catch (_: Exception) {
-                _serverSummaryStatus.value = ServerRewardSummaryStatus.ERROR
+                val currentSession = authSessionProvider.sessionState.first()
+                if (currentSession.isSignedIn && currentSession.userId == userId) {
+                    _serverRewardSummary.value = null
+                    _serverSummaryStatus.value = ServerRewardSummaryStatus.ERROR
+                }
             }
         }
 

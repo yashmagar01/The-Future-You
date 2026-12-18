@@ -58,6 +58,19 @@ class PlayViewModel @Inject constructor(
             initialValue = 0
         )
 
+    val xpTrustBreakdown: StateFlow<PlayScoring.XpTrustBreakdown> =
+        progressSyncRepository.xpTrustBreakdown.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = PlayScoring.computeXpTrustBreakdown(
+                userState = PlayUserState(),
+                pendingSubmissions = emptyList(),
+                serverDerivedXp = null,
+                verifiedXp = 0,
+                serverSummaryStatus = PlayScoring.ServerSummaryStatus.IDLE
+            )
+        )
+
     val syncStatus: StateFlow<ProgressSyncStatus> = progressSyncRepository.syncStatus
 
     private val _lastResult = MutableStateFlow<LevelResult?>(null)

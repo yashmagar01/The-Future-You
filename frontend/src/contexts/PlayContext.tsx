@@ -23,7 +23,10 @@ import {
   clampScore,
   computeDailyReflectionXp,
   computeReplayXp,
+  computeXpTrustBreakdown,
   isZeroFillerEligible,
+  type ServerSummaryStatus,
+  type XpTrustBreakdown,
 } from '@/lib/playScoring';
 import { sharedMilestoneBadges } from '@/lib/shared-content';
 import { syncPlayStateWithSupabase } from '@/lib/cloudProgress';
@@ -36,20 +39,13 @@ import {
 import { api } from '@/lib/api';
 import { supabase } from '@/integrations/supabase/client';
 
-export interface XpTrustBreakdown {
-  totalDisplayXp: number;
-  historicalXp: number;
-  pendingOfflineXp: number;
-  serverDerivedXp: number | null;
-  verifiedXp: number;
-  pendingSubmissionsCount: number;
-  serverSummaryStatus: 'idle' | 'loaded' | 'unavailable' | 'error';
-}
+export type { ServerSummaryStatus, XpTrustBreakdown };
 
 export interface ScoreSubmissionOutcome {
   synced: boolean;
   pending: boolean;
   sessionId: string;
+  durablePersistenceOk: boolean;
   error?: string;
 }
 
@@ -234,8 +230,11 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
   const [lastResult, setLastResult] = useState<LevelResult | null>(null);
   const [serverDerivedXp, setServerDerivedXp] = useState<number | null>(null);
   const [verifiedXp, setVerifiedXp] = useState<number>(0);
-  const [serverSummaryStatus, setServerSummaryStatus] = useState<'idle' | 'loaded' | 'unavailable' | 'error'>('idle');
+  const [serverSummaryStatus, setServerSummaryStatus] = useState<ServerSummaryStatus>('idle');
   const [pendingSubmissionsCount, setPendingSubmissionsCount] = useState<number>(0);
+  const [durablePersistenceOk, setDurablePersistenceOk] = useState<boolean>(true);
+  const [queuePersistenceError, setQueuePersistenceError] = useState<string | null>(null);
+  const [xpStateVersion, setXpStateVersion] = useState<number>(0);
 
   // Refs keep sequential awards in one render accurate (state updates are async).
   const progressRef = useRef(progress);
@@ -259,23 +258,32 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
   const playerLevel = useMemo(() => calculatePlayerLevel(xp), [xp]);
   const streakMultiplier = getStreakMultiplier(streak);
   const xpBreakdown = useMemo<XpTrustBreakdown>(() => {
-    const historicalXp = Math.max(0, legacyBaseXpRef.current);
-    const localEventsSum = Object.values(xpEventsRef.current).reduce((sum, v) => sum + v, 0);
-    const serverXp = serverDerivedXp;
-    const pendingOfflineXp =
-      serverXp === null
-        ? Math.max(0, xp - historicalXp)
-        : Math.max(0, localEventsSum - Math.max(0, serverXp));
-    return {
-      totalDisplayXp: Math.max(0, xp, serverXp ?? 0),
-      historicalXp,
-      pendingOfflineXp,
-      serverDerivedXp: serverXp,
-      verifiedXp: Math.max(0, verifiedXp),
-      pendingSubmissionsCount,
+    void xpStateVersion;
+    const uid = authedUserIdRef.current ?? readStorage(OWNER_USER_ID_KEY) ?? '';
+    const pendingItems = uid
+      ? getPendingScoresForUser(uid).map((item) => ({ sessionId: item.sessionId, xp: item.xp }))
+      : [];
+    return computeXpTrustBreakdown({
+      totalLocalXp: xp,
+      legacyBaseXp: legacyBaseXpRef.current,
+      xpEvents: xpEventsRef.current,
+      pendingSubmissions: pendingItems,
+      serverDerivedXp,
+      verifiedXp,
       serverSummaryStatus,
-    };
-  }, [xp, serverDerivedXp, verifiedXp, pendingSubmissionsCount, serverSummaryStatus]);
+      durablePersistenceOk,
+      queuePersistenceError,
+    });
+  }, [
+    xp,
+    xpStateVersion,
+    serverDerivedXp,
+    verifiedXp,
+    pendingSubmissionsCount,
+    serverSummaryStatus,
+    durablePersistenceOk,
+    queuePersistenceError,
+  ]);
 
   useEffect(() => {
     writeStorage(STORAGE_KEY, JSON.stringify(progress));
@@ -337,7 +345,10 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
     setServerDerivedXp(null);
     setVerifiedXp(0);
     setServerSummaryStatus('idle');
+    setDurablePersistenceOk(true);
+    setQueuePersistenceError(null);
     setPendingSubmissionsCount(getPendingScoresForUser(nextUserId).length);
+    setXpStateVersion((v) => v + 1);
     pendingCloudSyncRef.current = false;
     writeStorage(OWNER_USER_ID_KEY, nextUserId);
   }, []);
@@ -352,11 +363,27 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
         setServerSummaryStatus('unavailable');
         return;
       }
-      setServerDerivedXp(Math.max(0, Number(res.summary.serverDerivedXp) || 0));
-      setVerifiedXp(Math.max(0, Number(res.summary.verifiedXp) || 0));
+      if (res.summary.userId && res.summary.userId !== userId) {
+        setServerDerivedXp(null);
+        setVerifiedXp(0);
+        setServerSummaryStatus('error');
+        return;
+      }
+      const nextServerXp = Number(res.summary.serverDerivedXp);
+      const nextVerifiedXp = Number(res.summary.verifiedXp);
+      if (!Number.isFinite(nextServerXp) || nextServerXp < 0 || !Number.isFinite(nextVerifiedXp) || nextVerifiedXp < 0) {
+        setServerDerivedXp(null);
+        setVerifiedXp(0);
+        setServerSummaryStatus('error');
+        return;
+      }
+      setServerDerivedXp(Math.round(nextServerXp));
+      setVerifiedXp(Math.min(Math.round(nextServerXp), Math.round(nextVerifiedXp)));
       setServerSummaryStatus('loaded');
     } catch {
       if (authedUserIdRef.current !== userId) return;
+      setServerDerivedXp(null);
+      setVerifiedXp(0);
       setServerSummaryStatus('error');
     }
   }, []);
@@ -382,16 +409,28 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
             sessionId: item.sessionId,
             displayName: item.displayName,
           });
-          removePendingScore(userId, item.sessionId);
+          const rmRes = removePendingScore(userId, item.sessionId);
+          if (rmRes.ok) {
+            setDurablePersistenceOk(true);
+            setQueuePersistenceError(null);
+          } else {
+            setDurablePersistenceOk(false);
+            setQueuePersistenceError(rmRes.error ?? 'Could not update offline score queue.');
+          }
           flushed += 1;
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Score sync failed';
-          markPendingScoreError(userId, item.sessionId, message);
+          const markRes = markPendingScoreError(userId, item.sessionId, message);
+          if (!markRes.ok) {
+            setDurablePersistenceOk(false);
+            setQueuePersistenceError(markRes.error ?? 'Could not save retry state.');
+          }
         }
       }
       const remaining = getPendingScoresForUser(userId).length;
       if (authedUserIdRef.current === userId) {
         setPendingSubmissionsCount(remaining);
+        setXpStateVersion((v) => v + 1);
         if (flushed > 0) {
           void refreshServerRewardSummary(userId);
         }
@@ -411,25 +450,66 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       xp: number;
       displayName?: string;
     }): Promise<ScoreSubmissionOutcome> => {
-      enqueuePendingScore(submission);
+      const enqueueRes = enqueuePendingScore(submission);
+      if (enqueueRes.ok) {
+        if (authedUserIdRef.current === submission.userId) {
+          setDurablePersistenceOk(true);
+          setQueuePersistenceError(null);
+        }
+      } else if (authedUserIdRef.current === submission.userId) {
+        setDurablePersistenceOk(false);
+        setQueuePersistenceError(
+          enqueueRes.error ?? 'Could not persist score to browser storage.'
+        );
+      }
       if (authedUserIdRef.current === submission.userId) {
         setPendingSubmissionsCount(getPendingScoresForUser(submission.userId).length);
+        setXpStateVersion((v) => v + 1);
       }
       try {
         await api.savePlayScore(submission);
-        removePendingScore(submission.userId, submission.sessionId);
+        const rmRes = removePendingScore(submission.userId, submission.sessionId);
         if (authedUserIdRef.current === submission.userId) {
+          if (rmRes.ok) {
+            setDurablePersistenceOk(true);
+            setQueuePersistenceError(null);
+          } else {
+            setDurablePersistenceOk(false);
+            setQueuePersistenceError(rmRes.error ?? 'Could not update offline score queue.');
+          }
           setPendingSubmissionsCount(getPendingScoresForUser(submission.userId).length);
+          setXpStateVersion((v) => v + 1);
           void refreshServerRewardSummary(submission.userId);
         }
-        return { synced: true, pending: false, sessionId: submission.sessionId };
+        return {
+          synced: true,
+          pending: false,
+          sessionId: submission.sessionId,
+          durablePersistenceOk: enqueueRes.ok,
+        };
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Score sync failed';
-        markPendingScoreError(submission.userId, submission.sessionId, message);
+        const markRes = markPendingScoreError(submission.userId, submission.sessionId, message);
+        const durableOk = enqueueRes.ok && markRes.ok;
         if (authedUserIdRef.current === submission.userId) {
           setPendingSubmissionsCount(getPendingScoresForUser(submission.userId).length);
+          setXpStateVersion((v) => v + 1);
+          if (!durableOk) {
+            setDurablePersistenceOk(false);
+            setQueuePersistenceError(
+              enqueueRes.error ?? markRes.error ?? 'Could not save failed submission offline.'
+            );
+          }
         }
-        return { synced: false, pending: true, sessionId: submission.sessionId, error: message };
+        return {
+          synced: false,
+          pending: true,
+          sessionId: submission.sessionId,
+          durablePersistenceOk: durableOk,
+          error: durableOk
+            ? message
+            : `${message} (offline browser storage unavailable: keep this tab open to retry)`,
+        };
       }
     },
     [refreshServerRewardSummary]
@@ -508,6 +588,10 @@ export const PlayProvider = ({ children }: { children: ReactNode }) => {
       authedUserIdRef.current = uid;
       if (!uid) {
         pendingCloudSyncRef.current = false;
+        setServerDerivedXp(null);
+        setVerifiedXp(0);
+        setServerSummaryStatus('idle');
+        setPendingSubmissionsCount(0);
         return;
       }
       const storedOwner = readStorage(OWNER_USER_ID_KEY);

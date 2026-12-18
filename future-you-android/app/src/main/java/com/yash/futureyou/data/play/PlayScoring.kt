@@ -450,35 +450,69 @@ object PlayScoring {
         minScore: Int = milestoneBadges.zeroFillersMinScore
     ): Boolean = score != null && score.isFinite() && clampScore(score) >= minScore
 
+    enum class ServerSummaryStatus {
+        IDLE,
+        LOADED,
+        UNAVAILABLE,
+        ERROR
+    }
+
     data class XpTrustBreakdown(
         val totalDisplayXp: Int,
         val historicalXp: Int,
+        val clientRecordedXp: Int,
         val pendingOfflineXp: Int,
+        val pendingSubmissionEstimatedXp: Int,
+        val pendingSubmissionsCount: Int,
         val serverDerivedXp: Int?,
+        val unverifiedServerDerivedXp: Int?,
         val verifiedXp: Int,
-        val pendingSubmissionsCount: Int
+        val serverSummaryStatus: ServerSummaryStatus
     )
 
     fun computeXpTrustBreakdown(
         userState: PlayUserState,
+        pendingSubmissions: List<Pair<String, Int>> = emptyList(),
         serverDerivedXp: Int?,
         verifiedXp: Int,
-        pendingSubmissionsCount: Int
+        serverSummaryStatus: ServerSummaryStatus
     ): XpTrustBreakdown {
-        val historical = max(0, userState.legacyBaseXp)
-        val localEventsSum = userState.xpEvents.values.sumOf { max(0, it) }
-        val pendingOffline = if (serverDerivedXp == null) {
-            max(0, userState.xp - historical)
-        } else {
-            max(0, localEventsSum - max(0, serverDerivedXp))
+        val safeTotal = max(0, userState.xp)
+        val cleanEvents = userState.xpEvents
+            .filterValues { it > 0 }
+        val trackedEventsSum = cleanEvents.values.sum()
+        val effectiveTracked = min(safeTotal, trackedEventsSum)
+        val historicalXp = safeTotal - effectiveTracked
+
+        val seenPending = linkedSetOf<String>()
+        var pendingInTracked = 0
+        var pendingEstimated = 0
+        for ((sessionId, estXp) in pendingSubmissions) {
+            if (sessionId.isNotBlank() && seenPending.add(sessionId)) {
+                val ev = cleanEvents[sessionId] ?: 0
+                pendingInTracked += ev
+                pendingEstimated += if (ev > 0) ev else max(0, estXp)
+            }
         }
+        val pendingOfflineXp = min(effectiveTracked, pendingInTracked)
+        val clientRecordedXp = max(0, effectiveTracked - pendingOfflineXp)
+
+        val serverLoaded = serverSummaryStatus == ServerSummaryStatus.LOADED && serverDerivedXp != null && serverDerivedXp >= 0
+        val cleanServerXp = if (serverLoaded) serverDerivedXp else null
+        val cleanVerified = if (cleanServerXp == null) 0 else min(cleanServerXp, max(0, verifiedXp))
+        val unverifiedServerXp = cleanServerXp?.let { max(0, it - cleanVerified) }
+
         return XpTrustBreakdown(
-            totalDisplayXp = maxOf(0, userState.xp, serverDerivedXp ?: 0),
-            historicalXp = historical,
-            pendingOfflineXp = pendingOffline,
-            serverDerivedXp = serverDerivedXp,
-            verifiedXp = max(0, verifiedXp),
-            pendingSubmissionsCount = max(0, pendingSubmissionsCount)
+            totalDisplayXp = safeTotal,
+            historicalXp = historicalXp,
+            clientRecordedXp = clientRecordedXp,
+            pendingOfflineXp = pendingOfflineXp,
+            pendingSubmissionEstimatedXp = pendingEstimated,
+            pendingSubmissionsCount = seenPending.size,
+            serverDerivedXp = cleanServerXp,
+            unverifiedServerDerivedXp = unverifiedServerXp,
+            verifiedXp = cleanVerified,
+            serverSummaryStatus = serverSummaryStatus
         )
     }
 

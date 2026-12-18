@@ -120,16 +120,19 @@ fun LearnScreen(
                                 ProgressSyncStatus.PENDING_SYNC -> "Pending sync"
                                 ProgressSyncStatus.OFFLINE_RETRY -> "Saved locally"
                                 ProgressSyncStatus.AUTH_REQUIRED -> "Sign in to sync"
+                                ProgressSyncStatus.CONFLICT_FAILED -> "Sync issue"
                                 ProgressSyncStatus.LOCAL_ONLY -> "Saved locally"
                             },
                             containerColor = when (syncStatus) {
                                 ProgressSyncStatus.SYNCED -> palette.successContainer
                                 ProgressSyncStatus.AUTH_REQUIRED -> palette.warningContainer
+                                ProgressSyncStatus.CONFLICT_FAILED -> palette.warningContainer
                                 else -> MaterialTheme.colorScheme.surfaceContainer
                             },
                             contentColor = when (syncStatus) {
                                 ProgressSyncStatus.SYNCED -> palette.onSuccessContainer
                                 ProgressSyncStatus.AUTH_REQUIRED -> palette.onWarningContainer
+                                ProgressSyncStatus.CONFLICT_FAILED -> palette.onWarningContainer
                                 else -> palette.mutedText
                             }
                         )

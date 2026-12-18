@@ -96,8 +96,11 @@ fun PlayScreen(
     val userState by viewModel.userState.collectAsStateWithLifecycle()
     val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
     val pendingScoreCount by viewModel.pendingScoreCount.collectAsStateWithLifecycle()
+    val conflictScoreCount by viewModel.conflictScoreCount.collectAsStateWithLifecycle()
+    val conflictScores by viewModel.conflictScores.collectAsStateWithLifecycle()
     val xpBreakdown by viewModel.xpTrustBreakdown.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val lastSyncMessage by viewModel.lastSyncMessage.collectAsStateWithLifecycle()
     val leaderboard by viewModel.leaderboard.collectAsStateWithLifecycle()
     val leaderboardLoading by viewModel.leaderboardLoading.collectAsStateWithLifecycle()
     val leaderboardError by viewModel.leaderboardError.collectAsStateWithLifecycle()
@@ -204,9 +207,11 @@ fun PlayScreen(
                     }
                 }
 
-                // Sign in / pending sync notice
-                if (!sessionState.isSignedIn || pendingScoreCount > 0) {
+                // Sign in / pending sync / quarantined conflict notice
+                if (!sessionState.isSignedIn || pendingScoreCount > 0 || conflictScoreCount > 0 || syncStatus == ProgressSyncStatus.AUTH_REQUIRED) {
                     item(key = "sync_banner") {
+                        val isConflict = conflictScoreCount > 0 || syncStatus == ProgressSyncStatus.CONFLICT_FAILED
+                        val conflictDetail = conflictScores.lastOrNull()?.lastError ?: lastSyncMessage
                         AnimatedCard(
                             containerColor = palette.warningContainer.copy(alpha = 0.7f),
                             borderColor = palette.warning.copy(alpha = 0.35f)
@@ -219,31 +224,34 @@ fun PlayScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (!sessionState.isSignedIn) {
-                                        "Playing locally. Sign in to sync progress & leaderboard."
-                                    } else {
-                                        "$pendingScoreCount score${if (pendingScoreCount == 1) "" else "s"} waiting to sync (${syncStatus.name.lowercase().replace('_', ' ')})."
+                                    text = when {
+                                        !sessionState.isSignedIn -> "Playing locally. Sign in to sync progress & leaderboard."
+                                        syncStatus == ProgressSyncStatus.AUTH_REQUIRED -> "Session expired — sign in again to sync saved scores."
+                                        isConflict -> "${maxOf(1, conflictScoreCount)} score submission conflict kept locally (${conflictDetail ?: "session already claimed"}). Pending retries paused without deleting your record."
+                                        else -> "$pendingScoreCount score${if (pendingScoreCount == 1) "" else "s"} waiting to retry (${syncStatus.name.lowercase().replace('_', ' ')})."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.onWarningContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Surface(
-                                    shape = AppShapes.Pill,
-                                    color = MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier
-                                        .clip(AppShapes.Pill)
-                                        .clickable {
-                                            if (!sessionState.isSignedIn) onOpenAuth() else viewModel.syncNow()
-                                        }
-                                ) {
-                                    Text(
-                                        text = if (!sessionState.isSignedIn) "Sign in" else "Retry",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
+                                if (!isConflict || !sessionState.isSignedIn || syncStatus == ProgressSyncStatus.AUTH_REQUIRED) {
+                                    Surface(
+                                        shape = AppShapes.Pill,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier
+                                            .clip(AppShapes.Pill)
+                                            .clickable {
+                                                if (!sessionState.isSignedIn || syncStatus == ProgressSyncStatus.AUTH_REQUIRED) onOpenAuth() else viewModel.syncNow()
+                                            }
+                                    ) {
+                                        Text(
+                                            text = if (!sessionState.isSignedIn || syncStatus == ProgressSyncStatus.AUTH_REQUIRED) "Sign in" else "Retry",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -268,6 +268,9 @@ class SharedContentAdapterTest {
             override suspend fun upsertPlayUserState(state: PlayUserStateEntity) {}
             override suspend fun getPendingScores(userScope: String) = emptyList<PendingPlayScoreEntity>()
             override fun observePendingScoreCount(userScope: String): Flow<Int> = emptyFlow()
+            override suspend fun getConflictScores(userScope: String) = emptyList<PendingPlayScoreEntity>()
+            override fun observeConflictScores(userScope: String): Flow<List<PendingPlayScoreEntity>> = emptyFlow()
+            override fun observeConflictScoreCount(userScope: String): Flow<Int> = emptyFlow()
             override suspend fun insertPendingScore(item: PendingPlayScoreEntity) {}
             override suspend fun updatePendingScore(item: PendingPlayScoreEntity) {}
             override suspend fun markScoreSynced(sessionId: String) {}

@@ -62,12 +62,31 @@ class ProgressSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (runAttemptCount >= MAX_AUTO_RETRY_ATTEMPTS) {
+            return Result.failure()
+        }
         val entryPoint = EntryPointAccessors.fromApplication(
             applicationContext as FutureYouApplication,
             ProgressSyncWorkerEntryPoint::class.java
         )
         val repo = entryPoint.progressSyncRepository()
         val ok = repo.syncAllPending()
-        return if (ok) Result.success() else Result.retry()
+        return classifyWorkerResult(ok, repo.syncStatus.value, runAttemptCount)
+    }
+
+    companion object {
+        const val MAX_AUTO_RETRY_ATTEMPTS = 5
+
+        internal fun classifyWorkerResult(
+            syncSucceeded: Boolean,
+            status: ProgressSyncStatus,
+            attemptCount: Int
+        ): Result = when {
+            syncSucceeded -> Result.success()
+            status == ProgressSyncStatus.AUTH_REQUIRED -> Result.failure()
+            status == ProgressSyncStatus.CONFLICT_FAILED -> Result.success()
+            attemptCount >= MAX_AUTO_RETRY_ATTEMPTS -> Result.failure()
+            else -> Result.retry()
+        }
     }
 }

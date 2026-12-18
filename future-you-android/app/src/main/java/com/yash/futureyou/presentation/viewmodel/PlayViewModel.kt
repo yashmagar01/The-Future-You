@@ -2,6 +2,7 @@ package com.yash.futureyou.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yash.futureyou.data.local.entity.PendingPlayScoreEntity
 import com.yash.futureyou.data.play.LeaderboardEntry
 import com.yash.futureyou.data.play.LevelProgress
 import com.yash.futureyou.data.play.LevelResult
@@ -58,6 +59,20 @@ class PlayViewModel @Inject constructor(
             initialValue = 0
         )
 
+    val conflictScores: StateFlow<List<PendingPlayScoreEntity>> =
+        progressSyncRepository.conflictScores.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val conflictScoreCount: StateFlow<Int> =
+        progressSyncRepository.conflictScoreCount.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = 0
+        )
+
     val xpTrustBreakdown: StateFlow<PlayScoring.XpTrustBreakdown> =
         progressSyncRepository.xpTrustBreakdown.stateIn(
             scope = viewModelScope,
@@ -72,6 +87,7 @@ class PlayViewModel @Inject constructor(
         )
 
     val syncStatus: StateFlow<ProgressSyncStatus> = progressSyncRepository.syncStatus
+    val lastSyncMessage: StateFlow<String?> = progressSyncRepository.lastSyncMessage
 
     private val _lastResult = MutableStateFlow<LevelResult?>(null)
     val lastResult: StateFlow<LevelResult?> = _lastResult

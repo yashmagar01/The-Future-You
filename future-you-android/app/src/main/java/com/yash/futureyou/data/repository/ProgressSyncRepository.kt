@@ -49,7 +49,21 @@ enum class ProgressSyncStatus {
     SYNCING,
     SYNCED,
     AUTH_REQUIRED,
-    OFFLINE_RETRY
+    OFFLINE_RETRY,
+    CONFLICT_FAILED
+}
+
+internal enum class ScoreUploadOutcome {
+    SYNCED,
+    TRANSIENT_RETRY,
+    CONFLICT_PERMANENT
+}
+
+internal enum class HttpRetryClass {
+    SUCCESS,
+    AUTH_EXPIRED,
+    TRANSIENT_RETRY,
+    CONFLICT_PERMANENT
 }
 
 enum class ServerRewardSummaryStatus {
@@ -139,6 +153,14 @@ class ProgressSyncRepository internal constructor(
 
     val pendingScoreCount: Flow<Int> = activeScope.flatMapLatest { scope ->
         progressDao.observePendingScoreCount(scope)
+    }
+
+    val conflictScores: Flow<List<PendingPlayScoreEntity>> = activeScope.flatMapLatest { scope ->
+        progressDao.observeConflictScores(scope)
+    }
+
+    val conflictScoreCount: Flow<Int> = activeScope.flatMapLatest { scope ->
+        progressDao.observeConflictScoreCount(scope)
     }
 
     val xpTrustBreakdown: Flow<PlayScoring.XpTrustBreakdown> = combine(
@@ -287,14 +309,31 @@ class ProgressSyncRepository internal constructor(
             )
             progressDao.insertPendingScore(pendingScore)
 
-            if (isSignedIn) {
-                val uploadedImmediately = tryUploadSingleScore(pendingScore, session.userId!!)
-                if (uploadedImmediately) {
-                    syncScheduler?.scheduleSync()
-                    return transition.result.copy(scoreSynced = true)
+            val signedInUserId = session.userId
+            if (isSignedIn && !signedInUserId.isNullOrBlank()) {
+                val uploadOutcome = try {
+                    tryUploadSingleScore(pendingScore, signedInUserId)
+                } catch (_: AuthExpiredException) {
+                    _syncStatus.value = ProgressSyncStatus.AUTH_REQUIRED
+                    _lastSyncMessage.value = "Sign in again to sync progress."
+                    return transition.result
                 }
-                _syncStatus.value = ProgressSyncStatus.PENDING_SYNC
-                syncScheduler?.scheduleSync()
+                when (uploadOutcome) {
+                    ScoreUploadOutcome.SYNCED -> {
+                        syncScheduler?.scheduleSync()
+                        return transition.result.copy(scoreSynced = true)
+                    }
+                    ScoreUploadOutcome.CONFLICT_PERMANENT -> {
+                        val latestConflict = progressDao.getConflictScores(signedInUserId).lastOrNull()
+                        _syncStatus.value = ProgressSyncStatus.CONFLICT_FAILED
+                        _lastSyncMessage.value = latestConflict?.lastError ?: "Score submission conflict preserved locally."
+                        syncScheduler?.scheduleSync()
+                    }
+                    ScoreUploadOutcome.TRANSIENT_RETRY -> {
+                        _syncStatus.value = ProgressSyncStatus.PENDING_SYNC
+                        syncScheduler?.scheduleSync()
+                    }
+                }
             } else {
                 _syncStatus.value = ProgressSyncStatus.LOCAL_ONLY
             }
@@ -399,19 +438,23 @@ class ProgressSyncRepository internal constructor(
     }
 
     private suspend fun performSyncLocked(userId: String): Boolean {
-        var allOk = true
+        var hasTransientFailure = false
         var authExpired = false
         var lastError: String? = null
 
-        // 1. Flush pending Play score submissions to backend /api/play/score
+        // 1. Flush retryable pending Play score submissions to backend /api/play/score
+        // Quarantined CONFLICT_FAILED rows are excluded by getPendingScores(userId) so permanent
+        // conflicts (e.g. HTTP 409) never enter an infinite retry loop or silently disappear.
         val pendingScores = progressDao.getPendingScores(userId)
         for (item in pendingScores) {
             try {
-                val uploaded = tryUploadSingleScore(item, userId)
-                if (!uploaded) allOk = false
+                when (tryUploadSingleScore(item, userId)) {
+                    ScoreUploadOutcome.SYNCED -> Unit
+                    ScoreUploadOutcome.TRANSIENT_RETRY -> hasTransientFailure = true
+                    ScoreUploadOutcome.CONFLICT_PERMANENT -> Unit
+                }
             } catch (_: AuthExpiredException) {
                 authExpired = true
-                allOk = false
                 break
             }
         }
@@ -426,9 +469,8 @@ class ProgressSyncRepository internal constructor(
                 syncPlayUserStateWithSupabase(configuredUrl, userId)
             } catch (_: AuthExpiredException) {
                 authExpired = true
-                allOk = false
             } catch (e: Exception) {
-                allOk = false
+                hasTransientFailure = true
                 lastError = e.message
             }
         }
@@ -470,7 +512,6 @@ class ProgressSyncRepository internal constructor(
                 _serverRewardSummary.value = null
                 _serverSummaryStatus.value = ServerRewardSummaryStatus.ERROR
                 authExpired = true
-                allOk = false
             } catch (_: Exception) {
                 val currentSession = authSessionProvider.sessionState.first()
                 if (currentSession.isSignedIn && currentSession.userId == userId) {
@@ -480,21 +521,28 @@ class ProgressSyncRepository internal constructor(
             }
         }
 
+        val conflictsAfter = progressDao.getConflictScores(userId)
+        val pendingAfter = progressDao.getPendingScores(userId)
+        val conflictDiagnostic = conflictsAfter.lastOrNull()?.lastError
+
         _syncStatus.value = when {
             authExpired -> ProgressSyncStatus.AUTH_REQUIRED
-            allOk -> ProgressSyncStatus.SYNCED
-            else -> ProgressSyncStatus.OFFLINE_RETRY
+            hasTransientFailure -> ProgressSyncStatus.OFFLINE_RETRY
+            conflictsAfter.isNotEmpty() -> ProgressSyncStatus.CONFLICT_FAILED
+            pendingAfter.isNotEmpty() -> ProgressSyncStatus.PENDING_SYNC
+            else -> ProgressSyncStatus.SYNCED
         }
         _lastSyncMessage.value = when {
             authExpired -> "Sign in again to sync progress."
-            allOk -> null
             !lastError.isNullOrBlank() -> lastError
-            else -> "Saved locally — waiting to retry sync."
+            hasTransientFailure -> "Saved locally — waiting to retry sync."
+            conflictsAfter.isNotEmpty() -> conflictDiagnostic ?: "Score submission conflict preserved locally without re-claiming XP."
+            else -> null
         }
-        return allOk
+        return !authExpired && !hasTransientFailure && conflictsAfter.isEmpty()
     }
 
-    private suspend fun tryUploadSingleScore(item: PendingPlayScoreEntity, userId: String): Boolean {
+    private suspend fun tryUploadSingleScore(item: PendingPlayScoreEntity, userId: String): ScoreUploadOutcome {
         return try {
             val response = executeWithAuthRefresh { bearer ->
                 apiService.savePlayScore(
@@ -511,29 +559,80 @@ class ProgressSyncRepository internal constructor(
                     )
                 )
             }
-            if (response.isSuccessful) {
-                progressDao.markScoreSynced(item.sessionId)
-                true
-            } else {
-                progressDao.updatePendingScore(
-                    item.copy(
-                        attempts = item.attempts + 1,
-                        lastError = "HTTP ${response.code()}"
+            when (classifyHttpCode(response.code())) {
+                HttpRetryClass.SUCCESS -> {
+                    progressDao.markScoreSynced(item.sessionId)
+                    ScoreUploadOutcome.SYNCED
+                }
+                HttpRetryClass.AUTH_EXPIRED -> {
+                    progressDao.updatePendingScore(
+                        item.copy(
+                            attempts = item.attempts + 1,
+                            lastError = "Authentication expired (HTTP 401)",
+                            syncState = PendingPlayScoreEntity.SYNC_STATE_PENDING
+                        )
                     )
-                )
-                false
+                    throw AuthExpiredException("Sign in again to sync your saved score.")
+                }
+                HttpRetryClass.CONFLICT_PERMANENT -> {
+                    val detail = extractSafeResponseError(response)
+                    val diagnostic = if (detail != null) {
+                        "Conflict (${response.code()}): $detail"
+                    } else {
+                        "Conflict (${response.code()}): session conflict — preserved locally without auto-retry"
+                    }
+                    progressDao.updatePendingScore(
+                        item.copy(
+                            attempts = item.attempts + 1,
+                            lastError = diagnostic,
+                            synced = false,
+                            syncState = PendingPlayScoreEntity.SYNC_STATE_CONFLICT_FAILED
+                        )
+                    )
+                    ScoreUploadOutcome.CONFLICT_PERMANENT
+                }
+                HttpRetryClass.TRANSIENT_RETRY -> {
+                    progressDao.updatePendingScore(
+                        item.copy(
+                            attempts = item.attempts + 1,
+                            lastError = "Temporary sync error (HTTP ${response.code()})",
+                            syncState = PendingPlayScoreEntity.SYNC_STATE_PENDING
+                        )
+                    )
+                    ScoreUploadOutcome.TRANSIENT_RETRY
+                }
             }
         } catch (authEx: AuthExpiredException) {
+            progressDao.updatePendingScore(
+                item.copy(
+                    lastError = "Sign in required (auth expired)",
+                    syncState = PendingPlayScoreEntity.SYNC_STATE_PENDING
+                )
+            )
             throw authEx
         } catch (e: Exception) {
             progressDao.updatePendingScore(
                 item.copy(
                     attempts = item.attempts + 1,
-                    lastError = e.message ?: "Network error"
+                    lastError = e.message ?: "Network error",
+                    syncState = PendingPlayScoreEntity.SYNC_STATE_PENDING
                 )
             )
-            false
+            ScoreUploadOutcome.TRANSIENT_RETRY
         }
+    }
+
+    private fun extractSafeResponseError(response: Response<*>): String? {
+        val raw = runCatching { response.errorBody()?.string()?.trim() }.getOrNull().orEmpty()
+        if (raw.isBlank()) return null
+        val jsonMsg = runCatching {
+            val map = gson.fromJson<Map<String, Any?>>(raw, object : TypeToken<Map<String, Any?>>() {}.type)
+            map?.get("error")?.toString()?.trim()
+        }.getOrNull()
+        val chosen = (jsonMsg?.takeIf { it.isNotBlank() } ?: raw)
+            .replace(Regex("[\\r\\n]+"), " ")
+            .trim()
+        return chosen.take(160).takeIf { it.isNotBlank() }
     }
 
     private suspend fun syncLearnProgressWithSupabase(baseUrl: String, userId: String) {
@@ -790,5 +889,12 @@ class ProgressSyncRepository internal constructor(
 
     companion object {
         const val LOCAL_SCOPE = "local"
+
+        internal fun classifyHttpCode(code: Int): HttpRetryClass = when {
+            code in 200..299 -> HttpRetryClass.SUCCESS
+            code == 401 -> HttpRetryClass.AUTH_EXPIRED
+            code == 408 || code == 429 || code >= 500 -> HttpRetryClass.TRANSIENT_RETRY
+            else -> HttpRetryClass.CONFLICT_PERMANENT
+        }
     }
 }

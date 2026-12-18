@@ -69,5 +69,12 @@ data class PendingPlayScoreEntity(
     val attempts: Int = 0,
     val lastError: String? = null,
     val createdAtEpochMs: Long = 0L,
-    val synced: Boolean = false
-)
+    val synced: Boolean = false,
+    val syncState: String = SYNC_STATE_PENDING
+) {
+    companion object {
+        const val SYNC_STATE_PENDING = "PENDING"
+        const val SYNC_STATE_CONFLICT_FAILED = "CONFLICT_FAILED"
+        const val SYNC_STATE_SYNCED = "SYNCED"
+    }
+}

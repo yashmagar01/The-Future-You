@@ -50,11 +50,20 @@ interface ProgressDao {
     suspend fun upsertPlayUserState(state: PlayUserStateEntity)
 
     // Pending Play score sync queue (idempotent via sessionId primary key)
-    @Query("SELECT * FROM pending_play_score_sync WHERE userScope = :userScope AND synced = 0 ORDER BY createdAtEpochMs ASC")
+    @Query("SELECT * FROM pending_play_score_sync WHERE userScope = :userScope AND synced = 0 AND syncState = 'PENDING' ORDER BY createdAtEpochMs ASC")
     suspend fun getPendingScores(userScope: String): List<PendingPlayScoreEntity>
 
-    @Query("SELECT COUNT(*) FROM pending_play_score_sync WHERE userScope = :userScope AND synced = 0")
+    @Query("SELECT COUNT(*) FROM pending_play_score_sync WHERE userScope = :userScope AND synced = 0 AND syncState = 'PENDING'")
     fun observePendingScoreCount(userScope: String): Flow<Int>
+
+    @Query("SELECT * FROM pending_play_score_sync WHERE userScope = :userScope AND synced = 0 AND syncState = 'CONFLICT_FAILED' ORDER BY createdAtEpochMs ASC")
+    suspend fun getConflictScores(userScope: String): List<PendingPlayScoreEntity>
+
+    @Query("SELECT * FROM pending_play_score_sync WHERE userScope = :userScope AND synced = 0 AND syncState = 'CONFLICT_FAILED' ORDER BY createdAtEpochMs ASC")
+    fun observeConflictScores(userScope: String): Flow<List<PendingPlayScoreEntity>>
+
+    @Query("SELECT COUNT(*) FROM pending_play_score_sync WHERE userScope = :userScope AND synced = 0 AND syncState = 'CONFLICT_FAILED'")
+    fun observeConflictScoreCount(userScope: String): Flow<Int>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPendingScore(item: PendingPlayScoreEntity)
@@ -62,7 +71,7 @@ interface ProgressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun updatePendingScore(item: PendingPlayScoreEntity)
 
-    @Query("UPDATE pending_play_score_sync SET synced = 1, lastError = NULL WHERE sessionId = :sessionId")
+    @Query("UPDATE pending_play_score_sync SET synced = 1, syncState = 'SYNCED', lastError = NULL WHERE sessionId = :sessionId")
     suspend fun markScoreSynced(sessionId: String)
 
     @Query("DELETE FROM pending_play_score_sync WHERE synced = 1 AND createdAtEpochMs < :olderThanMs")

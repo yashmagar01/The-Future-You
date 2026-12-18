@@ -1348,6 +1348,9 @@ app.post('/api/play/score', async (req, res) => {
         });
       }
 
+      if (isUniqueViolationError(rpcRes.error) || String(rpcRes.error.message || '').includes('already belongs to level')) {
+        return res.status(409).json({ error: 'Session ID already belongs to a different level' });
+      }
       if (!isMissingRpcError(rpcRes.error, 'submit_play_score')) {
         console.error('[PLAY SCORE RPC ERROR]:', rpcRes.error.message);
         return res.status(500).json({ error: 'Failed to persist play score' });

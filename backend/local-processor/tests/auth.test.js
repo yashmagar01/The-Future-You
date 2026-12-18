@@ -98,7 +98,16 @@ function createMockSupabase() {
           .filter((r) => r.user_id === userId && r.level_id === levelId)
           .sort((a, b) => Number(b.score ?? 0) - Number(a.score ?? 0))[0] || null;
 
-        if (sessionId && db.play_score_sessions.some((s) => s.user_id === userId && s.session_id === sessionId)) {
+        const existingSession = sessionId
+          ? db.play_score_sessions.find((s) => s.user_id === userId && s.session_id === sessionId)
+          : null;
+        if (existingSession) {
+          if (existingSession.level_id !== levelId) {
+            return {
+              data: null,
+              error: { code: '23505', message: `Session ID ${sessionId} already belongs to level ${existingSession.level_id}` },
+            };
+          }
           return {
             data: [{
               already_claimed: true,
@@ -715,6 +724,14 @@ describe('play leaderboard & score persistence', () => {
     expect(otherUserSameSession.json.rewardXp).toBe(0);
     expect(otherUserSameSession.json.entry.stars).toBe(0);
     expect(otherUserSameSession.json.entry.xp).toBe(0);
+
+    // Cross-level reuse of the same sessionId must be rejected (409) instead of returning another level's score
+    const crossLevelReuse = await request('/api/play/score', {
+      method: 'POST',
+      token: 'token-a',
+      body: { levelId: 'level-2', score: 90, sessionId: 'sess-a-1' },
+    });
+    expect(crossLevelReuse.status).toBe(409);
 
     // Invalid sessionId types/lengths are rejected (400)
     const emptySession = await request('/api/play/score', {

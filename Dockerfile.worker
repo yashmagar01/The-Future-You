@@ -44,6 +44,9 @@ COPY backend/local-processor/ ./
 # server.js calls: spawn(python, ['../ai_engine/main.py', ...], {cwd: __dirname})
 # __dirname = /app, so ../ai_engine = /ai_engine
 COPY backend/ai_engine/ /ai_engine/
+# Place canonical shared-content at ../../shared-content relative to /app (/shared-content)
+# Required by server.js and playValidation.js at startup
+COPY shared-content/ /shared-content/
 
 # Create required runtime directories
 RUN mkdir -p tmp uploads logs

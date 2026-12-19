@@ -28,6 +28,8 @@ RUN npm install --production
 # 4. Copy Application Code
 WORKDIR /app
 COPY backend ./backend
+# Required by server.js and playValidation.js (../../shared-content from /app/backend/local-processor)
+COPY shared-content ./shared-content
 
 # 5. Runtime Config
 ENV NODE_ENV=production

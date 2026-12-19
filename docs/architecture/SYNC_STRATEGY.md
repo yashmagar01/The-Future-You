@@ -42,6 +42,6 @@
 
 ## 4. Known Deferred Items (Non-Blocking)
 
-- **`FlashLessonPage.tsx` persistence:** Web flashcard player `LessonPlayer.tsx` remains visually unchanged per project rules; wiring optional completion/card-index callbacks to `syncLearnProgressWithSupabase` is tracked as a dedicated UI/Learn follow-up.
+- **`FlashLessonPage.tsx` persistence:** Web flashcard player `LessonPlayer.tsx` remains visually unchanged per project rules, and open PRs `#33` (`feat/learn-course-redesign`) and `#25` (`feat/learn-ui-polish`) by `@anjalikhonde` modify `Learn.tsx`, `FlashLessonPage.tsx`, and `LessonPlayer.tsx`. Only `Learn.tsx` currently calls `syncLearnProgressWithSupabase`; card-level flashcard persistence must be wired cleanly after reconciling those PRs.
 - **Room `exportSchema = true`:** Currently `false` in `FutureYouDatabase.kt`; enabling generated JSON schema snapshots (`room.schemaLocation`) is safe to schedule with the next Android schema bump (`v4 -> v5`).
 - **Intentional account resets:** Generic monotonic merge never deletes progress; explicit reset flows must use a dedicated authenticated API/RPC action outside background sync.

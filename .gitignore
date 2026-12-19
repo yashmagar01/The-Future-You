@@ -59,6 +59,7 @@ venv/
 backend/local-processor/venv/
 backend/local-processor/tmp/
 supabase-organized/supabase/.temp/
+supabase-organized/supabase/.branches/
 .vercel
 .env*.local
 

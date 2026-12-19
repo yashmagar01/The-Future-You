@@ -1,7 +1,30 @@
 // Shared Supabase cloud persistence adapter for Learn and Play progress.
 // Uses owner-only RLS tables from 20261218000001_add_learn_play_progress.sql.
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 import type { LevelProgress } from '@/data/playLevels';
+
+const asRecordOfNumbers = (value: Json | null | undefined): Record<string, number> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(value)) {
+    const num = Number(v);
+    if (Number.isFinite(num)) out[k] = num;
+  }
+  return out;
+};
+
+const asRecordOfStrings = (value: Json | null | undefined): Record<string, string> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (typeof v === 'string') out[k] = v;
+  }
+  return out;
+};
+
+const asStringArray = (value: Json | null | undefined): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
 export interface CloudLearnProgressRow {
   user_id: string;
@@ -113,18 +136,10 @@ export async function syncPlayStateWithSupabase(opts: {
   lastActiveDate: string | null;
   claimedSessions: string[];
 } | null> {
-  // Cast client to untyped table access until generated Supabase types are regenerated after migration.
-  const db = supabase as unknown as {
-    from: (table: string) => {
-      select: (cols: string) => { eq: (col: string, val: string) => Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }> };
-      upsert: (values: unknown, config?: { onConflict?: string }) => Promise<{ error: { code?: string; message?: string } | null }>;
-    };
-  };
-
   try {
     const [levelsRes, stateRes] = await Promise.all([
-      db.from('play_level_progress').select('*').eq('user_id', opts.userId),
-      db.from('play_user_state').select('*').eq('user_id', opts.userId),
+      supabase.from('play_level_progress').select('*').eq('user_id', opts.userId),
+      supabase.from('play_user_state').select('*').eq('user_id', opts.userId),
     ]);
 
     if (levelsRes.error || stateRes.error) {
@@ -132,7 +147,7 @@ export async function syncPlayStateWithSupabase(opts: {
     }
 
     const remoteLevels: Record<string, LevelProgress> = {};
-    for (const row of (levelsRes.data ?? []) as CloudPlayLevelRow[]) {
+    for (const row of levelsRes.data ?? []) {
       remoteLevels[row.level_id] = {
         bestScore: Number(row.best_score) || 0,
         stars: Number(row.stars) || 0,
@@ -153,7 +168,7 @@ export async function syncPlayStateWithSupabase(opts: {
       completed_at: p.completedAt ?? null,
     }));
     if (levelRows.length > 0) {
-      const levelsUpsertRes = await db
+      const levelsUpsertRes = await supabase
         .from('play_level_progress')
         .upsert(levelRows, { onConflict: 'user_id,level_id' });
       if (levelsUpsertRes?.error) {
@@ -161,29 +176,33 @@ export async function syncPlayStateWithSupabase(opts: {
       }
     }
 
-    const remoteState = ((stateRes.data ?? []) as CloudPlayUserStateRow[])[0];
-    const mergedBadges = Array.from(new Set([...(opts.badges ?? []), ...(remoteState?.badges ?? [])]));
+    const rawRemoteState = stateRes.data?.[0];
+    const remoteBadges = asStringArray(rawRemoteState?.badges);
+    const remoteBadgeDates = asRecordOfStrings(rawRemoteState?.badge_dates);
+    const remoteClaimed = asStringArray(rawRemoteState?.claimed_sessions);
+    const remoteXpEvents = asRecordOfNumbers(rawRemoteState?.xp_events);
+    const mergedBadges = Array.from(new Set([...(opts.badges ?? []), ...remoteBadges]));
     const mergedBadgeDates: Record<string, string> = { ...(opts.badgeDates ?? {}) };
-    for (const [k, v] of Object.entries(remoteState?.badge_dates ?? {})) {
+    for (const [k, v] of Object.entries(remoteBadgeDates)) {
       const earliest = pickEarliest(mergedBadgeDates[k], v);
       if (earliest) mergedBadgeDates[k] = earliest;
     }
-    const mergedClaimed = Array.from(new Set([...(opts.claimedSessions ?? []), ...(remoteState?.claimed_sessions ?? [])]));
-    const remoteDate = remoteState?.last_active_date ?? null;
+    const mergedClaimed = Array.from(new Set([...(opts.claimedSessions ?? []), ...remoteClaimed]));
+    const remoteDate = rawRemoteState?.last_active_date ?? null;
     const localDate = opts.lastActiveDate ?? null;
     let resolvedDate = localDate;
     let resolvedStreak = opts.streak;
     if (remoteDate && (!localDate || remoteDate > localDate)) {
       resolvedDate = remoteDate;
-      resolvedStreak = remoteState?.streak ?? 0;
+      resolvedStreak = rawRemoteState?.streak ?? 0;
     } else if (remoteDate && localDate && remoteDate === localDate) {
-      resolvedStreak = Math.max(opts.streak, remoteState?.streak ?? 0);
+      resolvedStreak = Math.max(opts.streak, rawRemoteState?.streak ?? 0);
     }
-    const mergedLongest = Math.max(opts.longestStreak, remoteState?.longest_streak ?? 0, resolvedStreak);
-    const mergedXpEvents = mergePlayXpEvents(opts.xpEvents ?? {}, remoteState?.xp_events ?? {});
+    const mergedLongest = Math.max(opts.longestStreak, rawRemoteState?.longest_streak ?? 0, resolvedStreak);
+    const mergedXpEvents = mergePlayXpEvents(opts.xpEvents ?? {}, remoteXpEvents);
     const eventsSum = Object.values(mergedXpEvents).reduce((sum, val) => sum + val, 0);
-    const mergedLegacyBase = Math.max(0, Math.round(opts.legacyBaseXp ?? 0), Math.round(remoteState?.legacy_base_xp ?? 0));
-    const mergedXp = Math.max(opts.xp, remoteState?.xp ?? 0, mergedLegacyBase + eventsSum);
+    const mergedLegacyBase = Math.max(0, Math.round(opts.legacyBaseXp ?? 0), Math.round(rawRemoteState?.legacy_base_xp ?? 0));
+    const mergedXp = Math.max(opts.xp, rawRemoteState?.xp ?? 0, mergedLegacyBase + eventsSum);
 
     const payload: CloudPlayUserStateRow = {
       user_id: opts.userId,
@@ -197,7 +216,7 @@ export async function syncPlayStateWithSupabase(opts: {
       last_active_date: resolvedDate,
       claimed_sessions: mergedClaimed,
     };
-    const stateUpsertRes = await db.from('play_user_state').upsert(payload, { onConflict: 'user_id' });
+    const stateUpsertRes = await supabase.from('play_user_state').upsert(payload, { onConflict: 'user_id' });
     if (stateUpsertRes?.error) {
       return null;
     }

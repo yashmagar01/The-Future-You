@@ -1,9 +1,9 @@
 # The Future You — Cross-Platform Engineering Programme Implementation Report (Stages 0–10)
 
-> **Programme Status:** **ALL SAFE REPOSITORY STAGES (0–10) COMPLETE — EXTERNAL PRODUCTION CUTOVER APPROVALS & CAMERAX 16 KB UPGRADE REMAIN**  
+> **Programme Status:** **INDEPENDENT AUDIT & REMEDIATION COMPLETE — EXTERNAL BACKEND CUTOVER & PROD SMOKE TESTS REMAIN**  
 > **Working Branch:** `android` (`main` untouched at `8f540f0f01038e3beab8ab5986dbd12d42068fa6`)  
-> **Starting Commit:** `9d95871178c3f5c3438682992caa6d28202840e4`  
-> **Linked Production Supabase Project:** `lgfrnuzuyammbqxcqgyo` (`ap-south-1`, PostgreSQL `17.6.1.166`, `23/23` migrations verified in Stage 3.7)  
+> **Baseline Audited:** `c1d5690bbb0074637583ae4b2a241287d2d7e88a` (post-implementation report superseded in detail by [POST_IMPLEMENTATION_INDEPENDENT_AUDIT.md](./POST_IMPLEMENTATION_INDEPENDENT_AUDIT.md))  
+> **Linked Production Supabase Project:** `lgfrnuzuyammbqxcqgyo` (`ap-south-1`, PostgreSQL `17.6.1.166`, `23/23` migrations verified read-only in Stage 3.7)  
 > **Physical Test Device:** `5TLZSGVKIVQC5DSK` (`CPH2751`, Android `17` / API `37`, ColorOS `V17.0.0`, `720x1604`, `arm64-v8a`)
 
 ---
@@ -18,13 +18,13 @@ Authoritative roadmap source: [INITIAL_ARCHITECTURE_AUDIT.md](./INITIAL_ARCHITEC
 | **Stage 1** | Target architecture & ADRs | **VERIFIED COMPLETE** | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | **Stage 2 (+2.1)** | Canonical `shared-content/` & adapters | **VERIFIED COMPLETE** | [CONTENT_CONTRACTS.md](./CONTENT_CONTRACTS.md), [STAGE2_1_FINAL_ACCEPTANCE_REPORT.md](./STAGE2_1_FINAL_ACCEPTANCE_REPORT.md), `validate.mjs`, `4/4` tests, `5` Android assets synced |
 | **Stage 3 (+3.1–3.8)** | Scoring/progression contracts, ledger, RPC, Docker fixes, device QA | **PARTIALLY COMPLETE — EXTERNAL APPROVAL REQUIRED** | [SCORING_AND_PROGRESSION_CONTRACT.md](./SCORING_AND_PROGRESSION_CONTRACT.md), [STAGE3_FINAL_SIGNOFF_AND_CUTOVER_CHECKLIST.md](./STAGE3_FINAL_SIGNOFF_AND_CUTOVER_CHECKLIST.md), `23/23` prod migrations verified read-only (Stage 3.7), `6/6` local PG `17.6` tests, `42/42` backend tests, `4/4` physical-device instrumentation tests; backend deploy + prod smoke tests awaiting approval |
-| **Stage 4** | Supabase Data Contract & Web types | **VERIFIED COMPLETE** | [SUPABASE_DATA_CONTRACT.md](./SUPABASE_DATA_CONTRACT.md), `frontend/src/integrations/supabase/types.ts` aligned with all 6 Stage 3 tables + `submit_play_score` RPC |
-| **Stage 5** | Cross-platform sync strategy & fixes | **VERIFIED COMPLETE** | [SYNC_STRATEGY.md](./SYNC_STRATEGY.md), `api.ts` single Supabase client, `cloudProgress.ts` preserves `current_card_index` & earliest `completed_at`, `Play.tsx` leaderboard contract fixed, Android `LOCAL_SCOPE` cleared after merge (+ unit tests on Web & Android) |
-| **Stage 6** | Authentication & security contract | **VERIFIED COMPLETE** | [AUTHENTICATION_CONTRACT.md](./AUTHENTICATION_CONTRACT.md), `backup_rules.xml` & `data_extraction_rules.xml` exclude `datastore/future_you_auth.preferences_pb`, `PhaseARuntimeAcceptanceTest` `4/4` passed on `CPH2751` |
-| **Stage 7** | Team workflow & GitHub governance | **VERIFIED COMPLETE** | [TEAM_WORKFLOW.md](../team/TEAM_WORKFLOW.md), `.github/CODEOWNERS`, `.github/PULL_REQUEST_TEMPLATE.md` |
-| **Stage 8** | Path-aware CI/CD workflow | **VERIFIED COMPLETE (not yet executed on GitHub)** | `.github/workflows/ci.yml` covering `shared-content`, `frontend`, `backend`, `android`, and `supabase-organized` (zero prod deploys in CI) |
+| **Stage 4** | Supabase Data Contract & Web types | **IMPLEMENTED (PULLED FORWARD AHEAD OF STAGE 3 CUTOVER)** | [SUPABASE_DATA_CONTRACT.md](./SUPABASE_DATA_CONTRACT.md), `frontend/src/integrations/supabase/types.ts` aligned with all 6 Stage 3 tables + `submit_play_score` RPC |
+| **Stage 5** | Cross-platform sync strategy & fixes | **IMPLEMENTED (FLASHCARD PERSISTENCE OPEN)** | [SYNC_STRATEGY.md](./SYNC_STRATEGY.md), `api.ts` single Supabase client, `cloudProgress.ts` fully typed (zero untyped client casts) preserving `current_card_index` & earliest `completed_at`, `Play.tsx` leaderboard contract fixed, Android `LOCAL_SCOPE` cleared after merge (+ unit tests on Web & Android). `FlashLessonPage.tsx` card-level persistence remains open (see PR #33/#25 overlap). |
+| **Stage 6** | Authentication & security contract | **IMPLEMENTED (RELEASE OAUTH SHA-1 EXTERNAL)** | [AUTHENTICATION_CONTRACT.md](./AUTHENTICATION_CONTRACT.md), `backup_rules.xml` & `data_extraction_rules.xml` exclude `datastore/future_you_auth.preferences_pb`, `PhaseARuntimeAcceptanceTest` `4/4` passed on `CPH2751` |
+| **Stage 7** | Team workflow & GitHub governance | **IMPLEMENTED (BRANCH PROTECTION MANUAL)** | [TEAM_WORKFLOW.md](../team/TEAM_WORKFLOW.md), `.github/CODEOWNERS`, `.github/PULL_REQUEST_TEMPLATE.md` |
+| **Stage 8** | Path-aware CI/CD workflow | **REMEDIATED — VERIFYING REMOTE RUN** | `.github/workflows/ci.yml` fixed after run `50434603043` (`npm ci --legacy-peer-deps`, Node `22` + `pnpm` v10, `gradlew` `+x`). Local PG integration suite not yet run in GitHub Actions. |
 | **Stage 9** | Cross-platform root `AGENTS.md` | **VERIFIED COMPLETE** | [AGENTS.md](../../AGENTS.md) updated from stale `learn-mode` fragment |
-| **Stage 10** | Final QA, physical device, ELF audit & report | **VERIFIED COMPLETE (with documented release gates)** | This report + all test runs & physical-device results below |
+| **Stage 10** | Final QA, physical device, ELF audit & report | **PARTIAL — EXTERNAL CUTOVER & CI GATE OPEN** | [POST_IMPLEMENTATION_INDEPENDENT_AUDIT.md](./POST_IMPLEMENTATION_INDEPENDENT_AUDIT.md) — 16 KB ELF alignment resolved via CameraX `1.4.2` (`12/12` `.so` files in APK & AAB `>= 16384`). Backend prod cutover & smoke tests remain pending approval. |
 
 ---
 
@@ -81,7 +81,7 @@ Authoritative roadmap source: [INITIAL_ARCHITECTURE_AUDIT.md](./INITIAL_ARCHITEC
 | **Supabase (Production `lgfrnuzuyammbqxcqgyo`)** | **READY / VERIFIED** | `23/23` migrations, RLS, grants, `submit_play_score` RPC verified read-only in Stage 3.7. |
 | **Backend (`backend/local-processor`)** | **PENDING DEPLOYMENT APPROVAL** | Dockerfiles fixed (`COPY shared-content/`); host env access (`NODE_ENV`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`), deployment, and 8 prod smoke tests require operator access/approval. |
 | **Website (`frontend/`)** | **READY FOR CO-PROMOTION WITH BACKEND** | `113/113` tests, `tsc`, `build`, secret scan clean. Promote alongside backend so cached `origin/main` tabs don't hit `400` missing `sessionId`. |
-| **Native Android (`future-you-android/`)** | **DEBUG VERIFIED — PLAY RELEASE GATED ON CAMERAX 16 KB** | `51/51` unit tests + `4/4` `CPH2751` instrumentation tests + cold launch pass. Upgrade `androidx.camera:camera-*` (`1.3.4` → `1.4.x+`) and verify `libimage_processing_util_jni.so` `PT_LOAD >= 16384` before Google Play release. Verify Play Signing SHA-1 in Google Cloud Console OAuth settings. |
+| **Native Android (`future-you-android/`)** | **16 KB ALIGNED — OAUTH SHA-1 EXTERNAL** | `51/51` unit tests + `4/4` `CPH2751` instrumentation tests pass; CameraX upgraded `1.3.4` → `1.4.2`, and `12/12` `.so` libraries in both `app-debug.apk` and `app-debug.aab` verified at `PT_LOAD = 16384`. Release OAuth SHA-1 verification and release signing remain external before Play Store publishing. |
 | **AI Processing (`backend/ai_engine/`)** | **UNCHANGED / PRESERVED** | Existing pipeline preserved untouched; `ROADMAP_v2.0.md` `pgvector` track remains separate. |
 
 ---

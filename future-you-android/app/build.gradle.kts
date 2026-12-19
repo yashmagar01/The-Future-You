@@ -146,7 +146,7 @@ dependencies {
     val media3Version = "1.4.0"
     val credentialsVersion = "1.3.0"
     val googleIdVersion = "1.1.1"
-    val cameraXVersion = "1.3.4"
+    val cameraXVersion = "1.4.2"
 
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:$activityVersion")

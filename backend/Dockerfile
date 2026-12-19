@@ -1,5 +1,5 @@
 # --- Base Image: One container for both Node & Python ---
-FROM nikolaik/python-nodejs:python3.10-nodejs18-slim
+FROM nikolaik/python-nodejs:python3.10-nodejs22-slim
 
 WORKDIR /app
 

@@ -210,3 +210,61 @@ jobs:
       - name: Stop isolated local Supabase stack
         if: always()
         run: npx --yes supabase@2.118.0 --workdir supabase-organized stop --no-backup || true
+
+  ci-required-gate:
+    name: CI required gate
+    needs:
+      - changes
+      - shared-content
+      - frontend
+      - backend
+      - android
+      - supabase-migrations
+      - supabase-postgres
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate all CI job results
+        shell: bash
+        env:
+          RES_CHANGES: ${{ needs.changes.result }}
+          RES_SHARED: ${{ needs.shared-content.result }}
+          RES_FRONTEND: ${{ needs.frontend.result }}
+          RES_BACKEND: ${{ needs.backend.result }}
+          RES_ANDROID: ${{ needs.android.result }}
+          RES_MIGRATIONS: ${{ needs.supabase-migrations.result }}
+          RES_POSTGRES: ${{ needs.supabase-postgres.result }}
+        run: |
+          echo "changes=$RES_CHANGES"
+          echo "shared-content=$RES_SHARED"
+          echo "frontend=$RES_FRONTEND"
+          echo "backend=$RES_BACKEND"
+          echo "android=$RES_ANDROID"
+          echo "supabase-migrations=$RES_MIGRATIONS"
+          echo "supabase-postgres=$RES_POSTGRES"
+
+          FAILED=0
+          if [ "$RES_CHANGES" != "success" ]; then
+            echo "::error::Detect affected areas job did not succeed (result=$RES_CHANGES)"
+            FAILED=1
+          fi
+
+          for pair in \
+            "shared-content:$RES_SHARED" \
+            "frontend:$RES_FRONTEND" \
+            "backend:$RES_BACKEND" \
+            "android:$RES_ANDROID" \
+            "supabase-migrations:$RES_MIGRATIONS" \
+            "supabase-postgres:$RES_POSTGRES"; do
+            NAME="${pair%%:*}"
+            RESULT="${pair#*:}"
+            if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
+              echo "::error::Required job '$NAME' did not pass (result=$RESULT)"
+              FAILED=1
+            fi
+          done
+
+          if [ "$FAILED" -ne 0 ]; then
+            exit 1
+          fi
+          echo "CI required gate passed."

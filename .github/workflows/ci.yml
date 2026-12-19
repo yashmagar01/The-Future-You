@@ -170,3 +170,36 @@ jobs:
             echo "Duplicate migration version prefix found: $DUPES"
             exit 1
           fi
+
+  supabase-postgres:
+    name: Local PostgreSQL 17 & RPC integration
+    needs: changes
+    if: needs.changes.outputs.supabase == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.shared == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: backend/local-processor/pnpm-lock.yaml
+      - name: Install backend dependencies for Phase 5 E2E
+        working-directory: backend/local-processor
+        run: pnpm install --frozen-lockfile
+      - name: Start isolated local Supabase PostgreSQL 17 stack
+        run: npx --yes supabase@2.118.0 --workdir supabase-organized start --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Verify local PostgreSQL version is 17.x
+        run: |
+          DB_CONTAINER=$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -n 1)
+          test -n "$DB_CONTAINER"
+          docker exec "$DB_CONTAINER" psql -U postgres -d postgres -tAc "SHOW server_version;"
+          docker exec "$DB_CONTAINER" psql -U postgres -d postgres -tAc "SHOW server_version;" | grep -q '^17\.'
+      - name: Run Stage 3 real PostgreSQL & Express E2E tests
+        run: node --test supabase-organized/tests/stage3_real_postgres.test.mjs
+      - name: Stop isolated local Supabase stack
+        if: always()
+        run: npx --yes supabase@2.118.0 --workdir supabase-organized stop --no-backup || true

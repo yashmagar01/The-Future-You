@@ -20,10 +20,11 @@ RUN pip install --no-cache-dir -r backend/ai_engine/requirements.txt
 # Pre-download AI Models to speed up cold starts
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 
-# 3. Install Node Dependencies
-COPY backend/local-processor/package*.json ./backend/local-processor/
+# 3. Install Node Dependencies (reproducible via pnpm-lock.yaml)
+RUN corepack enable
+COPY backend/local-processor/package.json backend/local-processor/pnpm-lock.yaml ./backend/local-processor/
 WORKDIR /app/backend/local-processor
-RUN npm install --production
+RUN pnpm install --prod --frozen-lockfile
 
 # 4. Copy Application Code
 WORKDIR /app

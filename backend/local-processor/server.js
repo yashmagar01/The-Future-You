@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
 const fs = require('fs');
@@ -82,8 +83,38 @@ let supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 // Verifies the Supabase access token and attaches the verified user to req.user.
 // Service-role queries bypass RLS, so every route below must still filter by req.user.id.
-const authCache = new Map(); // token -> { user, expiresAt }
-const AUTH_CACHE_TTL_MS = 60 * 1000;
+// Cache stores SHA-256 digests (never raw JWTs), clamps expiry to JWT `exp`, defaults to 15s,
+// and is bypassed on sensitive score/reward/DELETE routes so revocation applies immediately.
+const authCache = new Map(); // sha256(token) -> { user, expiresAt }
+const MAX_AUTH_CACHE_TTL_MS = 60 * 1000;
+const parsedAuthTtl = Number(process.env.AUTH_CACHE_TTL_MS);
+let authCacheTtlMs = Number.isFinite(parsedAuthTtl)
+  ? Math.max(0, Math.min(MAX_AUTH_CACHE_TTL_MS, Math.trunc(parsedAuthTtl)))
+  : 15 * 1000;
+
+function hashAuthToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function decodeJwtExpMs(token) {
+  const parts = String(token).split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    return typeof payload?.exp === 'number' && Number.isFinite(payload.exp)
+      ? payload.exp * 1000
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function shouldBypassAuthCache(req) {
+  const p = String(req.path || req.originalUrl || '');
+  if (req.method === 'DELETE') return true;
+  return p === '/play/score' || p === '/play/rewards/summary'
+    || p === '/api/play/score' || p === '/api/play/rewards/summary';
+}
 
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
@@ -93,28 +124,50 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Authentication required' });
   }
 
-  const cached = authCache.get(token);
-  if (cached && cached.expiresAt > Date.now()) {
-    req.user = cached.user;
-    return next();
+  const now = Date.now();
+  const jwtExpMs = decodeJwtExpMs(token);
+  const cacheKey = hashAuthToken(token);
+
+  if (jwtExpMs !== null && jwtExpMs <= now) {
+    authCache.delete(cacheKey);
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+
+  const bypassCache = authCacheTtlMs <= 0 || shouldBypassAuthCache(req);
+  if (!bypassCache) {
+    const cached = authCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      req.user = cached.user;
+      return next();
+    }
+    if (cached) authCache.delete(cacheKey);
   }
 
   try {
     const { data, error } = await supabase.auth.getUser(token);
     if (error || !data || !data.user) {
-      authCache.delete(token);
+      authCache.delete(cacheKey);
       return res.status(401).json({ error: 'Invalid or expired token' });
     }
-    authCache.set(token, { user: data.user, expiresAt: Date.now() + AUTH_CACHE_TTL_MS });
-    if (authCache.size > 500) {
-      for (const [key, value] of authCache) {
-        if (value.expiresAt <= Date.now()) authCache.delete(key);
+    if (authCacheTtlMs > 0) {
+      const expiresAt = jwtExpMs !== null
+        ? Math.min(Date.now() + authCacheTtlMs, jwtExpMs)
+        : Date.now() + authCacheTtlMs;
+      if (expiresAt > Date.now()) {
+        authCache.set(cacheKey, { user: data.user, expiresAt });
+      }
+      if (authCache.size > 500) {
+        const pruneNow = Date.now();
+        for (const [key, value] of authCache) {
+          if (value.expiresAt <= pruneNow) authCache.delete(key);
+        }
       }
     }
     req.user = data.user;
     next();
   } catch (err) {
     console.error('[AUTH ERROR]:', err);
+    authCache.delete(cacheKey);
     res.status(401).json({ error: 'Invalid or expired token' });
   }
 }
@@ -2296,4 +2349,11 @@ module.exports = {
   processRecording,
   shutdown,
   setActiveJobIdForTest: (id) => { activeJobId = id; },
+  clearAuthCacheForTest: () => authCache.clear(),
+  getAuthCacheKeysForTest: () => Array.from(authCache.keys()),
+  setAuthCacheTtlMsForTest: (ms) => {
+    authCacheTtlMs = Math.max(0, Math.min(MAX_AUTH_CACHE_TTL_MS, Math.trunc(Number(ms) || 0)));
+    authCache.clear();
+  },
+  AUTH_CACHE_TTL_DEFAULT_MS: 15 * 1000,
 };

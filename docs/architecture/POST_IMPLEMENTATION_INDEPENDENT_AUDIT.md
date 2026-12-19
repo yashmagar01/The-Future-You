@@ -1,8 +1,8 @@
 # Post-Implementation Independent Audit & Remediation Report (`The Future You`)
 
-> **Audit Verdict:** **PARTIAL — ALL LOCAL/SAFE REMEDIATIONS COMPLETED; REMOTE CI RE-RUN, BACKEND CUTOVER & PROD SMOKE TESTS PENDING**  
+> **Audit Verdict:** **FINAL CLOSURE PASS FOR SAFE REPO SCOPE — EXTERNAL PROD CUTOVER, PROD SMOKE TESTS & PR #33/#25 RECONCILIATION REMAIN**  
 > **Working Branch:** `android` (`main` untouched at `8f540f0f01038e3beab8ab5986dbd12d42068fa6`)  
-> **Audited Starting Commit:** `c1d5690bbb0074637583ae4b2a241287d2d7e88a` (`origin/android` = local `HEAD`, `13` behind / `24` ahead of `origin/main`)  
+> **Closure Baseline:** `f97081de88e7232b4edf0b9d229d33504e9d8c8b` (`origin/android` = local `HEAD`, `13` behind / `26` ahead of `origin/main`)  
 > **Physical Test Device:** `5TLZSGVKIVQC5DSK` (`CPH2751`, Android `17` / API `37`, ColorOS `V17.0.0`, `arm64-v8a`)
 
 ---
@@ -95,8 +95,8 @@
 | **Android `CPH2751` instrumentation (clean reinstall after CameraX `1.4.2`)** | `connectedDebugAndroidTest` (`task-222`) | `1` | **PARTIAL** | `3/4` passed; `audioRecorderManagerEnforcesOwnershipAndReleasesOnStopAndCancel` failed because ColorOS/Android 17 denies `UiAutomation.grantRuntimePermissionAsUser` after uninstall/reinstall |
 | **Android `CPH2751` cold launch (CameraX `1.4.2` APK)** | `adb install -r` + `am start -W` + `logcat` check | `0` | **PASS** | `Status: ok`, `LaunchState: COLD`, `TotalTime: 3293ms`, zero `AndroidRuntime:E` / `FutureYou:E` / 16 KB warnings |
 | **GitHub Actions run `50434603043` (pre-fix `c1d5690`)** | `gh run view 50434603043` | `1` | **FAIL** | Frontend `ERESOLVE`, Backend Node `20` missing `WebSocket`, Android `./gradlew` exit `126` |
-| **GitHub Actions run `50435709427` (post-fix `2dd5769`)** | `gh run view 50435709427` | `1` | **PARTIAL** | **5/6 passed**: `Detect affected areas` (`7s`), `Shared content` (`7s`), `Supabase migration sanity` (`6s`), `Backend Node tests` (`20s`), `Android unit tests & debug build` (`4m17s`). Only Frontend Vitest failed: missing `@testing-library/dom` peer dep under `npm ci --legacy-peer-deps` (previously resolved from root `node_modules/` locally). Fixed by adding `@testing-library/dom@^10.4.2` to `frontend/package.json`. |
-| **GitHub Actions re-run (`@testing-library/dom` fix)** | Triggered by follow-up push | — | **PENDING** | Watching after push to `origin/android` |
+| **GitHub Actions run `50435709427` (post-fix `2dd5769`)** | `gh run view 50435709427` | `1` | **PARTIAL** | **5/6 executed jobs passed**: `Detect affected areas` (`7s`), `Shared content` (`7s`), `Supabase migration sanity` (`6s`), `Backend Node tests` (`20s`), `Android unit tests & debug build` (`4m17s`). Only Frontend Vitest failed: missing `@testing-library/dom` peer dep under `npm ci --legacy-peer-deps`. |
+| **GitHub Actions run `50436375925` (`f97081d`)** | `gh run view 50436375925` | `0` | **PASS (PATH-FILTERED)** | **Executed & passed (3/3):** `Detect affected areas` (`7s`), `Shared content validation` (`9s`), `Frontend typecheck, tests & build` (`1m4s`). **Skipped by path filter (not executed in this run):** `Supabase migration sanity check`, `Android unit tests & debug build`, `Backend Node tests`. |
 | **Production backend deploy & 8 smoke tests** | Requires operator host access & approval | — | **BLOCKED** | Not executed |
 | **Google Play release signing & OAuth SHA-1** | External Play Console / Cloud Console access | — | **BLOCKED** | Not executed |
 
@@ -128,3 +128,22 @@
 4. **Legacy Dockerfiles:** Update or retire `backend/Dockerfile.hf` (needs repo-root context + Node 22 + `shared-content`) and `backend/local-processor/Dockerfile` (stale/broken).
 5. **Web Learn persistence:** Reconcile open PRs `#33` and `#25`, then wire `FlashLessonPage.tsx` card-level progress persistence to `syncLearnProgressWithSupabase`.
 6. **External release checks:** Verify Play Signing OAuth SHA-1 in Google Cloud Console, enable GitHub branch protection on `main`/`android`, and check Vercel `android` Preview block policy.
+
+---
+
+## 5. Final Engineering Closure Acceptance Matrix
+
+| Category | Item | Status | Evidence / Rationale |
+|---|---|---|---|
+| **Completed & independently verified** | Git hygiene (`.branches/_current_branch` untracked & ignored) | **PASS** | `git check-ignore -v` matches `.gitignore:62`; local copy preserved |
+| **Completed & independently verified** | Android 16 KB ELF alignment (CameraX `1.4.2`) | **PASS** | `12/12` `.so` in `app-debug.apk` & `12/12` `.so` in `app-debug.aab` at `PT_LOAD = 16384`; cold launch `3293ms` on `CPH2751` |
+| **Completed & independently verified** | `cloudProgress.ts` strict typing + Learn/Play merge & isolation | **PASS** | Zero untyped client casts; `15/15` files / `114/114` frontend tests |
+| **Completed & independently verified** | Backend `authCache` hardening (`server.js`) | **PASS** | SHA-256 keys, `15s` default TTL clamped to JWT `exp`, immediate cache bypass on `/api/play/score`, `/api/play/rewards/summary`, and `DELETE` routes; `45/45` backend tests + `6/6` real PG `17.6` E2E tests |
+| **Completed & independently verified** | Legacy Dockerfile resolution | **PASS** | `Dockerfile.worker` (Node `22`, `pnpm`, `/shared-content`) and `backend/Dockerfile` (Node `22`, `pnpm`, `./shared-content`) supported; `backend/Dockerfile.hf` and `backend/local-processor/Dockerfile` retired fail-fast (`FROM scratch`) |
+| **Implemented, awaiting remote run** | Full 7-job CI incl. isolated PostgreSQL `17` (`supabase-postgres`) | **PENDING** | `.github/workflows/ci.yml` updated; previous runs verified `Frontend` (`50436375925`) and `Backend`/`Android`/`Supabase`/`Shared` (`50435709427`). Next push triggers all 7 jobs |
+| **Implemented, not end-to-end wired** | Web `FlashLessonPage.tsx` card-level progress persistence | **PARTIAL** | `syncLearnProgressWithSupabase` verified by unit tests; UI wiring deferred until open PRs `#33` and `#25` (both `OPEN`, `MERGEABLE` -> `main`) are reconciled by owner |
+| **Remaining technical limitation** | Fresh-install ColorOS `RECORD_AUDIO` `connectedDebugAndroidTest` | **PARTIAL** | Passes `4/4` with `USER_SET` grant preserved; clean-install run returns `3/4` due to ColorOS/Android 17 blocking `UiAutomation.grantRuntimePermissionAsUser`. App permissions untouched |
+| **Remaining technical limitation** | Full multi-GB ML Docker image builds (`Dockerfile.worker`, `backend/Dockerfile`) | **NOT TESTED** | Node `22` + `shared-content` path layouts verified inside `node:22-slim`; full PyTorch/Whisper build not run locally |
+| **External operational blocker** | Backend host verification, Stage 3 deploy, web co-promotion & 8 prod smoke tests | **BLOCKED** | Requires operator access & explicit approval (`render.yaml` declares `type: worker`, not a public HTTP web service) |
+| **Release blocker (Play Store)** | Release keystore signing & Google Cloud OAuth SHA-1 verification | **BLOCKED** | Requires external Play Console / Cloud Console access |
+| **Release blocker (Governance)** | GitHub branch protection & Vercel `android` Preview block policy | **BLOCKED** | Manual dashboard configuration |

@@ -214,4 +214,55 @@ describe('Supabase upsert error handling', () => {
     expect(result?.['prep-structure'].currentCardIndex).toBe(4);
     expect(result?.['prep-structure'].completedAt).toBeNull();
   });
+
+  it('supports partial resume, retry idempotency, and isolates per-user learn progress queries', async () => {
+    mockState.selectResponses.learn_progress = {
+      data: [{
+        user_id: 'user-a',
+        lesson_id: 'seven-cs',
+        done: false,
+        stars: 0,
+        xp: 0,
+        current_card_index: 3,
+        completed_at: null,
+      }],
+      error: null,
+    };
+
+    const first = await syncLearnProgressWithSupabase('user-a', {
+      'seven-cs': { done: false, stars: 0, xp: 0, currentCardIndex: 5 },
+    });
+    expect(first?.['seven-cs']).toEqual({
+      done: false,
+      stars: 0,
+      xp: 0,
+      currentCardIndex: 5,
+      completedAt: null,
+    });
+
+    // Retry with stale lower card index must not regress saved resume index.
+    mockState.selectResponses.learn_progress = {
+      data: [{
+        user_id: 'user-a',
+        lesson_id: 'seven-cs',
+        done: false,
+        stars: 0,
+        xp: 0,
+        current_card_index: 5,
+        completed_at: null,
+      }],
+      error: null,
+    };
+    const retry = await syncLearnProgressWithSupabase('user-a', {
+      'seven-cs': { done: false, stars: 0, xp: 0, currentCardIndex: 2 },
+    });
+    expect(retry?.['seven-cs'].currentCardIndex).toBe(5);
+
+    // Account B starting with empty remote rows never inherits user-a progress.
+    mockState.selectResponses.learn_progress = { data: [], error: null };
+    mockState.upsertCalls = [];
+    const userB = await syncLearnProgressWithSupabase('user-b', {});
+    expect(userB).toEqual({});
+    expect(mockState.upsertCalls).toHaveLength(0);
+  });
 });

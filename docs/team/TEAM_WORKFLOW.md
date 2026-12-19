@@ -30,7 +30,17 @@ Configure manually in GitHub repository settings (cannot be asserted enabled fro
 
 ---
 
-## 4. Known Contributors (from Git History)
+## 4. Supported vs Retired Dockerfiles
+- **Supported (build from repo root):**
+  - `Dockerfile.worker` — Render background worker (`render.yaml`, `backend/docker-compose.yml`), Node `22-slim`, `pnpm install --prod --frozen-lockfile`, copies `shared-content/` to `/shared-content/` and `ai_engine/` to `/ai_engine/`.
+  - `backend/Dockerfile` — Combined Node `22` + Python `3.10` API container, `pnpm install --prod --frozen-lockfile`, copies `shared-content/`.
+- **Retired (fail-fast `FROM scratch`):**
+  - `backend/Dockerfile.hf` — Retired Node `18` / `backend/` context configuration.
+  - `backend/local-processor/Dockerfile` — Retired Node `20` / invalid `COPY ../ai_engine` configuration.
+
+---
+
+## 5. Known Contributors (from Git History)
 - `@yashmagar01`
 - `@renukaSandbhor01`
 - `@anjalikhonde`

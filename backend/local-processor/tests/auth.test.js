@@ -10,7 +10,7 @@ process.env.ENABLE_QUEUE = 'false';
 
 // Imported after the env is set so the server never loads real credentials.
 const { default: serverModule } = await import('../server.js');
-const { app, setSupabaseClient } = serverModule;
+const { app, setSupabaseClient, clearAuthCacheForTest, getAuthCacheKeysForTest, setAuthCacheTtlMsForTest } = serverModule;
 
 const TOKENS = {
   'token-a': { id: 'user-a', email: 'a@example.test' },
@@ -420,6 +420,81 @@ describe('authentication', () => {
     const res = await request('/api/habits', { token: 'token-a' });
     expect(res.status).toBe(200);
     expect(res.json.habits.every((h) => h.user_id === 'user-a')).toBe(true);
+  });
+
+  it('hashes authCache keys with SHA-256 and never caches raw JWTs', async () => {
+    clearAuthCacheForTest();
+    setAuthCacheTtlMsForTest(15_000);
+    const res = await request('/api/habits', { token: 'token-a' });
+    expect(res.status).toBe(200);
+    const keys = getAuthCacheKeysForTest();
+    expect(keys.length).toBe(1);
+    expect(keys[0]).not.toContain('token-a');
+    expect(keys[0]).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('rejects JWTs immediately once signed exp has passed even inside authCache TTL', async () => {
+    const makeJwt = (expSeconds) => {
+      const h = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+      const p = Buffer.from(JSON.stringify({ sub: 'user-a', exp: expSeconds })).toString('base64url');
+      return `${h}.${p}.sig`;
+    };
+    const alreadyExpired = makeJwt(Math.floor(Date.now() / 1000) - 5);
+    TOKENS[alreadyExpired] = { id: 'user-a', email: 'a@example.test' };
+    try {
+      setAuthCacheTtlMsForTest(15_000);
+      const resExpired = await request('/api/habits', { token: alreadyExpired });
+      expect(resExpired.status).toBe(401);
+
+      const expSec = Math.floor(Date.now() / 1000) + 1;
+      const expiringToken = makeJwt(expSec);
+      TOKENS[expiringToken] = { id: 'user-a', email: 'a@example.test' };
+      try {
+        expect((await request('/api/habits', { token: expiringToken })).status).toBe(200);
+        const waitMs = Math.max(0, expSec * 1000 - Date.now() + 50);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        // Still well inside the 15s TTL, yet rejected immediately because JWT exp elapsed.
+        expect((await request('/api/habits', { token: expiringToken })).status).toBe(401);
+      } finally {
+        delete TOKENS[expiringToken];
+      }
+    } finally {
+      delete TOKENS[alreadyExpired];
+    }
+  });
+
+  it('bypasses authCache on sensitive score/reward/DELETE routes and evicts revoked tokens after TTL', async () => {
+    const revocable = 'token-revocable-test';
+    TOKENS[revocable] = { id: 'user-a', email: 'a@example.test' };
+    try {
+      setAuthCacheTtlMsForTest(15_000);
+      // Warm cache on standard read route.
+      expect((await request('/api/habits', { token: revocable })).status).toBe(200);
+
+      // Revoke token server-side.
+      delete TOKENS[revocable];
+
+      // Sensitive routes bypass authCache, reject immediately (401), and evict the stale entry.
+      expect((await request('/api/play/rewards/summary', { token: revocable })).status).toBe(401);
+      expect(getAuthCacheKeysForTest()).toHaveLength(0);
+      expect((await request('/api/play/score', {
+        method: 'POST',
+        token: revocable,
+        body: { levelId: 'level-calm-grounded', score: 80, sessionId: 'rev-1' },
+      })).status).toBe(401);
+      expect((await request('/api/memories/memory-a', { method: 'DELETE', token: revocable })).status).toBe(401);
+
+      // Non-sensitive route also rejects immediately when TTL is 0.
+      TOKENS[revocable] = { id: 'user-a', email: 'a@example.test' };
+      setAuthCacheTtlMsForTest(60);
+      expect((await request('/api/habits', { token: revocable })).status).toBe(200);
+      delete TOKENS[revocable];
+      await new Promise((resolve) => setTimeout(resolve, 90));
+      expect((await request('/api/habits', { token: revocable })).status).toBe(401);
+    } finally {
+      delete TOKENS[revocable];
+      setAuthCacheTtlMsForTest(15_000);
+    }
   });
 });
 

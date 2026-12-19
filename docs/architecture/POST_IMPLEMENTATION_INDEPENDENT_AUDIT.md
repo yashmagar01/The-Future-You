@@ -95,7 +95,8 @@
 | **Android `CPH2751` instrumentation (clean reinstall after CameraX `1.4.2`)** | `connectedDebugAndroidTest` (`task-222`) | `1` | **PARTIAL** | `3/4` passed; `audioRecorderManagerEnforcesOwnershipAndReleasesOnStopAndCancel` failed because ColorOS/Android 17 denies `UiAutomation.grantRuntimePermissionAsUser` after uninstall/reinstall |
 | **Android `CPH2751` cold launch (CameraX `1.4.2` APK)** | `adb install -r` + `am start -W` + `logcat` check | `0` | **PASS** | `Status: ok`, `LaunchState: COLD`, `TotalTime: 3293ms`, zero `AndroidRuntime:E` / `FutureYou:E` / 16 KB warnings |
 | **GitHub Actions run `50434603043` (pre-fix `c1d5690`)** | `gh run view 50434603043` | `1` | **FAIL** | Frontend `ERESOLVE`, Backend Node `20` missing `WebSocket`, Android `./gradlew` exit `126` |
-| **GitHub Actions re-run (post-fix push)** | Pending push of this commit | — | **NOT TESTED** | Will trigger and inspect immediately after pushing to `origin/android` |
+| **GitHub Actions run `50435709427` (post-fix `2dd5769`)** | `gh run view 50435709427` | `1` | **PARTIAL** | **5/6 passed**: `Detect affected areas` (`7s`), `Shared content` (`7s`), `Supabase migration sanity` (`6s`), `Backend Node tests` (`20s`), `Android unit tests & debug build` (`4m17s`). Only Frontend Vitest failed: missing `@testing-library/dom` peer dep under `npm ci --legacy-peer-deps` (previously resolved from root `node_modules/` locally). Fixed by adding `@testing-library/dom@^10.4.2` to `frontend/package.json`. |
+| **GitHub Actions re-run (`@testing-library/dom` fix)** | Triggered by follow-up push | — | **PENDING** | Watching after push to `origin/android` |
 | **Production backend deploy & 8 smoke tests** | Requires operator host access & approval | — | **BLOCKED** | Not executed |
 | **Google Play release signing & OAuth SHA-1** | External Play Console / Cloud Console access | — | **BLOCKED** | Not executed |
 

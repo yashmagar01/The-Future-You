@@ -192,10 +192,11 @@ private class EmptySupabaseProgressApi : SupabaseProgressApi {
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayScoreSyncTest {
 
-    private val mainTestDispatcher = UnconfinedTestDispatcher()
+    private lateinit var mainTestDispatcher: kotlinx.coroutines.test.TestDispatcher
 
     @Before
     fun setUpMainDispatcher() {
+        mainTestDispatcher = UnconfinedTestDispatcher()
         Dispatchers.setMain(mainTestDispatcher)
     }
 

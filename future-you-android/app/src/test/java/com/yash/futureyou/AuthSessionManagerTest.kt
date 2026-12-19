@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -272,7 +273,7 @@ class AuthSessionManagerTest {
             )
             assertEquals(BuildConfig.DEVICE_API_BASE_URL, coldManager.getActiveBaseUrl())
         } finally {
-            ioJob.cancel()
+            runBlocking { ioJob.cancelAndJoin() }
         }
     }
 

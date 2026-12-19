@@ -1,0 +1,20 @@
+# Code owners for The Future You
+# Usernames sourced strictly from repository Git history.
+# Adjust team assignments on GitHub once branch protection rules are configured.
+
+# Shared canonical contracts affect both Website and Android
+/shared-content/                @yashmagar01
+/docs/architecture/             @yashmagar01
+
+# Native Android application
+/future-you-android/            @yashmagar01
+
+# Database migrations, RLS, and Edge Functions
+/supabase-organized/            @yashmagar01
+
+# CI/CD and repository governance
+/.github/                       @yashmagar01
+
+# Website frontend & backend processing
+/frontend/                      @yashmagar01 @renukaSandbhor01 @anjalikhonde @shamdadge2
+/backend/                       @yashmagar01 @renukaSandbhor01 @anjalikhonde @shamdadge2

@@ -5,4 +5,5 @@
     <include domain="file" path="recordings/" />
     <exclude domain="database" path="futureyou.db-shm" />
     <exclude domain="database" path="futureyou.db-wal" />
+    <exclude domain="file" path="datastore/future_you_auth.preferences_pb" />
 </full-backup-content>

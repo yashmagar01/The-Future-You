@@ -1,8 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
+import { supabase, supabaseUrl } from '@/integrations/supabase/client';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export { supabase };
 const localProcessorUrl = (import.meta.env.VITE_LOCAL_PROCESSOR_URL as string) || 'http://localhost:3001';
 
 async function getAuthHeader() {

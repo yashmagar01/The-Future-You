@@ -147,4 +147,71 @@ describe('Supabase upsert error handling', () => {
     expect(result?.xp).toBe(90);
     expect(result?.badges).toContain('badge-calm-starter');
   });
+
+  it('preserves remote current_card_index and earliest completed_at during learn sync', async () => {
+    const androidCompletedAt = '2026-12-10T08:00:00.000Z';
+    mockState.selectResponses.learn_progress = {
+      data: [{
+        user_id: 'user-a',
+        lesson_id: 'eye-contact-body-language',
+        done: true,
+        stars: 2,
+        xp: 20,
+        current_card_index: 6,
+        completed_at: androidCompletedAt,
+      }],
+      error: null,
+    };
+
+    const result = await syncLearnProgressWithSupabase('user-a', {
+      'eye-contact-body-language': {
+        done: true,
+        stars: 3,
+        xp: 30,
+        currentCardIndex: 2,
+        completedAt: '2026-12-18T12:00:00.000Z',
+      },
+    });
+
+    expect(result).not.toBeNull();
+    expect(result?.['eye-contact-body-language']).toEqual({
+      done: true,
+      stars: 3,
+      xp: 30,
+      currentCardIndex: 6,
+      completedAt: androidCompletedAt,
+    });
+    const learnUpsert = mockState.upsertCalls.find((call) => call.table === 'learn_progress');
+    expect(learnUpsert?.values).toEqual([{
+      user_id: 'user-a',
+      lesson_id: 'eye-contact-body-language',
+      done: true,
+      stars: 3,
+      xp: 30,
+      current_card_index: 6,
+      completed_at: androidCompletedAt,
+    }]);
+  });
+
+  it('does not reset remote current_card_index when local web entry omits card index', async () => {
+    mockState.selectResponses.learn_progress = {
+      data: [{
+        user_id: 'user-a',
+        lesson_id: 'prep-structure',
+        done: false,
+        stars: 0,
+        xp: 0,
+        current_card_index: 4,
+        completed_at: null,
+      }],
+      error: null,
+    };
+
+    const result = await syncLearnProgressWithSupabase('user-a', {
+      'prep-structure': { done: false, stars: 0, xp: 0 },
+    });
+
+    expect(result?.['prep-structure'].currentCardIndex).toBe(4);
+    expect(result?.['prep-structure'].completedAt).toBeNull();
+  });
 });

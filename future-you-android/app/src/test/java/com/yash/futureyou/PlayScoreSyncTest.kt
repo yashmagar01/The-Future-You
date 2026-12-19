@@ -78,6 +78,10 @@ private class FakeProgressDao : ProgressDao {
         upsertLearnProgress(listOf(row))
     }
 
+    override suspend fun deleteLearnProgressForScope(userScope: String) {
+        learn.value = learn.value.filterNot { it.userScope == userScope }
+    }
+
     override fun observePlayLevelProgress(userScope: String): Flow<List<PlayLevelProgressEntity>> =
         play.map { list -> list.filter { it.userScope == userScope } }
 
@@ -94,6 +98,10 @@ private class FakeProgressDao : ProgressDao {
         upsertPlayLevelProgress(listOf(row))
     }
 
+    override suspend fun deletePlayLevelProgressForScope(userScope: String) {
+        play.value = play.value.filterNot { it.userScope == userScope }
+    }
+
     override fun observePlayUserState(userScope: String): Flow<PlayUserStateEntity?> =
         userStates.map { it[userScope] }
 
@@ -102,6 +110,10 @@ private class FakeProgressDao : ProgressDao {
 
     override suspend fun upsertPlayUserState(state: PlayUserStateEntity) {
         userStates.value = userStates.value + (state.userScope to state)
+    }
+
+    override suspend fun deletePlayUserStateForScope(userScope: String) {
+        userStates.value = userStates.value - userScope
     }
 
     override suspend fun getPendingScores(userScope: String): List<PendingPlayScoreEntity> =
@@ -679,5 +691,74 @@ class PlayScoreSyncTest {
         } finally {
             store.clear()
         }
+    }
+
+    @Test
+    fun localScopeProgressMergesIntoFirstSignedInAccountAndDoesNotLeakToSecondAccount() = runTest {
+        val dao = FakeProgressDao()
+        val sessionFlow = MutableStateFlow(AuthSessionState())
+        val auth = object : AuthSessionProvider {
+            override val sessionState = sessionFlow
+            override val endpointMode = MutableStateFlow(EndpointMode.DEFAULT)
+            override suspend fun getValidAccessToken(forceRefresh: Boolean): String = "jwt"
+            override suspend fun signIn(email: String, password: String) = Result.success(sessionFlow.value)
+            override suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String) = Result.success(sessionFlow.value)
+            override suspend fun signOut() { sessionFlow.value = AuthSessionState() }
+            override suspend fun setEndpointMode(mode: EndpointMode) {}
+            override fun getActiveBaseUrl() = "https://api.example.test/"
+        }
+        val api = buildTestApi { req ->
+            jsonResponse(
+                req,
+                200,
+                """{"alreadyClaimed":false,"rewardXp":40,"score":82,"stars":3,"xp":40,"scoreVerified":false,"xpVerified":false}"""
+            )
+        }
+        val repo = ProgressSyncRepository(
+            progressDao = dao,
+            apiService = api,
+            supabaseProgressApi = EmptySupabaseProgressApi(),
+            authSessionProvider = auth,
+            syncScheduler = null,
+            supabaseUrl = "",
+            supabaseAnonKey = ""
+        )
+
+        // 1. Practice offline while signed out (writes under LOCAL_SCOPE).
+        repo.saveLessonCardPosition("eye-contact-body-language", 5)
+        repo.recordPlayLevelResult("level-calm-grounded", 82, sessionId = "offline-user-a-1")
+        assertEquals(1, dao.getLearnProgressOnce(ProgressSyncRepository.LOCAL_SCOPE).size)
+        assertEquals(1, dao.getPlayLevelProgressOnce(ProgressSyncRepository.LOCAL_SCOPE).size)
+        assertTrue((dao.getPlayUserStateOnce(ProgressSyncRepository.LOCAL_SCOPE)?.xp ?: 0) > 0)
+
+        // 2. Sign in as user-a -> LOCAL_SCOPE merges into user-a and is cleared.
+        sessionFlow.value = AuthSessionState(
+            accessToken = "jwt-a",
+            refreshToken = "r-a",
+            expiresAtEpochMs = Long.MAX_VALUE,
+            userId = "user-a",
+            displayName = "Alice"
+        )
+        assertTrue(repo.syncAllPending())
+        assertEquals(1, dao.getLearnProgressOnce("user-a").size)
+        assertEquals(1, dao.getPlayLevelProgressOnce("user-a").size)
+        assertTrue((dao.getPlayUserStateOnce("user-a")?.xp ?: 0) > 0)
+        assertTrue(dao.getLearnProgressOnce(ProgressSyncRepository.LOCAL_SCOPE).isEmpty())
+        assertTrue(dao.getPlayLevelProgressOnce(ProgressSyncRepository.LOCAL_SCOPE).isEmpty())
+        assertEquals(null, dao.getPlayUserStateOnce(ProgressSyncRepository.LOCAL_SCOPE))
+
+        // 3. Sign out and sign in as user-b -> user-b must NOT inherit user-a's offline progress.
+        sessionFlow.value = AuthSessionState()
+        sessionFlow.value = AuthSessionState(
+            accessToken = "jwt-b",
+            refreshToken = "r-b",
+            expiresAtEpochMs = Long.MAX_VALUE,
+            userId = "user-b",
+            displayName = "Bob"
+        )
+        assertTrue(repo.syncAllPending())
+        assertTrue(dao.getLearnProgressOnce("user-b").isEmpty())
+        assertTrue(dao.getPlayLevelProgressOnce("user-b").isEmpty())
+        assertEquals(null, dao.getPlayUserStateOnce("user-b"))
     }
 }

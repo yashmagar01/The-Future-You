@@ -1,7 +1,9 @@
 package com.yash.futureyou
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -149,7 +151,10 @@ class PhaseARuntimeAcceptanceTest {
     @Test
     fun audioRecorderManagerEnforcesOwnershipAndReleasesOnStopAndCancel() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
             instrumentation.uiAutomation.grantRuntimePermission(
                 context.packageName,
                 android.Manifest.permission.RECORD_AUDIO

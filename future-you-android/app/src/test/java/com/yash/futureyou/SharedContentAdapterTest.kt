@@ -259,13 +259,16 @@ class SharedContentAdapterTest {
             override suspend fun getLearnProgressOnce(userScope: String) = emptyList<LearnProgressEntity>()
             override suspend fun upsertLearnProgress(rows: List<LearnProgressEntity>) {}
             override suspend fun upsertLearnProgressItem(row: LearnProgressEntity) {}
+            override suspend fun deleteLearnProgressForScope(userScope: String) {}
             override fun observePlayLevelProgress(userScope: String): Flow<List<PlayLevelProgressEntity>> = emptyFlow()
             override suspend fun getPlayLevelProgressOnce(userScope: String) = emptyList<PlayLevelProgressEntity>()
             override suspend fun upsertPlayLevelProgress(rows: List<PlayLevelProgressEntity>) {}
             override suspend fun upsertPlayLevelProgressItem(row: PlayLevelProgressEntity) {}
+            override suspend fun deletePlayLevelProgressForScope(userScope: String) {}
             override fun observePlayUserState(userScope: String): Flow<PlayUserStateEntity?> = emptyFlow()
             override suspend fun getPlayUserStateOnce(userScope: String): PlayUserStateEntity? = null
             override suspend fun upsertPlayUserState(state: PlayUserStateEntity) {}
+            override suspend fun deletePlayUserStateForScope(userScope: String) {}
             override suspend fun getPendingScores(userScope: String) = emptyList<PendingPlayScoreEntity>()
             override fun observePendingScoreCount(userScope: String): Flow<Int> = emptyFlow()
             override suspend fun getConflictScores(userScope: String) = emptyList<PendingPlayScoreEntity>()

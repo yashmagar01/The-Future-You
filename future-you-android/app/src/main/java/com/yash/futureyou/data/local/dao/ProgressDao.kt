@@ -26,6 +26,9 @@ interface ProgressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLearnProgressItem(row: LearnProgressEntity)
 
+    @Query("DELETE FROM learn_progress WHERE userScope = :userScope")
+    suspend fun deleteLearnProgressForScope(userScope: String)
+
     // Play level progress
     @Query("SELECT * FROM play_level_progress WHERE userScope = :userScope")
     fun observePlayLevelProgress(userScope: String): Flow<List<PlayLevelProgressEntity>>
@@ -39,6 +42,9 @@ interface ProgressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlayLevelProgressItem(row: PlayLevelProgressEntity)
 
+    @Query("DELETE FROM play_level_progress WHERE userScope = :userScope")
+    suspend fun deletePlayLevelProgressForScope(userScope: String)
+
     // Play user state
     @Query("SELECT * FROM play_user_state WHERE userScope = :userScope LIMIT 1")
     fun observePlayUserState(userScope: String): Flow<PlayUserStateEntity?>
@@ -48,6 +54,9 @@ interface ProgressDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlayUserState(state: PlayUserStateEntity)
+
+    @Query("DELETE FROM play_user_state WHERE userScope = :userScope")
+    suspend fun deletePlayUserStateForScope(userScope: String)
 
     // Pending Play score sync queue (idempotent via sessionId primary key)
     @Query("SELECT * FROM pending_play_score_sync WHERE userScope = :userScope AND synced = 0 AND syncState = 'PENDING' ORDER BY createdAtEpochMs ASC")

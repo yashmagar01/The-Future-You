@@ -221,33 +221,47 @@ export async function syncPlayStateWithSupabase(opts: {
 
 export async function syncLearnProgressWithSupabase(
   userId: string,
-  localLessons: Record<string, { done?: boolean; stars?: number; xp?: number }>
-): Promise<Record<string, { done: boolean; stars: number; xp: number }> | null> {
-  const db = supabase as unknown as {
-    from: (table: string) => {
-      select: (cols: string) => { eq: (col: string, val: string) => Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }> };
-      upsert: (values: unknown, config?: { onConflict?: string }) => Promise<{ error: { code?: string; message?: string } | null }>;
-    };
-  };
-
+  localLessons: Record<
+    string,
+    { done?: boolean; stars?: number; xp?: number; currentCardIndex?: number; completedAt?: string | null }
+  >
+): Promise<
+  Record<
+    string,
+    { done: boolean; stars: number; xp: number; currentCardIndex: number; completedAt: string | null }
+  > | null
+> {
   try {
-    const res = await db.from('learn_progress').select('*').eq('user_id', userId);
+    const res = await supabase.from('learn_progress').select('*').eq('user_id', userId);
     if (res.error) return null;
 
-    const merged: Record<string, { done: boolean; stars: number; xp: number }> = {};
+    const merged: Record<
+      string,
+      { done: boolean; stars: number; xp: number; currentCardIndex: number; completedAt: string | null }
+    > = {};
     for (const row of (res.data ?? []) as CloudLearnProgressRow[]) {
       merged[row.lesson_id] = {
         done: Boolean(row.done),
         stars: Number(row.stars) || 0,
         xp: Number(row.xp) || 0,
+        currentCardIndex: Math.max(0, Math.round(Number(row.current_card_index) || 0)),
+        completedAt: row.completed_at ?? null,
       };
     }
     for (const [lessonId, local] of Object.entries(localLessons)) {
       const existing = merged[lessonId];
+      const done = Boolean(existing?.done || local.done);
+      const existingCard = existing?.currentCardIndex ?? 0;
+      const localCard = Math.max(0, Math.round(Number(local.currentCardIndex) || 0));
+      const preservedCompletedAt = done
+        ? pickEarliest(existing?.completedAt, local.completedAt) ?? new Date().toISOString()
+        : null;
       merged[lessonId] = {
-        done: Boolean(existing?.done || local.done),
+        done,
         stars: Math.max(existing?.stars ?? 0, local.stars ?? 0),
         xp: Math.max(existing?.xp ?? 0, local.xp ?? 0),
+        currentCardIndex: Math.max(existingCard, localCard),
+        completedAt: preservedCompletedAt,
       };
     }
     const rows: CloudLearnProgressRow[] = Object.entries(merged).map(([lessonId, v]) => ({
@@ -256,11 +270,11 @@ export async function syncLearnProgressWithSupabase(
       done: v.done,
       stars: v.stars,
       xp: v.xp,
-      current_card_index: 0,
-      completed_at: v.done ? new Date().toISOString() : null,
+      current_card_index: v.currentCardIndex,
+      completed_at: v.completedAt,
     }));
     if (rows.length > 0) {
-      const learnUpsertRes = await db
+      const learnUpsertRes = await supabase
         .from('learn_progress')
         .upsert(rows, { onConflict: 'user_id,lesson_id' });
       if (learnUpsertRes?.error) {

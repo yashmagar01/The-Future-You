@@ -407,7 +407,8 @@ class ProgressSyncRepository internal constructor(
             progressDao.upsertLearnProgress(
                 merged.values.map { it.copy(pendingSync = true).toEntity(userId, now) }
             )
-            // Mark local migrated rows non-pending; preserve local copy as read-only backup or leave scoped.
+            // Clear migrated LOCAL_SCOPE rows so a later account signing in cannot inherit them.
+            progressDao.deleteLearnProgressForScope(LOCAL_SCOPE)
         }
 
         // Merge Play level progress
@@ -420,6 +421,8 @@ class ProgressSyncRepository internal constructor(
                     merged.entries.map { (id, lp) -> lp.toEntity(userId, id, now, pendingSync = true) }
                 }
             )
+            // Clear migrated LOCAL_SCOPE rows so a later account signing in cannot inherit them.
+            progressDao.deletePlayLevelProgressForScope(LOCAL_SCOPE)
         }
 
         // Merge Play user state
@@ -428,6 +431,8 @@ class ProgressSyncRepository internal constructor(
             val userState = progressDao.getPlayUserStateOnce(userId)?.toDomain() ?: PlayUserState()
             val mergedState = ProgressMerger.mergePlayUserState(userState, localState)
             progressDao.upsertPlayUserState(mergedState.toEntity(userId, pendingSync = true))
+            // Clear migrated LOCAL_SCOPE state so a later account signing in cannot inherit XP/badges/sessions.
+            progressDao.deletePlayUserStateForScope(LOCAL_SCOPE)
         }
 
         // Re-scope pending score submissions created while unsigned-in.

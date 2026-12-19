@@ -164,37 +164,217 @@ export type Database = {
           created_at: string
           display_name: string | null
           id: string
+          last_session_id: string | null
           level_id: string
           level_number: number
           score: number
+          score_verified: boolean
+          stars: number
+          updated_at: string
+          user_id: string
+          xp: number
+          xp_verified: boolean
+        }
+        Insert: {
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          last_session_id?: string | null
+          level_id: string
+          level_number?: number
+          score?: number
+          score_verified?: boolean
+          stars?: number
+          updated_at?: string
+          user_id: string
+          xp?: number
+          xp_verified?: boolean
+        }
+        Update: {
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          last_session_id?: string | null
+          level_id?: string
+          level_number?: number
+          score?: number
+          score_verified?: boolean
+          stars?: number
+          updated_at?: string
+          user_id?: string
+          xp?: number
+          xp_verified?: boolean
+        }
+        Relationships: []
+      }
+      learn_progress: {
+        Row: {
+          completed_at: string | null
+          current_card_index: number
+          done: boolean
+          lesson_id: string
           stars: number
           updated_at: string
           user_id: string
           xp: number
         }
         Insert: {
-          created_at?: string
-          display_name?: string | null
-          id?: string
-          level_id: string
-          level_number?: number
-          score?: number
+          completed_at?: string | null
+          current_card_index?: number
+          done?: boolean
+          lesson_id: string
           stars?: number
           updated_at?: string
           user_id: string
           xp?: number
         }
         Update: {
-          created_at?: string
-          display_name?: string | null
-          id?: string
-          level_id?: string
-          level_number?: number
-          score?: number
+          completed_at?: string | null
+          current_card_index?: number
+          done?: boolean
+          lesson_id?: string
           stars?: number
           updated_at?: string
           user_id?: string
           xp?: number
+        }
+        Relationships: []
+      }
+      play_level_progress: {
+        Row: {
+          attempts: number
+          best_score: number
+          completed_at: string | null
+          level_id: string
+          stars: number
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          attempts?: number
+          best_score?: number
+          completed_at?: string | null
+          level_id: string
+          stars?: number
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          best_score?: number
+          completed_at?: string | null
+          level_id?: string
+          stars?: number
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      play_score_sessions: {
+        Row: {
+          created_at: string
+          level_id: string
+          reward_xp: number
+          score: number
+          score_verified: boolean
+          session_id: string
+          user_id: string
+          xp_verified: boolean
+        }
+        Insert: {
+          created_at?: string
+          level_id: string
+          reward_xp?: number
+          score: number
+          score_verified?: boolean
+          session_id: string
+          user_id: string
+          xp_verified?: boolean
+        }
+        Update: {
+          created_at?: string
+          level_id?: string
+          reward_xp?: number
+          score?: number
+          score_verified?: boolean
+          session_id?: string
+          user_id?: string
+          xp_verified?: boolean
+        }
+        Relationships: []
+      }
+      play_user_state: {
+        Row: {
+          badge_dates: Json
+          badges: Json
+          claimed_sessions: Json
+          last_active_date: string | null
+          legacy_base_xp: number
+          longest_streak: number
+          streak: number
+          updated_at: string
+          user_id: string
+          xp: number
+          xp_events: Json
+        }
+        Insert: {
+          badge_dates?: Json
+          badges?: Json
+          claimed_sessions?: Json
+          last_active_date?: string | null
+          legacy_base_xp?: number
+          longest_streak?: number
+          streak?: number
+          updated_at?: string
+          user_id: string
+          xp?: number
+          xp_events?: Json
+        }
+        Update: {
+          badge_dates?: Json
+          badges?: Json
+          claimed_sessions?: Json
+          last_active_date?: string | null
+          legacy_base_xp?: number
+          longest_streak?: number
+          streak?: number
+          updated_at?: string
+          user_id?: string
+          xp?: number
+          xp_events?: Json
+        }
+        Relationships: []
+      }
+      server_reward_ledger: {
+        Row: {
+          created_at: string
+          level_id: string
+          reward_xp: number
+          session_id: string
+          source: string
+          user_id: string
+          verified: boolean
+        }
+        Insert: {
+          created_at?: string
+          level_id: string
+          reward_xp?: number
+          session_id: string
+          source?: string
+          user_id: string
+          verified?: boolean
+        }
+        Update: {
+          created_at?: string
+          level_id?: string
+          reward_xp?: number
+          session_id?: string
+          source?: string
+          user_id?: string
+          verified?: boolean
         }
         Relationships: []
       }
@@ -611,6 +791,32 @@ export type Database = {
           recording_id: string
           status: string
           user_email: string
+        }[]
+      }
+      submit_play_score: {
+        Args: {
+          p_base_reward: number
+          p_display_name?: string | null
+          p_level_id: string
+          p_level_number: number
+          p_score: number
+          p_score_mult: number
+          p_session_id: string
+          p_star_mult: number
+          p_stars: number
+          p_unlock_threshold: number
+          p_user_id: string
+        }
+        Returns: {
+          already_claimed: boolean
+          display_name: string | null
+          recorded_at: string
+          reward_xp: number
+          score: number
+          score_verified: boolean
+          stars: number
+          xp: number
+          xp_verified: boolean
         }[]
       }
     }

@@ -109,7 +109,7 @@ export default function Play() {
 
   // Community leaderboard for the current level
 
-  const [leaderboard, setLeaderboard] = useState<Array<{ user_id: string; score: number; stars: number; xp: number; recorded_at?: string }>>([]);
+  const [leaderboard, setLeaderboard] = useState<Array<{ user_id: string; name?: string; score: number; stars: number; xp: number; recorded_at?: string; demo?: boolean }>>([]);
 
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
 
@@ -445,10 +445,11 @@ export default function Play() {
                 ) : (
                   <div className="space-y-2">
                     {leaderboard.map((entry, i) => {
-                      const isMe = entry.isYou;
+                      const isMe = Boolean(user?.id && entry.user_id === user.id);
+                      const displayName = entry.name?.trim() || 'Speaker';
                       return (
                         <div
-                          key={`${entry.name}-${i}`}
+                          key={`${entry.user_id}-${i}`}
                           className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${
                             isMe ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-border bg-muted/20'
                           }`}
@@ -456,11 +457,11 @@ export default function Play() {
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="min-w-0">
                               <p className={`text-sm font-semibold truncate ${isMe ? 'text-emerald-700 dark:text-emerald-300' : ''}`}>
-                                {entry.name}{isMe ? ' (you)' : ''}
+                                {displayName}{isMe ? ' (you)' : ''}
                               </p>
                               <p className="text-[11px] text-muted-foreground">
-                                {entry.levelsCompleted} level{entry.levelsCompleted === 1 ? '' : 's'} completed
-                                {entry.completedAt ? ` · ${new Date(entry.completedAt).toLocaleDateString()}` : ''}
+                                {entry.stars} star{entry.stars === 1 ? '' : 's'} · {entry.xp} XP
+                                {entry.recorded_at ? ` · ${new Date(entry.recorded_at).toLocaleDateString()}` : ''}
                               </p>
                             </div>
                           </div>

@@ -16,7 +16,13 @@ import {
   Lock,
   Loader2,
   Flame,
-  Trophy
+  Trophy,
+  BookOpen,
+  GraduationCap,
+  Gamepad2,
+  Crown,
+  Sparkles,
+  ArrowRight
 } from "lucide-react";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/contexts/AuthContext";
@@ -31,6 +37,9 @@ import {
 } from "@/components/ui/chart";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import AnalysisResults, { AnalysisData, AnalysisMetrics, AdvancedMetrics } from "@/components/AnalysisResults";
+import { AnamAvatar } from "@/components/companion/AnamAvatar";
+import { loadLearnProgress } from "@/data/learnProgress";
+import { learnLessons } from "@/data/learnLessons";
 
 const Dashboard = () => {
   const { user } = useAuth();
@@ -117,84 +126,281 @@ const Dashboard = () => {
     };
   }), [recordings]);
 
-  // 10-Level Gamification & Play Mode
+  // 10-Level Mastery Ranks & 18-Level Play Mode
   const { xp, streak, longestStreak, badges, allBadges, playerLevel, getStatus, streakMultiplier } = usePlay();
   const currentPlayLevel = PLAY_LEVELS.find((l) => {
     const s = getStatus(l);
     return s.status === 'available';
   }) ?? PLAY_LEVELS[PLAY_LEVELS.length - 1];
 
+  // Overall progress across Learn and Play
+  const learnProgress = loadLearnProgress(user?.id ?? null);
+  const learnCompleted = Object.values(learnProgress).filter((r) => r.done === true).length;
+  const playCompleted = PLAY_LEVELS.filter((l) => getStatus(l).status === 'completed').length;
+
+  const learnPercent = learnLessons.length > 0 ? Math.round((learnCompleted / learnLessons.length) * 100) : 0;
+  const playPercent = PLAY_LEVELS.length > 0 ? Math.round((playCompleted / PLAY_LEVELS.length) * 100) : 0;
+  const badgePercent = allBadges.length > 0 ? Math.round((badges.length / allBadges.length) * 100) : 0;
+  const overallCompleted = learnCompleted + playCompleted + badges.length;
+  const overallTotal = learnLessons.length + PLAY_LEVELS.length + allBadges.length;
+  const overallPercent = overallTotal > 0 ? Math.round((overallCompleted / overallTotal) * 100) : 0;
+
+  // SVG ring geometry for the overall-progress centerpiece.
+  const ringRadius = 52;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - overallPercent / 100);
+
+  const firstName = profile?.full_name?.split(' ')[0] || (user?.email ? user.email.split('@')[0] : '');
+
   return (
     <Layout>
       <div className="container mx-auto px-4 py-8 max-w-7xl">
-        {/* Welcome Section */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold mb-2">
-            Welcome back{profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : (user?.email ? `, ${user.email.split('@')[0]}` : '')}
-          </h1>
-          <p className="text-muted-foreground text-lg">
-            Here's your performance overview and insights
-          </p>
+        {/* Welcome hero */}
+        <div className="relative mb-8 overflow-hidden rounded-2xl border border-[#BFE0D1] bg-gradient-to-br from-[#EAF7F0] via-[#F6FBF8] to-white p-6 shadow-[0_14px_34px_-18px_rgba(15,125,99,0.55),0_2px_8px_rgba(16,59,48,0.10)] md:p-8">
+          <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full bg-[#D9F0E4] blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 left-1/3 h-52 w-52 rounded-full bg-[#E8F6EF] blur-3xl" />
+          <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+            <div className="max-w-2xl">
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#BFE0D1] bg-white/80 px-3 py-1 text-xs font-semibold text-[#0F7D63]">
+                <Sparkles className="h-3.5 w-3.5" /> Your growth, at a glance
+              </div>
+              <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
+                Welcome back{firstName ? `, ${firstName}` : ''}
+              </h1>
+              <p className="mt-2 text-muted-foreground md:text-lg">
+                Small, consistent practice adds up. Here's where you are today.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-4 rounded-2xl border border-[#BFE0D1] bg-white/80 px-5 py-4 shadow-sm">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFF4E5]">
+                <Flame className="h-6 w-6 text-warning" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold leading-none tabular-nums">
+                  {streak}<span className="ml-1.5 text-sm font-medium text-muted-foreground">day streak</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">Keep the momentum going</p>
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* 10-Level Gamification Journey Hub */}
-        <div className="mb-8">
-          <Card className="border-border bg-white dark:bg-card shadow-sm">
-            <CardContent className="flex flex-col justify-between gap-6 p-6 lg:flex-row lg:items-center">
-              <div className="flex-1 space-y-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1 text-primary">
-                    <span aria-hidden="true">{playerLevel.currentRank.emoji}</span> Level {playerLevel.level}: {playerLevel.currentRank.title}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2.5 py-1 text-foreground">
-                    <Flame className="h-3.5 w-3.5 text-warning" aria-hidden="true" /> {streak} day streak
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2.5 py-1 text-foreground">
-                    <Zap className="h-3.5 w-3.5 text-warning" aria-hidden="true" /> {xp} XP
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2.5 py-1 text-foreground">
-                    <Trophy className="h-3.5 w-3.5 text-warning" aria-hidden="true" /> {badges.length} badges
-                  </span>
+        {/* Mastery Ranks (10) */}
+        <Card className="dash-card mb-8 p-6">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex-1 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0F7D63] text-white shadow-sm">
+                  <Crown className="h-5 w-5" />
                 </div>
-
                 <div>
-                  <h2 className="text-xl font-semibold md:text-2xl">
-                    Current challenge: Level {currentPlayLevel.level}, {currentPlayLevel.title}
-                  </h2>
-                  <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                    {currentPlayLevel.tagline}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Target {currentPlayLevel.durationTargetSec}s  |  Clear at {currentPlayLevel.unlockAfterScore}+
+                  <h3 className="text-lg font-bold">Mastery Ranks (10)</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Ten XP thresholds unlock coaching features as you grow.
                   </p>
                 </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0F7D63]/30 bg-white px-3 py-1.5 text-[#0F7D63]">
+                  Level {playerLevel.level}: {playerLevel.currentRank.title}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#BFE0D1] bg-white px-3 py-1.5">
+                  <Zap className="h-3.5 w-3.5 text-warning" aria-hidden="true" /> {xp} XP
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#BFE0D1] bg-white px-3 py-1.5">
+                  <Flame className="h-3.5 w-3.5 text-warning" aria-hidden="true" /> {streak} day streak
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#BFE0D1] bg-white px-3 py-1.5">
+                  <Trophy className="h-3.5 w-3.5 text-warning" aria-hidden="true" /> {badges.length} badges
+                </span>
+              </div>
+            </div>
 
-                <div className="max-w-md space-y-1.5 pt-1">
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>Progress to level {playerLevel.nextRank ? playerLevel.nextRank.level : 10}</span>
-                    <span className="font-semibold tabular-nums text-foreground">{playerLevel.progressPercent}%</span>
+            <div className="w-full max-w-sm space-y-2 rounded-xl border border-[#BFE0D1] bg-white/70 p-4">
+              <div className="flex justify-between text-xs">
+                <span className="font-medium text-muted-foreground">
+                  Progress to level {playerLevel.nextRank ? playerLevel.nextRank.level : 10}
+                </span>
+                <span className="font-bold tabular-nums text-[#0F7D63]">{playerLevel.progressPercent}%</span>
+              </div>
+              <Progress value={playerLevel.progressPercent} className="h-2" />
+              <p className="text-[11px] text-muted-foreground">
+                Level {playerLevel.level} of 10 · {playerLevel.currentRank.title}
+              </p>
+            </div>
+          </div>
+        </Card>
+
+        {/* Current Quest Level (18) */}
+        <Card className="dash-card mb-8 p-6">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-center">
+            <div className="flex-1 space-y-3">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#BFE0D1] bg-white/80 px-3 py-1 text-xs font-semibold text-[#0F7D63]">
+                <Gamepad2 className="h-3.5 w-3.5" /> Current Quest Level (18)
+              </div>
+              <h2 className="text-2xl font-bold md:text-3xl">
+                Level {currentPlayLevel.level}, {currentPlayLevel.title}
+              </h2>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                {currentPlayLevel.tagline}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1 text-xs">
+                <span className="rounded-full border border-[#BFE0D1] bg-white px-3 py-1.5 font-medium">
+                  <Clock className="mr-1 inline h-3.5 w-3.5" /> {currentPlayLevel.durationTargetSec}s target
+                </span>
+                <span className="rounded-full border border-[#BFE0D1] bg-white px-3 py-1.5 font-medium">
+                  <Target className="mr-1 inline h-3.5 w-3.5" /> Clear at {currentPlayLevel.unlockAfterScore}+
+                </span>
+              </div>
+              <p className="pt-1 text-xs text-muted-foreground">
+                Ananya will introduce this level and guide your first attempt.
+              </p>
+            </div>
+
+            <div className="flex w-full shrink-0 items-center justify-center lg:w-[300px]">
+              <AnamAvatar
+                variant="character"
+                className="max-w-[300px]"
+                speakText={currentPlayLevel?.task?.instruction ?? ''}
+                speakToken={currentPlayLevel?.id ?? 'dashboard'}
+              />
+            </div>
+
+            <div className="flex min-w-[220px] flex-col gap-3 sm:flex-row lg:flex-col">
+              <Button asChild className="flex-1 font-semibold">
+                <Link to={`/record?level=${currentPlayLevel.id}`}>
+                  Play level {currentPlayLevel.level} <ArrowRight className="ml-1 h-4 w-4" />
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="font-semibold">
+                <Link to="/play">View all 18 levels</Link>
+              </Button>
+            </div>
+          </div>
+        </Card>
+
+        {/* Overall Progress — the single place to see every milestone */}
+        <Card className="dash-card mb-8 p-6 md:p-7">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold">Overall Progress</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Every lesson, level, and badge you've earned — all in one place.
+              </p>
+            </div>
+            <Badge variant="outline" className="border-[#BFE0D1] bg-white/80 text-[#0F7D63]">
+              {overallCompleted} of {overallTotal} milestones
+            </Badge>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[auto_1fr] lg:items-center">
+            <div className="flex items-center justify-center">
+              <div className="relative h-40 w-40">
+                <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden="true">
+                  <circle cx="60" cy="60" r={ringRadius} fill="none" stroke="#E3F1EA" strokeWidth="10" />
+                  <circle
+                    cx="60" cy="60" r={ringRadius} fill="none" stroke="#0F7D63" strokeWidth="10"
+                    strokeLinecap="round" strokeDasharray={ringCircumference} strokeDashoffset={ringOffset}
+                    className="transition-all duration-700 ease-out"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-3xl font-bold tabular-nums">{overallPercent}%</span>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    complete
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Link to="/learn" className="dash-tile group block">
+                <div className="flex items-center justify-between">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F6EF] text-[#0F7D63]">
+                    <BookOpen className="h-4 w-4" />
                   </div>
-                  <Progress value={playerLevel.progressPercent} className="h-2" />
+                  <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                 </div>
-              </div>
+                <p className="mt-3 text-xs font-semibold text-muted-foreground">Learn lessons</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums">
+                  {learnCompleted}<span className="text-sm font-medium text-muted-foreground">/{learnLessons.length}</span>
+                </p>
+                <Progress value={learnPercent} className="mt-2 h-1.5" />
+              </Link>
 
-              <div className="flex min-w-[240px] flex-col gap-3 sm:flex-row">
-                <Button asChild className="flex-1 font-medium">
-                  <Link to={`/record?level=${currentPlayLevel.id}`}>
-                    Play level {currentPlayLevel.level}
-                  </Link>
-                </Button>
-                <Button asChild variant="outline" className="font-medium">
-                  <Link to="/play">View all levels</Link>
-                </Button>
+              <Link to="/play" className="dash-tile group block">
+                <div className="flex items-center justify-between">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F6EF] text-[#0F7D63]">
+                    <Gamepad2 className="h-4 w-4" />
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                </div>
+                <p className="mt-3 text-xs font-semibold text-muted-foreground">Play levels</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums">
+                  {playCompleted}<span className="text-sm font-medium text-muted-foreground">/{PLAY_LEVELS.length}</span>
+                </p>
+                <Progress value={playPercent} className="mt-2 h-1.5" />
+              </Link>
+
+              <Link to="/play#badges" className="dash-tile group block">
+                <div className="flex items-center justify-between">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFF4E5] text-warning">
+                    <Award className="h-4 w-4" />
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                </div>
+                <p className="mt-3 text-xs font-semibold text-muted-foreground">Badges earned</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums">
+                  {badges.length}<span className="text-sm font-medium text-muted-foreground">/{allBadges.length}</span>
+                </p>
+                <Progress value={badgePercent} className="mt-2 h-1.5" />
+              </Link>
+            </div>
+          </div>
+        </Card>
+
+        {/* Mode details */}
+        <div className="mb-8 grid gap-6 md:grid-cols-2">
+          <Link to="/learn" className="dash-card group block p-6">
+            <div className="flex items-start justify-between">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F7D63] text-white shadow-sm">
+                <GraduationCap className="h-5 w-5" />
               </div>
-            </CardContent>
-          </Card>
+              <ArrowRight className="h-5 w-5 text-muted-foreground transition-transform group-hover:translate-x-1" />
+            </div>
+            <h3 className="mt-4 text-lg font-bold">Learn Mode</h3>
+            <p className="mt-1 min-h-[40px] text-sm text-muted-foreground">
+              Bite-sized lessons that build the foundations — structure, storytelling, tone, and more.
+            </p>
+            <div className="mt-4 flex items-center justify-between text-xs font-semibold">
+              <span className="text-muted-foreground">{learnCompleted} of {learnLessons.length} lessons complete</span>
+              <span className="tabular-nums text-[#0F7D63]">{learnPercent}%</span>
+            </div>
+            <Progress value={learnPercent} className="mt-2 h-2" />
+          </Link>
+
+          <Link to="/play" className="dash-card group block p-6">
+            <div className="flex items-start justify-between">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F7D63] text-white shadow-sm">
+                <Gamepad2 className="h-5 w-5" />
+              </div>
+              <ArrowRight className="h-5 w-5 text-muted-foreground transition-transform group-hover:translate-x-1" />
+            </div>
+            <h3 className="mt-4 text-lg font-bold">Play Mode</h3>
+            <p className="mt-1 min-h-[40px] text-sm text-muted-foreground">
+              18 quest levels with Ananya by your side — earn XP, climb ranks, and collect badges.
+            </p>
+            <div className="mt-4 flex items-center justify-between text-xs font-semibold">
+              <span className="text-muted-foreground">{playCompleted} of {PLAY_LEVELS.length} levels cleared</span>
+              <span className="tabular-nums text-[#0F7D63]">{playPercent}%</span>
+            </div>
+            <Progress value={playPercent} className="mt-2 h-2" />
+          </Link>
         </div>
 
         {/* First run: one clear action instead of an empty dashboard */}
         {!statsLoading && (stats?.totalRecordings || 0) === 0 && (
-          <Card className="mb-8 border-dashed">
+          <Card className="dash-card mb-8 border-dashed">
             <CardContent className="flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-semibold">Nothing measured yet</h2>
@@ -218,7 +424,7 @@ const Dashboard = () => {
                 {new Date(latestRecording?.created_at || "").toLocaleDateString()}
               </Badge>
             </div>
-            <Card className="border-primary/20 bg-primary/5">
+            <Card className="dash-card">
               <CardContent className="p-6 flex items-center justify-between">
                 <div>
                   <h3 className="font-semibold text-lg mb-1">{latestRecording?.title || 'Video Analysis'}</h3>
@@ -254,7 +460,7 @@ const Dashboard = () => {
               return (
                 <Card 
                   key={stat.title} 
-                  className="border-border hover-lift"
+                  className="dash-card"
                 >
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
                     <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -275,7 +481,7 @@ const Dashboard = () => {
         {/* Streak & Journey */}
         <div className="grid gap-6 lg:grid-cols-2 mb-8">
           {/* Streak Counter */}
-          <Card className="border-border/50">
+          <Card className="dash-card">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Flame className="h-5 w-5 text-warning" />
@@ -311,10 +517,10 @@ const Dashboard = () => {
           </Card>
 
           {/* Journey Map */}
-          <Card className="border-border/50">
+          <Card className="dash-card">
             <CardHeader>
               <CardTitle>Your Journey</CardTitle>
-              <CardDescription>Progress through skill levels</CardDescription>
+              <CardDescription>Progress through the 18 quest levels</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex items-center justify-between mb-4 overflow-x-auto pb-2">
@@ -362,7 +568,7 @@ const Dashboard = () => {
         </div>
 
         {/* Trophy Case Preview */}
-        <Card className="mb-8 border-border/50">
+        <Card className="dash-card mb-8">
           <CardHeader>
             <div className="flex items-center justify-between">
               <div>
@@ -415,7 +621,7 @@ const Dashboard = () => {
           {performanceLoading ? (
             <ChartSkeleton />
           ) : (
-            <Card className="border-border/50">
+            <Card className="dash-card">
               <CardHeader>
                 <CardTitle>Performance Trend</CardTitle>
                 <CardDescription>Your progress over the last 6 months</CardDescription>
@@ -465,7 +671,7 @@ const Dashboard = () => {
           {weeklyLoading ? (
             <ChartSkeleton />
           ) : (
-          <Card className="border-border/50">
+          <Card className="dash-card">
             <CardHeader>
               <CardTitle>Weekly Activity</CardTitle>
               <CardDescription>Your daily engagement this week</CardDescription>
@@ -507,7 +713,7 @@ const Dashboard = () => {
 
         <div className="grid gap-6 lg:grid-cols-3 mb-8">
           {/* Progress Tracking */}
-          <Card className="lg:col-span-2 border-border/50">
+          <Card className="dash-card lg:col-span-2">
             <CardHeader>
               <CardTitle>Progress Tracking</CardTitle>
               <CardDescription>Measured against a 5-per-week and 30-total practice target</CardDescription>
@@ -526,7 +732,7 @@ const Dashboard = () => {
           </Card>
 
           {/* Recent Activity */}
-          <Card className="border-border/50">
+          <Card className="dash-card">
             <CardHeader>
               <CardTitle>Recent Activity</CardTitle>
               <CardDescription>Your latest achievements</CardDescription>

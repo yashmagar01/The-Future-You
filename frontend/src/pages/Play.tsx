@@ -240,7 +240,7 @@ export default function Play() {
 
 
 
-          <div className="rounded-2xl border bg-card p-5 shadow-sm hover:shadow-md transition-shadow">
+          <div className="rounded-2xl border border-[#BFE0D1] bg-[#F6FBF8] p-5 shadow-[0_14px_34px_-18px_rgba(15,125,99,0.55),0_2px_8px_rgba(16,59,48,0.10)] hover:shadow-md transition-shadow">
 
             <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
 
@@ -260,7 +260,7 @@ export default function Play() {
 
 
 
-          <div className="rounded-2xl border bg-card p-5 shadow-sm hover:shadow-md transition-shadow">
+          <div className="rounded-2xl border border-[#BFE0D1] bg-[#F6FBF8] p-5 shadow-[0_14px_34px_-18px_rgba(15,125,99,0.55),0_2px_8px_rgba(16,59,48,0.10)] hover:shadow-md transition-shadow">
 
             <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
 
@@ -282,7 +282,7 @@ export default function Play() {
 
 
 
-          <div className="rounded-2xl border bg-card p-5 shadow-sm hover:shadow-md transition-shadow">
+          <div className="rounded-2xl border border-[#BFE0D1] bg-[#F6FBF8] p-5 shadow-[0_14px_34px_-18px_rgba(15,125,99,0.55),0_2px_8px_rgba(16,59,48,0.10)] hover:shadow-md transition-shadow">
 
             <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
 
@@ -307,7 +307,7 @@ export default function Play() {
         {/* Auditable XP & Verification Summary */}
         <div
           data-testid="xp-trust-breakdown"
-          className="rounded-2xl border bg-white/90 dark:bg-card px-5 py-4 mb-8 shadow-sm"
+          className="rounded-2xl border border-[#BFE0D1] bg-[#F6FBF8] px-5 py-4 mb-8 shadow-[0_14px_34px_-18px_rgba(15,125,99,0.55),0_2px_8px_rgba(16,59,48,0.10)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
@@ -330,24 +330,24 @@ export default function Play() {
             </p>
           )}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
-            <div className="rounded-xl border bg-muted/30 px-3 py-2">
+            <div className="rounded-xl border bg-white/80 px-3 py-2">
               <p className="text-muted-foreground font-medium">Historical XP</p>
               <p className="text-sm font-bold text-foreground mt-0.5">{xpBreakdown.historicalXp} XP</p>
               <p className="text-[11px] text-muted-foreground mt-0.5">Saved pre-ledger baseline</p>
             </div>
-            <div className="rounded-xl border bg-muted/30 px-3 py-2">
+            <div className="rounded-xl border bg-white/80 px-3 py-2">
               <p className="text-muted-foreground font-medium">Local & Streak XP</p>
               <p className="text-sm font-bold text-foreground mt-0.5">{xpBreakdown.clientRecordedXp} XP</p>
               <p className="text-[11px] text-muted-foreground mt-0.5">Reflections, streaks & synced</p>
             </div>
-            <div className="rounded-xl border bg-muted/30 px-3 py-2">
+            <div className="rounded-xl border bg-white/80 px-3 py-2">
               <p className="text-muted-foreground font-medium">Pending Offline XP</p>
               <p className="text-sm font-bold text-foreground mt-0.5">{xpBreakdown.pendingOfflineXp} XP</p>
               <p className="text-[11px] text-muted-foreground mt-0.5">
                 {xpBreakdown.pendingSubmissionsCount > 0 ? 'Waiting for server ack' : 'No unacknowledged plays'}
               </p>
             </div>
-            <div className="rounded-xl border bg-muted/30 px-3 py-2">
+            <div className="rounded-xl border bg-white/80 px-3 py-2">
               <p className="text-muted-foreground font-medium">Server-derived XP</p>
               <p className="text-sm font-bold text-foreground mt-0.5" data-testid="server-derived-xp-value">
                 {xpBreakdown.serverSummaryStatus === 'loaded'
@@ -362,7 +362,7 @@ export default function Play() {
               </p>
               <p className="text-[11px] text-muted-foreground mt-0.5">Canonical ledger (unverified)</p>
             </div>
-            <div className="rounded-xl border bg-muted/30 px-3 py-2">
+            <div className="rounded-xl border bg-white/80 px-3 py-2">
               <p className="text-muted-foreground font-medium">Verified XP</p>
               <p className="text-sm font-bold text-foreground mt-0.5" data-testid="verified-xp-value">
                 {xpBreakdown.verifiedXp} XP
@@ -392,7 +392,7 @@ export default function Play() {
 
               <TabsTrigger value="ranks" className="rounded-xl px-5 py-2 font-semibold">
 
-                10 Confidence Ranks
+                10 Mastery Ranks
 
               </TabsTrigger>
 
@@ -487,11 +487,11 @@ export default function Play() {
 
             <div className="text-center max-w-lg mx-auto mb-6">
 
-              <h2 className="text-2xl font-bold">10 Confidence Ranks</h2>
+              <h2 className="text-2xl font-bold">10 Mastery Ranks</h2>
 
               <p className="text-sm text-muted-foreground mt-1">
 
-                Accumulate XP through practice and challenge clears to grow your confidence rank — not your grammar.
+                Accumulate XP through practice and challenge clears to grow your mastery rank — not your grammar.
 
               </p>
 

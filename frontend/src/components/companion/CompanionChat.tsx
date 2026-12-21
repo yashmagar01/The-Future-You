@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { streamCompanionResponse } from '@/lib/companion/geminiClient';
 import { ChatMessage, UserContext, CompanionTask } from '@/lib/companion/types';
 import { AnamAvatar } from '@/components/companion/AnamAvatar';
+import { isAnamLive, stopLocalVoice } from '@/lib/anamSession';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
@@ -67,18 +68,18 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
   const speakBot = (text: string) => {
     const clean = stripMarkdown(text);
     if (!clean || typeof window === 'undefined' || !window.speechSynthesis) return;
-    // When Anam is live, the avatar's own synced voice speaks. Browser TTS is fallback only.
-    if (anamStatusRef.current === 'ready') return;
-    window.speechSynthesis.cancel();
+    // When Anam is live anywhere in the app, the avatar's own synced voice
+    // speaks. Browser TTS is fallback only and must never overlap it.
+    if (anamStatusRef.current === 'ready' || isAnamLive()) return;
+    stopLocalVoice();
     const utterance = new SpeechSynthesisUtterance(clean);
     utterance.rate = 0.98;
     utterance.pitch = 1.0;
     utterance.volume = 1;
     const voices = window.speechSynthesis.getVoices();
     const preferred =
-      voices.find((v) => /google us english/i.test(v.name)) ||
-      voices.find((v) => /samantha/i.test(v.name)) ||
-      voices.find((v) => /microsoft zira|microsoft david/i.test(v.name)) ||
+      voices.find((v) => /google us english|samantha|microsoft zira|microsoft aria|female|karen|moira|tessa/i.test(v.name) && /^en/i.test(v.lang)) ||
+      voices.find((v) => /^en/i.test(v.lang) && / female /i.test(` ${v.name} `)) ||
       voices.find((v) => v.lang === 'en-US') ||
       voices.find((v) => v.lang.startsWith('en'));
     if (preferred) utterance.voice = preferred;
@@ -90,9 +91,13 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
   };
 
   const stopBotSpeech = () => {
-    if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
+    stopLocalVoice();
     setBotSpeakingNow(false);
   };
+
+  // A TTS utterance that survives navigation used to keep talking on the
+  // Dashboard. Always cancel it when this chat leaves the screen.
+  useEffect(() => () => stopLocalVoice(), []);
 
   useEffect(() => {
     if (!voiceEnabled) stopBotSpeech();

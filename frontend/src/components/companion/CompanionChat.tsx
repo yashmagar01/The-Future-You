@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { streamCompanionResponse } from '@/lib/companion/geminiClient';
 import { ChatMessage, UserContext, CompanionTask } from '@/lib/companion/types';
-import { AnimatedBotCharacter } from '@/components/companion/AnimatedBotCharacter';
+import { AnamAvatar } from '@/components/companion/AnamAvatar';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
@@ -28,11 +28,13 @@ interface CompanionChatProps {
 }
 
 const QUICK_PROMPTS = [
-  { icon: '🎙️', label: 'Review my speaking confidence', prompt: 'Can you review my recent speech analysis metrics and give me 2 actionable pointers for my next video?' },
-  { icon: '🧘', label: 'Daily reflection & gratitude', prompt: 'Help me do a quick 3-minute evening reflection on what went well today and how my habits held up.' },
-  { icon: '🎯', label: 'Align with my core goals', prompt: 'Based on my stated goals and grounding anchors, what should be my primary focus for tomorrow?' },
-  { icon: '💡', label: 'Speech pacing & filler words tip', prompt: 'How can I stay calm and eliminate filler words when presenting complex ideas under pressure?' },
+  { icon: Lightbulb, label: 'Review my speaking confidence', prompt: 'Can you review my recent speech analysis metrics and give me 2 actionable pointers for my next video?' },
+  { icon: Bookmark, label: 'Daily reflection & gratitude', prompt: 'Help me do a quick 3-minute evening reflection on what went well today and how my habits held up.' },
+  { icon: Sparkles, label: 'Align with my core goals', prompt: 'Based on my stated goals and grounding anchors, what should be my primary focus for tomorrow?' },
+  { icon: Lightbulb, label: 'Speech pacing & filler words tip', prompt: 'How can I stay calm and eliminate filler words when presenting complex ideas under pressure?' },
 ];
+
+const TEST_VOICE_TEXT = "Hi, I'm Ananya, your speaking coach. Let's make your voice clear and confident.";
 
 export function CompanionChat({ context, onRefreshContext }: CompanionChatProps) {
   const { user } = useAuth();
@@ -48,6 +50,10 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
   // Real voice: browser text-to-speech so the user can HEAR the bot.
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [botSpeakingNow, setBotSpeakingNow] = useState(false);
+  const [anamStatus, setAnamStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [anamReplayToken, setAnamReplayToken] = useState(0);
+  const [testVoiceText, setTestVoiceText] = useState<string | null>(null);
+  const anamStatusRef = useRef<'loading' | 'ready' | 'error'>('loading');
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   const stripMarkdown = (text: string): string =>
@@ -61,6 +67,8 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
   const speakBot = (text: string) => {
     const clean = stripMarkdown(text);
     if (!clean || typeof window === 'undefined' || !window.speechSynthesis) return;
+    // When Anam is live, the avatar's own synced voice speaks. Browser TTS is fallback only.
+    if (anamStatusRef.current === 'ready') return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(clean);
     utterance.rate = 0.98;
@@ -93,6 +101,15 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  useEffect(() => {
+    anamStatusRef.current = anamStatus;
+  }, [anamStatus]);
+
+  useEffect(() => {
+    // A new reply takes priority over the test-voice sample.
+    setTestVoiceText(null);
+  }, [messages.length]);
 
   useEffect(() => {
     loadChatHistory();
@@ -284,6 +301,21 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
     }
   };
 
+  const latestAssistantText = stripMarkdown(
+    [...messages].reverse().find((message) => message.role === 'assistant')?.content || ''
+  );
+  const anamSpeakText = testVoiceText ?? latestAssistantText;
+  const handleTestVoice = () => {
+    if (!voiceEnabled) return;
+    if (anamStatusRef.current === 'ready') {
+      setTestVoiceText(TEST_VOICE_TEXT);
+      setAnamReplayToken((n) => n + 1);
+      return;
+    }
+    stopBotSpeech();
+    speakBot(TEST_VOICE_TEXT);
+  };
+
   return (
     <div className="flex flex-col h-[700px] bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
       {/* Header */}
@@ -320,9 +352,9 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
             <Button
               variant="outline"
               size="sm"
-              onClick={() => speakBot("Hi, I'm Mochi, your speaking coach. Let's make your voice clear and confident.")}
+              onClick={handleTestVoice}
               className="text-xs text-gray-600 border-gray-200"
-              title="Hear the bot voice"
+              title="Hear the guide voice"
             >
               Test voice
             </Button>
@@ -341,17 +373,33 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
 
       {/* Quick Prompts Bar */}
       <div className="px-6 py-2.5 bg-gray-50 border-b border-gray-100 overflow-x-auto flex gap-2">
-        {QUICK_PROMPTS.map((qp, idx) => (
-          <button
-            key={idx}
-            disabled={isStreaming}
-            onClick={() => handleSend(qp.prompt)}
-            className="flex-shrink-0 text-xs bg-white border border-gray-200 hover:border-emerald-300 hover:bg-emerald-50/50 text-gray-700 px-3 py-1.5 rounded-full transition-all flex items-center gap-1.5 shadow-2xs"
-          >
-            <span>{qp.icon}</span>
-            <span>{qp.label}</span>
-          </button>
-        ))}
+        {QUICK_PROMPTS.map((qp, idx) => {
+          const Icon = qp.icon;
+          return (
+            <button
+              key={idx}
+              disabled={isStreaming}
+              onClick={() => handleSend(qp.prompt)}
+              className="flex-shrink-0 text-xs bg-white border border-gray-200 hover:border-emerald-300 hover:bg-emerald-50/50 text-gray-700 px-3 py-1.5 rounded-full transition-all flex items-center gap-1.5 shadow-2xs"
+            >
+              <Icon className="h-3.5 w-3.5 text-emerald-700" />
+              <span>{qp.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Ananya character (contained inside CompanionChat) */}
+      <div className="border-b border-[#D7E7DF] bg-[#F3F8F6] px-6 py-4">
+        <AnamAvatar
+          variant="panel"
+          isSpeaking={botSpeakingNow || (isStreaming && messages[messages.length - 1]?.role === 'assistant')}
+          taskMode={!!context.task}
+          className="max-w-[360px]"
+          speakText={anamSpeakText}
+          speakToken={`${messages.length}:${isStreaming}:${anamReplayToken}`}
+          onStatusChange={setAnamStatus}
+        />
       </div>
 
       {/* Messages Scroll Area */}
@@ -368,9 +416,9 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
             >
               {!isUser && (
                 showAnimatedAvatar ? (
-                  <AnimatedBotCharacter isSpeaking={botSpeaking} taskMode={!!context.task} />
+                  <AnamAvatar isSpeaking={botSpeaking} taskMode={!!context.task} size={56} />
                 ) : (
-                  <div className="h-8 w-8 rounded-full bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+                  <div className="h-8 w-8 rounded-full bg-emerald-700 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
                     <Bot className="h-4 w-4" />
                   </div>
                 )

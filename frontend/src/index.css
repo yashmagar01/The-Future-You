@@ -2,6 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Level path motion. Kept as plain keyframes so the SVG classes can use them
+   directly; Tailwind only emits config keyframes when a utility is referenced. */
+@keyframes path-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -72;
+  }
+}
+
+@keyframes path-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+}
+
 /* Design system tokens. Direction and reasons live in DESIGN.md.
    All colors are HSL. Two core colors (ink, paper) plus one accent (green). */
 

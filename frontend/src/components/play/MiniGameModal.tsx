@@ -25,7 +25,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { AnimatedBotCharacter } from '@/components/companion/AnimatedBotCharacter';
+import { AnamAvatar } from '@/components/companion/AnamAvatar';
 import { MiniGameStage } from '@/components/play/MiniGames';
 import { LevelGuide } from '@/components/play/LevelGuide';
 import {
@@ -79,6 +79,8 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
   const [mechanicScore, setMechanicScore] = useState<number | null>(null);
   const [isBotSpeaking, setIsBotSpeaking] = useState(false);
   const [replayToken, setReplayToken] = useState(0);
+  const [anamStatus, setAnamStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const anamReady = anamStatus === 'ready';
 
   const [recPhase, setRecPhase] = useState<RecPhase>('idle');
   const [seconds, setSeconds] = useState(0);
@@ -185,9 +187,14 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     };
   }, [cleanupMedia]);
 
-  // Mochi speaks the intro task.
+  // Ananya speaks the intro task (browser TTS fallback only when Anam avatar is not active).
   useEffect(() => {
     if (!open || stage !== 'intro' || !level || typeof window === 'undefined' || !window.speechSynthesis) return;
+    if (anamStatus !== 'error') {
+      window.speechSynthesis.cancel();
+      setIsBotSpeaking(false);
+      return;
+    }
     const guide = getLevelGuide(level);
     const plan = guide.steps.map((step, index) => `Step ${index + 1}: ${step}`).join(' ');
     const text = `${level.game.label}. ${guide.confidence}. Here is the plan. ${plan}`;
@@ -217,13 +224,18 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       window.speechSynthesis.cancel();
       setIsBotSpeaking(false);
     };
-  }, [open, stage, level?.id, replayToken]);
+  }, [open, stage, level?.id, replayToken, anamStatus]);
 
-  // Mochi reads the speaking prompt when the record step opens.
+  // Ananya reads the speaking prompt when the record step opens (fallback only when Anam avatar is not active).
   useEffect(() => {
     if (!open || stage !== 'speak' || !game || typeof window === 'undefined' || !window.speechSynthesis) return;
     const text = game.prompt ?? level?.task.instruction ?? '';
     if (!text) return;
+    if (anamStatus !== 'error') {
+      window.speechSynthesis.cancel();
+      setIsBotSpeaking(false);
+      return;
+    }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 0.98;
@@ -239,7 +251,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       window.speechSynthesis.cancel();
       setIsBotSpeaking(false);
     };
-  }, [open, stage, game, level?.id]);
+  }, [open, stage, game, level?.id, anamStatus]);
 
   const targetSeconds = Math.min(
     120,
@@ -511,6 +523,13 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
           ? 'Speak & score'
           : 'Record & score';
 
+  const anamSpeech =
+    stage === 'intro'
+      ? `Level ${level.level}. ${level.title}. ${guide.confidence}. ${guide.steps.map((step, index) => `Step ${index + 1}: ${step}`).join(' ')} ${level.task.instruction}`
+      : stage === 'game'
+        ? `Now play ${game.label}. ${game.summary}`
+        : game.prompt ?? level.task.instruction ?? '';
+
   return (
     <Dialog
       open={open}
@@ -524,7 +543,15 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       <DialogContent className="sm:max-w-lg max-h-[92vh] overflow-y-auto">
         <DialogHeader className="text-center sm:text-center">
           <div className="mx-auto flex items-center justify-center gap-3">
-            <AnimatedBotCharacter isSpeaking={isBotSpeaking} taskMode size={64} />
+            <AnamAvatar
+              isSpeaking={isBotSpeaking}
+              taskMode
+              live
+              size={64}
+              speakText={anamSpeech}
+              speakToken={`${stage}:${replayToken}`}
+              onStatusChange={setAnamStatus}
+            />
             <div className="text-left">
               <DialogTitle className="text-lg leading-tight">
                 {stage === 'intro' ? `Level ${level.level}: ${level.title}` : game.label}
@@ -540,7 +567,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
           </div>
         </DialogHeader>
 
-        {/* Mochi's step tracker — always show where the player is. */}
+        {/* Step tracker — always show where the player is. */}
         <div className="flex items-center gap-2">
           {[1, 2, 3].map((n) => (
             <div key={n} className="flex flex-1 items-center gap-1.5">
@@ -620,7 +647,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
                 className="text-xs"
               >
                 {isBotSpeaking ? <Volume2 className="h-3.5 w-3.5 mr-1.5" /> : <VolumeX className="h-3.5 w-3.5 mr-1.5" />}
-                {isBotSpeaking ? 'Mochi is speaking…' : 'Hear Mochi again'}
+                {anamReady ? 'Ananya is live — replay' : isBotSpeaking ? 'Ananya is speaking…' : 'Hear Ananya again'}
               </Button>
             </div>
           </div>
@@ -630,7 +657,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
         {stage === 'game' && (
           <div className="space-y-4">
             <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-3">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Mochi's warm-up</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Ananya's warm-up</p>
               <p className="mt-0.5 text-sm text-foreground/90 leading-relaxed">{game.summary}</p>
               <p className="mt-1 text-xs font-semibold text-emerald-700">
                 Your job: {stage === 'game' ? guide.steps[0] : ''}
@@ -644,7 +671,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
         {stage === 'speak' && (
           <div className="space-y-4">
             <div className="rounded-2xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4 text-center">
-              <p className="text-sm font-bold text-foreground/90">Your turn, out loud 🎤</p>
+              <p className="text-sm font-bold text-foreground/90">Your turn, out loud</p>
               <p className="mt-1 text-sm text-muted-foreground">{game.prompt ?? level.task.instruction}</p>
               <p className="mt-2 text-xs font-semibold text-emerald-700">
                 {game.needsMic

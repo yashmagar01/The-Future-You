@@ -9,7 +9,7 @@ import {
   formatTaskDuration,
   type PlayLevel,
 } from '@/data/playLevels';
-import { AnimatedBotCharacter } from '@/components/companion/AnimatedBotCharacter';
+import { AnamAvatar } from '@/components/companion/AnamAvatar';
 
 interface LevelIntroModalProps {
   level: PlayLevel | null;
@@ -21,10 +21,21 @@ interface LevelIntroModalProps {
 export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroModalProps) {
   const [isBotSpeaking, setIsBotSpeaking] = useState(false);
   const [replayToken, setReplayToken] = useState(0);
+  const [anamStatus, setAnamStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const anamReady = anamStatus === 'ready';
+  const anamSpeech = level?.task
+    ? `${level.game.label}. ${level.task.instruction} ${level.game.summary ?? ''}`.trim()
+    : '';
 
   useEffect(() => {
     if (!open || !level?.task || typeof window === 'undefined' || !window.speechSynthesis) {
       if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
+      setIsBotSpeaking(false);
+      return;
+    }
+    // Wait for the real Anam voice. Browser TTS is used only if Anam could not start.
+    if (anamStatus !== 'error') {
+      window.speechSynthesis.cancel();
       setIsBotSpeaking(false);
       return;
     }
@@ -60,7 +71,7 @@ export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroMod
       window.speechSynthesis.cancel();
       setIsBotSpeaking(false);
     };
-  }, [open, level?.id, replayToken]);
+  }, [open, level?.id, replayToken, anamStatus]);
 
   return (
     <Dialog open={open && !!level} onOpenChange={(o) => { if (!o) { window.speechSynthesis?.cancel(); onClose(); } }}>
@@ -75,14 +86,22 @@ export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroMod
             </DialogHeader>
 
             <div className="space-y-4">
-              {/* Mochi introduces the level's mini-game (Duolingo-style popup) */}
+              {/* Ananya introduces the level's mini-game (Duolingo-style popup) */}
               {level.task && (
                 <div className="rounded-2xl bg-emerald-500/5 border border-emerald-500/30 p-4">
                   <div className="flex flex-col items-center gap-2">
                     <div className="flex items-end gap-2">
-                      <AnimatedBotCharacter isSpeaking={isBotSpeaking} taskMode size={72} />
+                      <AnamAvatar
+                        isSpeaking={isBotSpeaking}
+                        taskMode
+                        live
+                        size={72}
+                        speakText={anamSpeech}
+                        speakToken={replayToken}
+                        onStatusChange={setAnamStatus}
+                      />
                       <div className="mb-3 max-w-[190px] rounded-2xl rounded-bl-sm bg-white border border-emerald-500/30 px-3 py-2 text-left shadow-sm">
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-600">Mochi</p>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-600">Ananya</p>
                         <p className="text-xs text-foreground/80 leading-snug">{level.game.summary}</p>
                       </div>
                     </div>
@@ -105,11 +124,11 @@ export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroMod
                       className="text-xs"
                     >
                       {isBotSpeaking ? <Volume2 className="h-3.5 w-3.5 mr-1.5" /> : <VolumeX className="h-3.5 w-3.5 mr-1.5" />}
-                      {isBotSpeaking ? 'Mochi is speaking…' : 'Hear Mochi again'}
+                      {anamReady ? 'Ananya is live' : isBotSpeaking ? 'Ananya is speaking...' : 'Hear Ananya again'}
                     </Button>
                   </div>
                   <p className="text-center text-[11px] text-muted-foreground mt-1">
-                    {isBotSpeaking ? 'Mochi is speaking…' : 'Tap Start to play the mini-game.'}
+                    {anamReady ? 'Ananya is ready. Tap Start to play the mini-game.' : isBotSpeaking ? 'Ananya is speaking...' : 'Tap Start to play the mini-game.'}
                   </p>
                 </div>
               )}

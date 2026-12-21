@@ -416,7 +416,7 @@ export default function Play() {
               <p className="text-xs font-semibold tracking-[0.14em] text-emerald-700 dark:text-emerald-300 mb-2">Your confidence path</p>
               <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">One level at a time.</h2>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                Each level practices a real-life moment. Mochi guides you, you respond, and you get an honest score before moving on.
+                Each level practices a real-life moment. Ananya guides you, you respond, and you get an honest score before moving on.
               </p>
             </div>
 

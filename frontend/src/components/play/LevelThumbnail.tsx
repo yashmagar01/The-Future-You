@@ -219,16 +219,16 @@ export function LevelThumbnail({ level, locked = false, current = false }: Level
   return (
     <div
       className={cn(
-        'relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border sm:h-[76px] sm:w-[76px]',
+        'relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border sm:h-[84px] sm:w-[84px]',
         locked && 'opacity-70'
       )}
       style={{ backgroundColor: tone.bg, borderColor: tone.border }}
     >
-      <svg viewBox="0 0 80 80" className="h-10 w-10 sm:h-12 sm:w-12" aria-hidden="true">
+      <svg viewBox="0 0 80 80" className="h-12 w-12 sm:h-[56px] sm:w-[56px]" aria-hidden="true">
         <ThumbnailArt levelId={level.id} tone={tone} />
       </svg>
       <span
-        className="absolute bottom-0.5 right-0.5 rounded-md bg-white/90 px-1 text-[9px] font-bold leading-tight"
+        className="absolute bottom-1 right-1 rounded-md border border-white/80 bg-white/95 px-1.5 py-0.5 text-[10px] font-bold leading-none shadow-sm"
         style={{ color: tone.stroke }}
       >
         {String(level.level).padStart(2, '0')}

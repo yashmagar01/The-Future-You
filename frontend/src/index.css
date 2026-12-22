@@ -25,7 +25,7 @@
   }
 }
 
-/* Ananya's floating-character presentation on the dashboard. Plain
+/* Saarthi's floating-character presentation. Plain
    keyframes so they are always emitted in the production CSS. */
 @keyframes ananya-float {
   0%,
@@ -309,8 +309,7 @@
     animation: path-pulse 2.4s ease-in-out infinite;
   }
 
-  /* Floating Ananya character (dashboard quest card). The soft mask removes
-     the video's rectangular edges so she blends into the page as a character. */
+  /* Floating Saarthi character (guide card). */
   .ananya-character {
     @apply relative flex w-full flex-col items-center justify-center py-1;
     min-height: 220px;
@@ -404,5 +403,57 @@
   iframe {
     max-width: 100%;
     height: auto;
+  }
+}
+
+/* MascotBot motions (CSS only) */
+#mascot #bot {
+  animation: mascotFloat 3.5s ease-in-out infinite;
+}
+#mascot #eyes {
+  animation: mascotBlink 5s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+#mascot.state-hello #arm-r {
+  animation: mascotWave 1.8s forwards;
+}
+#mascot.state-celebrate #bot {
+  animation: mascotCelebrate 1.2s forwards;
+}
+#mascot.state-calm #bot {
+  animation: mascotCalm 10s ease-in-out infinite;
+}
+@keyframes mascotFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes mascotBlink {
+  0%, 88%, 100% { transform: scaleY(1); }
+  92% { transform: scaleY(0.1); }
+  96% { transform: scaleY(1); }
+}
+@keyframes mascotWave {
+  0% { transform: rotate(0deg); }
+  50% { transform: rotate(-8deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes mascotCelebrate {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.08, 0.92); }
+  60% { transform: scale(0.94, 1.08); }
+}
+@keyframes mascotCalm {
+  0%, 40% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+  60%, 100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #mascot #bot,
+  #mascot #eyes,
+  #mascot.state-hello #arm-r,
+  #mascot.state-celebrate #bot,
+  #mascot.state-calm #bot {
+    animation: none;
   }
 }

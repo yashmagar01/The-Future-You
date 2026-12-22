@@ -9,7 +9,8 @@ import {
   formatTaskDuration,
   type PlayLevel,
 } from '@/data/playLevels';
-import { AnamAvatar } from '@/components/companion/AnamAvatar';
+import { MascotBot } from '@/components/companion/MascotBot';
+import { isVoiceSupported, onGuideSpeaking, speakGuideText, stopGuideVoice } from '@/lib/guideVoice';
 
 interface LevelIntroModalProps {
   level: PlayLevel | null;
@@ -21,60 +22,23 @@ interface LevelIntroModalProps {
 export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroModalProps) {
   const [isBotSpeaking, setIsBotSpeaking] = useState(false);
   const [replayToken, setReplayToken] = useState(0);
-  const [anamStatus, setAnamStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const anamReady = anamStatus === 'ready';
-  const anamSpeech = level?.task
+  const guideSpeech = level?.task
     ? `${level.game.label}. ${level.task.instruction} ${level.game.summary ?? ''}`.trim()
     : '';
 
+  useEffect(() => onGuideSpeaking(setIsBotSpeaking), []);
+
   useEffect(() => {
-    if (!open || !level?.task || typeof window === 'undefined' || !window.speechSynthesis) {
-      if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
-      setIsBotSpeaking(false);
+    if (!open || !guideSpeech || !isVoiceSupported()) {
+      stopGuideVoice();
       return;
     }
-    // Wait for the real Anam voice. Browser TTS is used only if Anam could not start.
-    if (anamStatus !== 'error') {
-      window.speechSynthesis.cancel();
-      setIsBotSpeaking(false);
-      return;
-    }
-    const speak = () => {
-      window.speechSynthesis.cancel();
-      const text = `${level.game.label}. ${level.task.instruction}`;
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.96;
-      utterance.pitch = 1.0;
-      utterance.volume = 1;
-      const voices = window.speechSynthesis.getVoices();
-      const preferred =
-        voices.find((v) => /google us english/i.test(v.name)) ||
-        voices.find((v) => /samantha/i.test(v.name)) ||
-        voices.find((v) => /microsoft zira|microsoft david/i.test(v.name)) ||
-        voices.find((v) => v.lang === 'en-US') ||
-        voices.find((v) => v.lang.startsWith('en'));
-      if (preferred) utterance.voice = preferred;
-      utterance.onstart = () => setIsBotSpeaking(true);
-      utterance.onend = () => setIsBotSpeaking(false);
-      utterance.onerror = () => setIsBotSpeaking(false);
-      window.speechSynthesis.speak(utterance);
-    };
-    // Some browsers load voices async
-    if (window.speechSynthesis.getVoices().length === 0) {
-      const handler = () => { speak(); window.speechSynthesis.removeEventListener('voiceschanged', handler); };
-      window.speechSynthesis.addEventListener('voiceschanged', handler);
-      return () => window.speechSynthesis.removeEventListener('voiceschanged', handler);
-    } else {
-      speak();
-    }
-    return () => {
-      window.speechSynthesis.cancel();
-      setIsBotSpeaking(false);
-    };
-  }, [open, level?.id, replayToken, anamStatus]);
+    void speakGuideText(guideSpeech);
+    return () => stopGuideVoice();
+  }, [open, level?.id, replayToken, guideSpeech]);
 
   return (
-    <Dialog open={open && !!level} onOpenChange={(o) => { if (!o) { window.speechSynthesis?.cancel(); onClose(); } }}>
+    <Dialog open={open && !!level} onOpenChange={(o) => { if (!o) { stopGuideVoice(); onClose(); } }}>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         {level && (
           <>
@@ -86,22 +50,14 @@ export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroMod
             </DialogHeader>
 
             <div className="space-y-4">
-              {/* Ananya introduces the level's mini-game (Duolingo-style popup) */}
+              {/* Saarthi introduces the level's mini-game (Duolingo-style popup) */}
               {level.task && (
                 <div className="rounded-2xl bg-emerald-500/5 border border-emerald-500/30 p-4">
                   <div className="flex flex-col items-center gap-2">
                     <div className="flex items-end gap-2">
-                      <AnamAvatar
-                        isSpeaking={isBotSpeaking}
-                        taskMode
-                        live
-                        size={72}
-                        speakText={anamSpeech}
-                        speakToken={replayToken}
-                        onStatusChange={setAnamStatus}
-                      />
+                      <MascotBot size={72} state={isBotSpeaking ? 'happy' : 'hello'} />
                       <div className="mb-3 max-w-[190px] rounded-2xl rounded-bl-sm bg-white border border-emerald-500/30 px-3 py-2 text-left shadow-sm">
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-600">Ananya</p>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-600">Saarthi</p>
                         <p className="text-xs text-foreground/80 leading-snug">{level.game.summary}</p>
                       </div>
                     </div>
@@ -124,11 +80,11 @@ export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroMod
                       className="text-xs"
                     >
                       {isBotSpeaking ? <Volume2 className="h-3.5 w-3.5 mr-1.5" /> : <VolumeX className="h-3.5 w-3.5 mr-1.5" />}
-                      {anamReady ? 'Ananya is live' : isBotSpeaking ? 'Ananya is speaking...' : 'Hear Ananya again'}
+                      {isBotSpeaking ? 'Saarthi is speaking...' : 'Hear Saarthi again'}
                     </Button>
                   </div>
                   <p className="text-center text-[11px] text-muted-foreground mt-1">
-                    {anamReady ? 'Ananya is ready. Tap Start to play the mini-game.' : isBotSpeaking ? 'Ananya is speaking...' : 'Tap Start to play the mini-game.'}
+                    {isBotSpeaking ? 'Saarthi is speaking...' : 'Tap Start to play the mini-game.'}
                   </p>
                 </div>
               )}

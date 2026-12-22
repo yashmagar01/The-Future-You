@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 import Layout from '@/components/Layout';
 
 import { LevelPath } from '@/components/play/LevelPath';
+import { MascotBot } from '@/components/companion/MascotBot';
+import { isVoiceSupported, onGuideSpeaking, speakGuideText, stopGuideVoice } from '@/lib/guideVoice';
 
 import { MiniGameModal } from '@/components/play/MiniGameModal';
 
@@ -30,7 +32,7 @@ import { usePlay } from '@/contexts/PlayContext';
 
 import { useAuth } from '@/contexts/AuthContext';
 
-import { Trophy, Zap, Flame, CheckCircle2, Lock, Award } from 'lucide-react';
+import { Trophy, Zap, Flame, CheckCircle2, Lock, Award, Volume2 } from 'lucide-react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -52,8 +54,6 @@ export default function Play() {
 
   const { toast } = useToast();
 
-  const navigate = useNavigate();
-
   const [activeLevel, setActiveLevel] = useState<PlayLevel | null>(null);
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -61,11 +61,9 @@ export default function Play() {
   const handleSelectLevel = (level: PlayLevel) => {
     if (!user) {
       toast({
-        title: 'Sign in required',
-        description: 'Please sign in to play levels and save your progress.',
+        title: 'Playing as a guest',
+        description: 'You can try this level locally. Sign in to save your progress.',
       });
-      navigate('/login');
-      return;
     }
     setActiveLevel(level);
   };
@@ -73,6 +71,24 @@ export default function Play() {
 
 
   const currentLevel = getNextPlayableLevel(progress);
+
+  // Saarthi explains the current level's task locally (browser speech, no live avatar service).
+  const [guideSpeaking, setGuideSpeaking] = useState(false);
+  const lastExplainedLevelRef = useRef<string | null>(null);
+  const guideTaskText = currentLevel
+    ? `Level ${currentLevel.level}: ${currentLevel.title}. ${currentLevel.task?.instruction ?? currentLevel.prompt}`
+    : '';
+
+  useEffect(() => onGuideSpeaking(setGuideSpeaking), []);
+
+  useEffect(() => {
+    if (!currentLevel || !guideTaskText || !isVoiceSupported()) return;
+    if (lastExplainedLevelRef.current === currentLevel.id) return;
+    lastExplainedLevelRef.current = currentLevel.id;
+    void speakGuideText(guideTaskText);
+  }, [currentLevel, guideTaskText]);
+
+  useEffect(() => () => stopGuideVoice(), []);
 
 
 
@@ -89,13 +105,13 @@ export default function Play() {
           title: 'Level locked',
           description: `Clear Level ${target.level - 1} in Play to unlock "${target.title}".`,
         });
-      } else if (!user) {
-        toast({
-          title: 'Sign in required',
-          description: 'Please sign in to play levels and save your progress.',
-        });
-        navigate('/login');
       } else {
+        if (!user) {
+          toast({
+            title: 'Playing as a guest',
+            description: 'You can try this level locally. Sign in to save your progress.',
+          });
+        }
         setActiveLevel(target);
       }
     }
@@ -103,7 +119,7 @@ export default function Play() {
     const next = new URLSearchParams(searchParams);
     next.delete('level');
     setSearchParams(next, { replace: true });
-  }, [authLoading, user, getStatus, searchParams, setSearchParams, toast, navigate]);
+  }, [authLoading, user, getStatus, searchParams, setSearchParams, toast]);
 
 
 
@@ -416,8 +432,29 @@ export default function Play() {
               <p className="text-xs font-semibold tracking-[0.14em] text-emerald-700 dark:text-emerald-300 mb-2">Your confidence path</p>
               <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">One level at a time.</h2>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                Each level practices a real-life moment. Ananya guides you, you respond, and you get an honest score before moving on.
+                Each level practices a real-life moment. Saarthi guides you, you respond, and you get an honest score before moving on.
               </p>
+              <div className="mt-4 flex flex-col items-center justify-center gap-3 sm:flex-row sm:items-center">
+                <MascotBot size={160} state={guideSpeaking ? 'happy' : 'hello'} />
+                {currentLevel && (
+                  <div className="max-w-md rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-left dark:border-emerald-800 dark:bg-emerald-950/30">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                      Saarthi explains Level {currentLevel.level}
+                    </p>
+                    <p className="mt-1 text-sm text-foreground/90 leading-snug">
+                      {currentLevel.task?.instruction ?? currentLevel.prompt}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => { lastExplainedLevelRef.current = currentLevel.id; void speakGuideText(guideTaskText); }}
+                      className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-300"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      {guideSpeaking ? 'Saarthi is speaking…' : 'Hear Saarthi again'}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             <LevelPath onSelectLevel={handleSelectLevel} />

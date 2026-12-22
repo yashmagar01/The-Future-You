@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Check, X, RotateCcw, ArrowRight, Flame, Wind, CameraOff, Video, Mic } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { AnamAvatar } from '@/components/companion/AnamAvatar';
+import { MascotBot } from '@/components/companion/MascotBot';
 import { cn } from '@/lib/utils';
 import type { ChoiceItem, OrderItem, PlayLevel, QuizItem } from '@/data/playLevels';
 import {
@@ -560,7 +560,7 @@ function BreathingStage({ onFinish, showCamera, challenges }: StageProps & { sho
     ? challenges[tipIndex % challenges.length]
     : tips[tipIndex % tips.length];
 
-  const ananyaLine = done
+  const guideLine = done
     ? (hits >= 3 ? "Great work. You stayed calm and in control. That's real confidence." : "Good try. You missed some beats - replay and sync all 4 to unlock full calm power.")
     : (step === 0 ? "Step 1: Sit tall. Breathe in slowly with me. Tap when the breath changes." :
        step === 1 ? "Step 2: Breathe out slow. Drop your shoulders. Stay with the beat." :
@@ -595,12 +595,12 @@ function BreathingStage({ onFinish, showCamera, challenges }: StageProps & { sho
         <span className="text-muted-foreground">Breath {Math.min(step + 1, 4)}/4</span>
       </div>
 
-      {/* Ananya guide bubble */}
+      {/* Guide bubble */}
       <div className="flex items-start gap-2 text-left rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/20 p-3">
-        <AnamAvatar size={36} taskMode />
+        <MascotBot size={48} state="calm" />
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Ananya (your guide)</p>
-          <p className="text-sm font-medium text-foreground/90 leading-snug">{ananyaLine}</p>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Saarthi (your guide)</p>
+          <p className="text-sm font-medium text-foreground/90 leading-snug">{guideLine}</p>
         </div>
       </div>
 
@@ -626,7 +626,7 @@ function BreathingStage({ onFinish, showCamera, challenges }: StageProps & { sho
                 <>
                   <CameraOff className="h-7 w-7 mb-2" />
                   <p className="text-sm font-semibold">No camera - that is fine.</p>
-                  <p className="text-xs text-slate-400">Follow Ananya's coaching tips below.</p>
+                  <p className="text-xs text-slate-400">Follow Saarthi's coaching tips below.</p>
                 </>
               )}
             </div>
@@ -804,10 +804,10 @@ function PostureHoldStage({ onFinish, challenges }: StageProps & { challenges: s
       </div>
 
       <div className="flex items-start justify-center gap-2 text-left rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 p-3">
-        <AnamAvatar size={36} taskMode />
+        <MascotBot size={48} state="listening" />
         <div className="space-y-0.5">
           <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-            Ananya (your guide)
+            Saarthi (your guide)
           </p>
           <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
             {finishedAll ? 'Hold complete' : `Checkpoint ${active + 1} of ${cues.length}`}

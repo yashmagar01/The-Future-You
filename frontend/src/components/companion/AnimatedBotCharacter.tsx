@@ -12,7 +12,7 @@ interface AnimatedBotCharacterProps {
 }
 
 /**
- * Fallback speaking coach shown only when the live Ananya avatar cannot start.
+ * Fallback speaking coach shown only when the local Future-You avatar cannot start.
  *
  * A soft, familiar mascot (big sparkly eyes, blush, little headset) instead of
  * a cold robot. She floats, blinks and lip-syncs while she talks.

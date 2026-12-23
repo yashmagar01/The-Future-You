@@ -41,10 +41,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -121,6 +123,7 @@ fun LessonPlayerScreen(
     var index by remember(lesson.id) { mutableIntStateOf(0) }
     var direction by remember(lesson.id) { mutableIntStateOf(1) }
     var completedNow by remember(lesson.id) { mutableStateOf(false) }
+    var showRestartConfirm by remember(lesson.id) { mutableStateOf(false) }
     val tryItDoneMap = remember(lesson.id) { mutableStateMapOf<Int, Boolean>() }
 
     LaunchedEffect(lesson.id, savedProgress?.currentCardIndex, savedProgress?.done) {
@@ -192,7 +195,9 @@ fun LessonPlayerScreen(
                 FutureYouIconButton(
                     icon = Icons.Rounded.Refresh,
                     contentDescription = "Restart lesson",
-                    onClick = { moveTo(0) },
+                    onClick = {
+                        if (index > 0) showRestartConfirm = true else moveTo(0)
+                    },
                     size = 42.dp
                 )
             }
@@ -429,6 +434,29 @@ fun LessonPlayerScreen(
                 }
             }
         }
+    }
+
+    if (showRestartConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRestartConfirm = false },
+            title = { Text("Restart this lesson?") },
+            text = { Text("You'll go back to Card 1 of $totalCards. Completed lessons will stay marked as done.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRestartConfirm = false
+                        moveTo(0)
+                    }
+                ) {
+                    Text("Restart", color = MaterialTheme.colorScheme.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestartConfirm = false }) {
+                    Text("Keep going")
+                }
+            }
+        )
     }
 }
 

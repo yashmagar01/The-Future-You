@@ -44,6 +44,8 @@ enum class CompanionMood {
     WELCOMING,
     LISTENING,
     THINKING,
+    THOUGHTFUL,
+    EMPATHETIC,
     SPEAKING,
     CELEBRATING,
     ENCOURAGING,
@@ -80,7 +82,7 @@ fun CompanionCharacter(
                         CompanionMood.CELEBRATING -> 900
                         CompanionMood.SPEAKING -> 1100
                         CompanionMood.LISTENING -> 2000
-                        CompanionMood.THINKING -> 2600
+                        CompanionMood.THINKING, CompanionMood.THOUGHTFUL, CompanionMood.EMPATHETIC -> 3200
                         else -> MotionTokens.companionIdleLoopMs
                     },
                     easing = LinearEasing
@@ -131,6 +133,8 @@ fun CompanionCharacter(
         CompanionMood.WELCOMING -> sin(phaseRad) * 4f
         CompanionMood.ENCOURAGING -> -4f + sin(phaseRad) * 2f
         CompanionMood.THINKING -> 4.5f + sin(phaseRad) * 1.5f
+        CompanionMood.THOUGHTFUL -> sin(phaseRad) * 1.0f
+        CompanionMood.EMPATHETIC -> -3.0f + sin(phaseRad) * 1.0f
         CompanionMood.CELEBRATING -> sin(phaseRad * 2f) * 5f
         CompanionMood.ERROR -> -2.5f
         else -> sin(phaseRad) * 1.2f
@@ -140,10 +144,15 @@ fun CompanionCharacter(
     val bodyDeep = if (mood == CompanionMood.ERROR) Color(0xFF8C4E08) else palette.companionBodyDeep
     val highlight = if (mood == CompanionMood.ERROR) Color(0xFFFFD89B) else palette.companionHighlight
     val haloColor = when (mood) {
-        CompanionMood.ERROR -> palette.warning.copy(alpha = 0.22f)
-        CompanionMood.CELEBRATING -> palette.warning.copy(alpha = 0.24f)
-        CompanionMood.LISTENING -> palette.brandPrimary.copy(alpha = 0.26f + smoothedAudio * 0.20f)
+        CompanionMood.ERROR -> palette.warning.copy(alpha = 0.34f)
+        CompanionMood.CELEBRATING -> palette.brandPrimary.copy(alpha = 0.44f)
+        CompanionMood.LISTENING -> palette.brandPrimary.copy(alpha = 0.44f + smoothedAudio * 0.22f)
         else -> palette.companionRing
+    }
+    val pulseAccentColor = when (mood) {
+        CompanionMood.ERROR -> palette.warning
+        CompanionMood.CELEBRATING -> palette.warning
+        else -> palette.brandPrimary
     }
 
     val semModifier = if (contentDescription != null) {
@@ -169,21 +178,53 @@ fun CompanionCharacter(
             val cx = w / 2f
             val cy = h * 0.54f
 
-            // Ambient soft halo behind companion
+            // Noticeable layered emerald halo behind companion (reduced-motion keeps static disc visible)
+            val breathWave = if (animationsEnabled) (0.5f + 0.5f * sin(phaseRad)) else 0.35f
             val haloScale = when (mood) {
-                CompanionMood.LISTENING -> 0.44f + smoothedAudio * 0.08f
-                CompanionMood.CELEBRATING -> 0.46f + sin(phaseRad) * 0.03f
-                else -> 0.43f + sin(phaseRad) * 0.015f
+                CompanionMood.LISTENING -> 0.46f + smoothedAudio * 0.10f + breathWave * 0.04f
+                CompanionMood.CELEBRATING -> 0.48f + breathWave * 0.06f
+                else -> 0.45f + breathWave * 0.065f
             }
+            val outerAlpha = (0.34f + breathWave * 0.24f).coerceIn(0f, 0.72f)
+            // Outer breathing glow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(haloColor, Color.Transparent),
+                    colors = listOf(
+                        haloColor.copy(alpha = (haloColor.alpha * (0.85f + breathWave * 0.35f)).coerceIn(0f, 0.85f)),
+                        pulseAccentColor.copy(alpha = outerAlpha * 0.38f),
+                        Color.Transparent
+                    ),
                     center = Offset(cx, cy),
-                    radius = w * haloScale * 1.18f
+                    radius = w * haloScale * 1.20f
                 ),
-                radius = w * haloScale * 1.18f,
+                radius = w * haloScale * 1.20f,
                 center = Offset(cx, cy)
             )
+            // Crisp green circular disc backing so Echo stands out cleanly on light surfaces
+            drawCircle(
+                color = pulseAccentColor.copy(alpha = if (palette.isDark) 0.24f else 0.16f + breathWave * 0.08f),
+                radius = w * (0.42f + breathWave * 0.03f),
+                center = Offset(cx, cy)
+            )
+            // Subtle expanding concentric ripple ring (only animated when motion is enabled)
+            if (animationsEnabled) {
+                val ringRadius = w * (0.40f + floatPhase * 0.17f)
+                val ringAlpha = ((1f - floatPhase) * (if (palette.isDark) 0.50f else 0.42f)).coerceIn(0f, 0.55f)
+                drawCircle(
+                    color = pulseAccentColor.copy(alpha = ringAlpha),
+                    radius = ringRadius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = (w * 0.024f).coerceAtLeast(1.5f))
+                )
+            } else {
+                // Static crisp emerald border ring when reduced motion is active
+                drawCircle(
+                    color = pulseAccentColor.copy(alpha = 0.28f),
+                    radius = w * 0.44f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = (w * 0.02f).coerceAtLeast(1.2f))
+                )
+            }
 
             // Side acoustic fins (subtle sound-wave ears)
             val finOffset = w * (0.015f * sin(phaseRad))
@@ -277,6 +318,8 @@ fun CompanionCharacter(
             }
             val gazeY = when (mood) {
                 CompanionMood.THINKING -> -h * 0.02f
+                CompanionMood.THOUGHTFUL -> -h * 0.006f
+                CompanionMood.EMPATHETIC -> h * 0.016f
                 CompanionMood.ENCOURAGING -> -h * 0.005f
                 else -> 0f
             }
@@ -325,8 +368,8 @@ fun CompanionCharacter(
                             )
                         }
                     }
-                    if (mood == CompanionMood.ERROR) {
-                        // Gentle supportive raised brows (concerned, not angry)
+                    if (mood == CompanionMood.ERROR || mood == CompanionMood.EMPATHETIC) {
+                        // Gentle supportive raised brows (concerned / empathetic, not angry)
                         drawLine(
                             color = eyeInk.copy(alpha = 0.65f),
                             start = Offset(leftEye.x - eyeR * 0.95f, leftEye.y - eyeR * 1.45f),
@@ -339,6 +382,22 @@ fun CompanionCharacter(
                             start = Offset(rightEye.x - eyeR * 0.65f, rightEye.y - eyeR * 1.95f),
                             end = Offset(rightEye.x + eyeR * 0.95f, rightEye.y - eyeR * 1.45f),
                             strokeWidth = w * 0.02f,
+                            cap = StrokeCap.Round
+                        )
+                    } else if (mood == CompanionMood.THOUGHTFUL) {
+                        // Calm serious straight brows for reflective pause
+                        drawLine(
+                            color = eyeInk.copy(alpha = 0.72f),
+                            start = Offset(leftEye.x - eyeR * 1.0f, leftEye.y - eyeR * 1.75f),
+                            end = Offset(leftEye.x + eyeR * 0.95f, leftEye.y - eyeR * 1.50f),
+                            strokeWidth = w * 0.022f,
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = eyeInk.copy(alpha = 0.72f),
+                            start = Offset(rightEye.x - eyeR * 0.95f, rightEye.y - eyeR * 1.50f),
+                            end = Offset(rightEye.x + eyeR * 1.0f, rightEye.y - eyeR * 1.75f),
+                            strokeWidth = w * 0.022f,
                             cap = StrokeCap.Round
                         )
                     }
@@ -396,10 +455,21 @@ fun CompanionCharacter(
                         style = Stroke(width = w * 0.026f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                     )
                 }
-                CompanionMood.ERROR -> {
+                CompanionMood.ERROR, CompanionMood.EMPATHETIC -> {
                     val path = Path().apply {
                         moveTo(cx - w * 0.055f, mouthY + h * 0.018f)
-                        quadraticBezierTo(cx, mouthY - h * 0.02f, cx + w * 0.055f, mouthY + h * 0.018f)
+                        quadraticBezierTo(cx, mouthY - h * 0.016f, cx + w * 0.055f, mouthY + h * 0.018f)
+                    }
+                    drawPath(
+                        path = path,
+                        color = eyeInk,
+                        style = Stroke(width = w * 0.022f, cap = StrokeCap.Round)
+                    )
+                }
+                CompanionMood.THOUGHTFUL -> {
+                    val path = Path().apply {
+                        moveTo(cx - w * 0.052f, mouthY + h * 0.004f)
+                        quadraticBezierTo(cx, mouthY - h * 0.008f, cx + w * 0.052f, mouthY + h * 0.004f)
                     }
                     drawPath(
                         path = path,

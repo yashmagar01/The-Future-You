@@ -2,6 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Level path motion. Kept as plain keyframes so the SVG classes can use them
+   directly; Tailwind only emits config keyframes when a utility is referenced. */
+@keyframes path-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -72;
+  }
+}
+
+@keyframes path-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+}
+
+/* Saarthi's floating-character presentation. Plain
+   keyframes so they are always emitted in the production CSS. */
+@keyframes ananya-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes ananya-breathe {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.12);
+    opacity: 0.8;
+  }
+}
+
+@keyframes ananya-ground {
+  0%,
+  100% {
+    transform: translateX(-50%) scaleX(1);
+    opacity: 0.32;
+  }
+  50% {
+    transform: translateX(-50%) scaleX(0.8);
+    opacity: 0.16;
+  }
+}
+
+@keyframes ananya-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
 /* Design system tokens. Direction and reasons live in DESIGN.md.
    All colors are HSL. Two core colors (ink, paper) plus one accent (green). */
 
@@ -206,9 +276,119 @@
     @apply border-t border-border;
   }
 
+  .game-card {
+    @apply rounded-2xl border border-[#BFE0D1] bg-[#F6FBF8] shadow-[0_14px_34px_-18px_rgba(15,125,99,0.55),0_2px_8px_rgba(16,59,48,0.10)] transition-all duration-200;
+  }
+  .game-card:hover {
+    box-shadow: 0 18px 36px -18px rgba(15, 125, 99, 0.5), 0 6px 14px rgba(16, 59, 48, 0.1);
+    transform: translateY(-2px);
+  }
+
+  /* Dashboard cards share Play's calm paper-and-green language so the two
+     modes feel like one product, while keeping enough depth to feel crafted. */
+  .dash-card {
+    @apply rounded-2xl border border-[#BFE0D1] bg-[#F6FBF8] shadow-[0_14px_34px_-18px_rgba(15,125,99,0.55),0_2px_8px_rgba(16,59,48,0.10)] transition-all duration-200;
+  }
+  .dash-card:hover {
+    box-shadow: 0 18px 36px -18px rgba(15, 125, 99, 0.5), 0 6px 14px rgba(16, 59, 48, 0.1);
+    transform: translateY(-2px);
+  }
+  .dash-tile {
+    @apply rounded-xl border border-[#BFE0D1] bg-white/80 p-4 transition-all duration-200;
+  }
+  .dash-tile:hover {
+    @apply border-[#0F7D63]/40 bg-white;
+    transform: translateY(-2px);
+  }
+  .level-path-flow {
+    animation: path-flow 1.8s linear infinite;
+  }
+  .level-path-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: path-pulse 2.4s ease-in-out infinite;
+  }
+
+  /* Floating Saarthi character (guide card). */
+  .ananya-character {
+    @apply relative flex w-full flex-col items-center justify-center py-1;
+    min-height: 220px;
+  }
+  .ananya-character-glow {
+    @apply pointer-events-none absolute left-1/2 top-[46%] h-[210px] w-[240px] rounded-full;
+    background: radial-gradient(circle, rgba(15, 125, 99, 0.22) 0%, rgba(15, 125, 99, 0.07) 45%, transparent 70%);
+    animation: ananya-breathe 4.5s ease-in-out infinite;
+  }
+  .ananya-character--speaking .ananya-character-glow {
+    background: radial-gradient(circle, rgba(15, 125, 99, 0.34) 0%, rgba(15, 125, 99, 0.12) 45%, transparent 70%);
+  }
+  .ananya-character--speaking .ananya-character-float {
+    animation: ananya-float 1.7s ease-in-out infinite;
+  }
+  .ananya-character-stage {
+    @apply relative w-full max-w-[300px];
+  }
+  .ananya-character-float {
+    @apply relative z-[1];
+    animation: ananya-float 3.6s ease-in-out infinite;
+  }
+  .ananya-character-media {
+    @apply relative aspect-[3/2] w-full overflow-hidden;
+    -webkit-mask-image: radial-gradient(ellipse 78% 86% at 50% 46%, #000 54%, transparent 100%);
+    mask-image: radial-gradient(ellipse 78% 86% at 50% 46%, #000 54%, transparent 100%);
+  }
+  .ananya-character-ring {
+    @apply pointer-events-none absolute inset-[12%] rounded-[50%] border-2 border-[#0F7D63]/40;
+    animation: ananya-ring 1.8s ease-out infinite;
+  }
+  .ananya-character-ring--delay {
+    animation-delay: 0.9s;
+  }
+  .ananya-character-ground {
+    @apply pointer-events-none absolute -bottom-1 left-1/2 h-3 w-2/3 rounded-[100%];
+    background: radial-gradient(ellipse at center, rgba(16, 59, 48, 0.28), transparent 70%);
+    animation: ananya-ground 3.6s ease-in-out infinite;
+  }
+  .ananya-character-name {
+    @apply relative z-[2] mt-1 inline-flex items-center gap-2 rounded-full border border-[#BFE0D1] bg-white/90 px-3.5 py-1.5 text-xs shadow-sm backdrop-blur;
+  }
+  .ananya-character-dot {
+    @apply h-2 w-2 rounded-full bg-[#9BB9AC];
+  }
+  .ananya-character-dot--live {
+    @apply bg-[#0F7D63] shadow-[0_0_0_3px_rgba(15,125,99,0.15)];
+  }
+  .ananya-character-dot--local {
+    @apply bg-warning;
+  }
+  .ananya-character-status {
+    @apply border-l border-[#D7E7DF] pl-2 text-[11px] text-muted-foreground;
+  }
+  .ananya-character-speaking {
+    @apply relative z-[2] mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#0F7D63] px-3 py-1 text-[11px] font-semibold text-white shadow-sm;
+  }
+  .ananya-character-hint {
+    @apply relative z-[2] mt-2 rounded-full border border-white/70 bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#0F7D63] shadow-sm;
+  }
+  .ananya-character-sound {
+    @apply relative z-[2] mt-2 rounded-full border border-[#BFD7CB] bg-white/95 px-3 py-1 text-[11px] font-semibold text-[#0F7D63] shadow-sm;
+  }
+  .ananya-character-retry {
+    @apply relative z-[2] mt-2 inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#BFE0D1] bg-white/90 text-[#0F7D63] shadow-sm backdrop-blur transition hover:bg-white;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     html {
       scroll-behavior: smooth;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ananya-character-float,
+    .ananya-character-glow,
+    .ananya-character-ground,
+    .ananya-character-ring {
+      animation: none;
     }
   }
 
@@ -223,5 +403,57 @@
   iframe {
     max-width: 100%;
     height: auto;
+  }
+}
+
+/* MascotBot motions (CSS only) */
+#mascot #bot {
+  animation: mascotFloat 3.5s ease-in-out infinite;
+}
+#mascot #eyes {
+  animation: mascotBlink 5s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+#mascot.state-hello #arm-r {
+  animation: mascotWave 1.8s forwards;
+}
+#mascot.state-celebrate #bot {
+  animation: mascotCelebrate 1.2s forwards;
+}
+#mascot.state-calm #bot {
+  animation: mascotCalm 10s ease-in-out infinite;
+}
+@keyframes mascotFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes mascotBlink {
+  0%, 88%, 100% { transform: scaleY(1); }
+  92% { transform: scaleY(0.1); }
+  96% { transform: scaleY(1); }
+}
+@keyframes mascotWave {
+  0% { transform: rotate(0deg); }
+  50% { transform: rotate(-8deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes mascotCelebrate {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.08, 0.92); }
+  60% { transform: scale(0.94, 1.08); }
+}
+@keyframes mascotCalm {
+  0%, 40% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+  60%, 100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #mascot #bot,
+  #mascot #eyes,
+  #mascot.state-hello #arm-r,
+  #mascot.state-celebrate #bot,
+  #mascot.state-calm #bot {
+    animation: none;
   }
 }

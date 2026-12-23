@@ -91,6 +91,14 @@ export default {
           from: { transform: "translateY(20px)", opacity: "0" },
           to: { transform: "translateY(0)", opacity: "1" },
         },
+        "path-flow": {
+          from: { strokeDashoffset: "0" },
+          to: { strokeDashoffset: "-72" },
+        },
+        "path-pulse": {
+          "0%, 100%": { opacity: "0.45", transform: "scale(1)" },
+          "50%": { opacity: "1", transform: "scale(1.35)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -98,6 +106,8 @@ export default {
         "fade-in": "fade-in 0.4s ease-out",
         "scale-in": "scale-in 0.3s ease-out",
         "slide-up": "slide-up 0.5s ease-out",
+        "path-flow": "path-flow 1.8s linear infinite",
+        "path-pulse": "path-pulse 2.4s ease-in-out infinite",
       },
       boxShadow: {
         'soft': 'var(--shadow-soft)',

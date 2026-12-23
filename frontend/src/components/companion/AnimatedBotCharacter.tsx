@@ -12,7 +12,7 @@ interface AnimatedBotCharacterProps {
 }
 
 /**
- * "Mochi" — the cute anime-style speaking coach.
+ * Fallback speaking coach shown only when the local Future-You avatar cannot start.
  *
  * A soft, familiar mascot (big sparkly eyes, blush, little headset) instead of
  * a cold robot. She floats, blinks and lip-syncs while she talks.
@@ -71,45 +71,45 @@ export function AnimatedBotCharacter({
         transition={{ duration: isSpeaking ? 0.9 : 3.2, repeat: Infinity, ease: 'easeInOut' }}
       >
         <defs>
-          <linearGradient id="mochi-hair" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id="coach-hair" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#5eead4" />
             <stop offset="55%" stopColor="#2dd4bf" />
             <stop offset="100%" stopColor="#0d9488" />
           </linearGradient>
-          <linearGradient id="mochi-skin" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id="coach-skin" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#ffe9dc" />
             <stop offset="100%" stopColor="#ffd3be" />
           </linearGradient>
-          <linearGradient id="mochi-hoodie" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id="coach-hoodie" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#34d399" />
             <stop offset="100%" stopColor="#059669" />
           </linearGradient>
-          <radialGradient id="mochi-eye" cx="50%" cy="35%" r="70%">
+          <radialGradient id="coach-eye" cx="50%" cy="35%" r="70%">
             <stop offset="0%" stopColor="#0f766e" />
             <stop offset="100%" stopColor="#042f2e" />
           </radialGradient>
         </defs>
 
         {/* Body / hoodie */}
-        <path d="M32 118c0-16 12-25 28-25s28 9 28 25Z" fill="url(#mochi-hoodie)" />
+        <path d="M32 118c0-16 12-25 28-25s28 9 28 25Z" fill="url(#coach-hoodie)" />
         <path d="M50 96c3 4 17 4 20 0" stroke="#ecfdf5" strokeWidth="2" fill="none" strokeLinecap="round" opacity="0.8" />
 
         {/* Back hair */}
-        <ellipse cx="60" cy="56" rx="39" ry="41" fill="url(#mochi-hair)" />
+        <ellipse cx="60" cy="56" rx="39" ry="41" fill="url(#coach-hair)" />
         <path d="M24 58c-4 20 2 34 10 40 2-14 1-27-1-36Z" fill="#0f766e" opacity="0.55" />
         <path d="M96 58c4 20-2 34-10 40-2-14-1-27 1-36Z" fill="#0f766e" opacity="0.55" />
 
         {/* Ears */}
-        <circle cx="33" cy="63" r="6" fill="url(#mochi-skin)" />
-        <circle cx="87" cy="63" r="6" fill="url(#mochi-skin)" />
+        <circle cx="33" cy="63" r="6" fill="url(#coach-skin)" />
+        <circle cx="87" cy="63" r="6" fill="url(#coach-skin)" />
 
         {/* Face */}
-        <ellipse cx="60" cy="61" rx="29" ry="30" fill="url(#mochi-skin)" />
+        <ellipse cx="60" cy="61" rx="29" ry="30" fill="url(#coach-skin)" />
 
         {/* Front hair / bangs */}
         <path
           d="M31 57c1-20 13-31 29-31s28 11 29 31c-5-8-10-12-15-13-3 6-7 8-12 8-3-5-5-8-7-8-3 4-5 9-6 15-4-4-7-6-9-6-4 2-7 6-9 4Z"
-          fill="url(#mochi-hair)"
+          fill="url(#coach-hair)"
         />
         <path d="M31 57c2 8 5 12 8 14" stroke="#0f766e" strokeWidth="2.5" fill="none" strokeLinecap="round" opacity="0.5" />
         <path d="M89 57c-2 8-5 12-8 14" stroke="#0f766e" strokeWidth="2.5" fill="none" strokeLinecap="round" opacity="0.5" />
@@ -135,7 +135,7 @@ export function AnimatedBotCharacter({
               transition={{ ...blink.transition, delay: i * 0.06 }}
               style={{ transformOrigin: `${cx}px 63px` }}
             >
-              <ellipse cx={cx} cy="63" rx="7" ry="8.6" fill="url(#mochi-eye)" />
+              <ellipse cx={cx} cy="63" rx="7" ry="8.6" fill="url(#coach-eye)" />
               <circle cx={cx - 2.2} cy="60" r="2.6" fill="#ffffff" />
               <circle cx={cx + 2.4} cy="65" r="1.3" fill="#99f6e4" opacity="0.9" />
             </motion.g>

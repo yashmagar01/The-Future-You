@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Check, X, RotateCcw, ArrowRight, Flame, Wind, CameraOff, Video, Mic } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { MascotBot } from '@/components/companion/MascotBot';
 import { cn } from '@/lib/utils';
 import type { ChoiceItem, OrderItem, PlayLevel, QuizItem } from '@/data/playLevels';
 import {
@@ -559,7 +560,7 @@ function BreathingStage({ onFinish, showCamera, challenges }: StageProps & { sho
     ? challenges[tipIndex % challenges.length]
     : tips[tipIndex % tips.length];
 
-  const mochiLine = done
+  const guideLine = done
     ? (hits >= 3 ? "Great work. You stayed calm and in control. That's real confidence." : "Good try. You missed some beats - replay and sync all 4 to unlock full calm power.")
     : (step === 0 ? "Step 1: Sit tall. Breathe in slowly with me. Tap when the breath changes." :
        step === 1 ? "Step 2: Breathe out slow. Drop your shoulders. Stay with the beat." :
@@ -594,12 +595,12 @@ function BreathingStage({ onFinish, showCamera, challenges }: StageProps & { sho
         <span className="text-muted-foreground">Breath {Math.min(step + 1, 4)}/4</span>
       </div>
 
-      {/* Mochi guide bubble */}
+      {/* Guide bubble */}
       <div className="flex items-start gap-2 text-left rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/20 p-3">
-        <div className="h-9 w-9 rounded-full bg-gradient-to-br from-pink-300 to-violet-300 flex items-center justify-center text-base shrink-0 shadow-sm">🐱</div>
+        <MascotBot size={48} state="calm" />
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Mochi (your guide)</p>
-          <p className="text-sm font-medium text-foreground/90 leading-snug">{mochiLine}</p>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Saarthi (your guide)</p>
+          <p className="text-sm font-medium text-foreground/90 leading-snug">{guideLine}</p>
         </div>
       </div>
 
@@ -625,7 +626,7 @@ function BreathingStage({ onFinish, showCamera, challenges }: StageProps & { sho
                 <>
                   <CameraOff className="h-7 w-7 mb-2" />
                   <p className="text-sm font-semibold">No camera - that is fine.</p>
-                  <p className="text-xs text-slate-400">Follow Mochi's coaching tips below.</p>
+                  <p className="text-xs text-slate-400">Follow Saarthi's coaching tips below.</p>
                 </>
               )}
             </div>
@@ -802,10 +803,15 @@ function PostureHoldStage({ onFinish, challenges }: StageProps & { challenges: s
         </div>
       </div>
 
-      <div className="space-y-0.5 text-center">
-        <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-          {finishedAll ? 'Hold complete 🎉' : `Checkpoint ${active + 1} of ${cues.length}`}
-        </p>
+      <div className="flex items-start justify-center gap-2 text-left rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 p-3">
+        <MascotBot size={48} state="listening" />
+        <div className="space-y-0.5">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+            Saarthi (your guide)
+          </p>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+            {finishedAll ? 'Hold complete' : `Checkpoint ${active + 1} of ${cues.length}`}
+          </p>
         <p className="text-sm font-bold text-foreground/90">{currentCue}</p>
         <p className="text-xs text-muted-foreground">
           One cue at a time. Hold each for {CHECKPOINT_SECONDS} seconds and keep breathing.
@@ -822,6 +828,7 @@ function PostureHoldStage({ onFinish, challenges }: StageProps & { challenges: s
             </p>
           </div>
         )}
+        </div>
       </div>
 
       <ol className="rounded-xl border bg-muted/40 p-3 space-y-1.5">
@@ -1172,7 +1179,7 @@ function CurveballStage({ topics, onFinish }: StageProps & { topics: string[] })
 
       {!ready ? (
         <Button className="w-full bg-violet-500 hover:bg-violet-400 text-white font-bold" onClick={spin} disabled={spinning}>
-          {spinning ? 'Spinning…' : countdown !== null ? 'Get ready…' : 'Spin the wheel 🎡'}
+          {spinning ? 'Spinning…' : countdown !== null ? 'Get ready…' : 'Spin the wheel'}
         </Button>
       ) : (
         <Button className="w-full" onClick={() => onFinish(90)}>

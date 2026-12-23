@@ -3,23 +3,24 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { streamCompanionResponse } from '@/lib/companion/geminiClient';
 import { ChatMessage, UserContext, CompanionTask } from '@/lib/companion/types';
-import { AnimatedBotCharacter } from '@/components/companion/AnimatedBotCharacter';
+import { MascotBot } from '@/components/companion/MascotBot';
+import { isVoiceSupported, onGuideSpeaking, speakGuideText, stopGuideVoice } from '@/lib/guideVoice';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { 
-  Send, 
-  Sparkles, 
-  Bookmark, 
-  RotateCcw, 
-  Copy, 
-  Check, 
-  Bot, 
-  User, 
+import {
+  Send,
+  Sparkles,
+  Bookmark,
+  RotateCcw,
+  Copy,
+  Check,
+  Bot,
+  User,
   Loader2,
   Lightbulb,
   Volume2,
-  VolumeX
+  VolumeX,
 } from 'lucide-react';
 
 interface CompanionChatProps {
@@ -28,11 +29,13 @@ interface CompanionChatProps {
 }
 
 const QUICK_PROMPTS = [
-  { icon: '🎙️', label: 'Review my speaking confidence', prompt: 'Can you review my recent speech analysis metrics and give me 2 actionable pointers for my next video?' },
-  { icon: '🧘', label: 'Daily reflection & gratitude', prompt: 'Help me do a quick 3-minute evening reflection on what went well today and how my habits held up.' },
-  { icon: '🎯', label: 'Align with my core goals', prompt: 'Based on my stated goals and grounding anchors, what should be my primary focus for tomorrow?' },
-  { icon: '💡', label: 'Speech pacing & filler words tip', prompt: 'How can I stay calm and eliminate filler words when presenting complex ideas under pressure?' },
+  { icon: Lightbulb, label: 'Review my speaking confidence', prompt: 'Can you review my recent speech analysis metrics and give me 2 actionable pointers for my next video?' },
+  { icon: Bookmark, label: 'Daily reflection & gratitude', prompt: 'Help me do a quick 3-minute evening reflection on what went well today and how my habits held up.' },
+  { icon: Sparkles, label: 'Align with my core goals', prompt: 'Based on my stated goals and grounding anchors, what should be my primary focus for tomorrow?' },
+  { icon: Lightbulb, label: 'Speech pacing & filler words tip', prompt: 'How can I stay calm and eliminate filler words when presenting complex ideas under pressure?' },
 ];
+
+const TEST_VOICE_TEXT = "Hi, I'm Saarthi, your Future You guide. Let's practice and make your voice clear and confident.";
 
 export function CompanionChat({ context, onRefreshContext }: CompanionChatProps) {
   const { user } = useAuth();
@@ -42,13 +45,12 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
   const [isStreaming, setIsStreaming] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [savedIndex, setSavedIndex] = useState<number | null>(null);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [speakToken, setSpeakToken] = useState(0);
+  const [speakText, setSpeakText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const taskDeliveredKeyRef = useRef<string | null>(null);
-  // Real voice: browser text-to-speech so the user can HEAR the bot.
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [botSpeakingNow, setBotSpeakingNow] = useState(false);
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   const stripMarkdown = (text: string): string =>
     text
@@ -58,37 +60,12 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
       .replace(/\s+/g, ' ')
       .trim();
 
-  const speakBot = (text: string) => {
+  const queueSpeak = (text: string) => {
     const clean = stripMarkdown(text);
-    if (!clean || typeof window === 'undefined' || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(clean);
-    utterance.rate = 0.98;
-    utterance.pitch = 1.0;
-    utterance.volume = 1;
-    const voices = window.speechSynthesis.getVoices();
-    const preferred =
-      voices.find((v) => /google us english/i.test(v.name)) ||
-      voices.find((v) => /samantha/i.test(v.name)) ||
-      voices.find((v) => /microsoft zira|microsoft david/i.test(v.name)) ||
-      voices.find((v) => v.lang === 'en-US') ||
-      voices.find((v) => v.lang.startsWith('en'));
-    if (preferred) utterance.voice = preferred;
-    utterance.onstart = () => setBotSpeakingNow(true);
-    utterance.onend = () => setBotSpeakingNow(false);
-    utterance.onerror = () => setBotSpeakingNow(false);
-    utteranceRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
+    if (!clean || !voiceEnabled) return;
+    setSpeakText(clean);
+    setSpeakToken((n) => n + 1);
   };
-
-  const stopBotSpeech = () => {
-    if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
-    setBotSpeakingNow(false);
-  };
-
-  useEffect(() => {
-    if (!voiceEnabled) stopBotSpeech();
-  }, [voiceEnabled]);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -96,45 +73,26 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
 
   useEffect(() => {
     loadChatHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isStreaming]);
 
-  const deliverTask = async (task: CompanionTask) => {
-    setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
-    let accumulated = '';
-    const stream = streamCompanionResponse(task.instruction, messagesRef.current, context, user?.id, task);
+  const [guideSpeaking, setGuideSpeaking] = useState(false);
+  useEffect(() => onGuideSpeaking(setGuideSpeaking), []);
 
-    for await (const chunk of stream) {
-      accumulated += chunk;
-      setMessages((prev) => {
-        const updated = [...prev];
-        const last = updated[updated.length - 1];
-        if (last) {
-          updated[updated.length - 1] = { ...last, content: accumulated };
-        }
-        return updated;
-      });
-    }
-    // Speak the delivered task out loud once it is ready.
-    if (voiceEnabled) speakBot(accumulated);
-  };
-
-  const taskKey = context.task ? `${context.task.type}:${context.task.title}` : null;
+  useEffect(() => () => stopGuideVoice(), []);
 
   useEffect(() => {
-    if (!taskKey || taskDeliveredKeyRef.current === taskKey) return;
-    taskDeliveredKeyRef.current = taskKey;
-
-    const task = context.task;
-    if (task) {
-      void deliverTask(task);
+    if (!voiceEnabled) {
+      stopGuideVoice();
+    } else if (speakText && isVoiceSupported()) {
+      void speakGuideText(speakText);
     }
-    // Deliver the active bot task once per task.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskKey]);
+  }, [speakToken, voiceEnabled]);
 
   const loadChatHistory = async () => {
     if (!user) return;
@@ -156,11 +114,10 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
           }))
         );
       } else {
-        // Initial greeting if no previous messages
         setMessages([
           {
             role: 'assistant',
-            content: `Hello **${context.name || 'there'}**! I am your AI Diary & Communication Companion. I'm connected with your personal goals, daily habits, and speech reflections. How are you feeling today?`,
+            content: `Hello **${context.name || 'there'}**! I'm Saarthi, your Future-You guide. I'm here to help with your goals, habits, and speaking practice. How are you feeling today?`,
           },
         ]);
       }
@@ -168,6 +125,38 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
       console.error('Error loading chat history:', err);
     }
   };
+
+  const deliverTask = async (task: CompanionTask) => {
+    setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
+    let accumulated = '';
+    const stream = streamCompanionResponse(task.instruction, messagesRef.current, context, user?.id, task);
+
+    for await (const chunk of stream) {
+      accumulated += chunk;
+      setMessages((prev) => {
+        const updated = [...prev];
+        const last = updated[updated.length - 1];
+        if (last) {
+          updated[updated.length - 1] = { ...last, content: accumulated };
+        }
+        return updated;
+      });
+    }
+    queueSpeak(accumulated);
+  };
+
+  const taskKey = context.task ? `${context.task.type}:${context.task.title}` : null;
+
+  useEffect(() => {
+    if (!taskKey || taskDeliveredKeyRef.current === taskKey) return;
+    taskDeliveredKeyRef.current = taskKey;
+
+    const task = context.task;
+    if (task) {
+      void deliverTask(task);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskKey]);
 
   const handleSend = async (customText?: string) => {
     const textToSend = (customText || input).trim();
@@ -178,7 +167,6 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
     setMessages(newHistory);
     setIsStreaming(true);
 
-    // Add placeholder assistant message
     const assistantMsgIndex = newHistory.length;
     setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
 
@@ -200,10 +188,7 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
         });
       }
 
-      // Speak the bot's reply out loud so the user can hear it.
-      if (voiceEnabled) speakBot(accumulated);
-
-      // Refresh context (habits, stats) after meaningful interaction
+      queueSpeak(accumulated);
       onRefreshContext?.();
     } catch (err) {
       console.error('Chat error:', err);
@@ -228,10 +213,7 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
     navigator.clipboard.writeText(text);
     setCopiedIndex(index);
     setTimeout(() => setCopiedIndex(null), 2000);
-    toast({
-      title: 'Copied to clipboard',
-      description: 'Reflection text copied successfully.',
-    });
+    toast({ title: 'Copied to clipboard', description: 'Reflection text copied successfully.' });
   };
 
   const saveAsMemory = async (content: string, index: number) => {
@@ -250,18 +232,11 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
 
       setSavedIndex(index);
       setTimeout(() => setSavedIndex(null), 2500);
-      toast({
-        title: 'Saved to Reflections',
-        description: 'This reflection is now stored in your permanent memory bank.',
-      });
+      toast({ title: 'Saved to Reflections', description: 'This reflection is now stored in your permanent memory bank.' });
       onRefreshContext?.();
     } catch (err) {
       console.error('Error saving memory:', err);
-      toast({
-        title: 'Save failed',
-        description: 'Could not save memory to Supabase.',
-        variant: 'destructive',
-      });
+      toast({ title: 'Save failed', description: 'Could not save memory to Supabase.', variant: 'destructive' });
     }
   };
 
@@ -275,13 +250,16 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
           content: `New reflection session started. What's on your mind today, **${context.name}**?`,
         },
       ]);
-      toast({
-        title: 'Conversation reset',
-        description: 'Started a fresh reflection session.',
-      });
+      toast({ title: 'Conversation reset', description: 'Started a fresh reflection session.' });
     } catch (err) {
       console.error('Error clearing chat:', err);
     }
+  };
+
+  const handleTestVoice = () => {
+    if (!voiceEnabled) return;
+    setSpeakText(TEST_VOICE_TEXT);
+    setSpeakToken((n) => n + 1);
   };
 
   return (
@@ -309,30 +287,19 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
           <Button
             variant="outline"
             size="sm"
-            onClick={() => { setVoiceEnabled((v) => !v); if (voiceEnabled) stopBotSpeech(); }}
+            onClick={() => { setVoiceEnabled((v) => !v); if (voiceEnabled) stopGuideVoice(); }}
             className={`text-xs ${voiceEnabled ? 'text-emerald-700 border-emerald-300 bg-emerald-50' : 'text-gray-600 border-gray-200'}`}
-            title={voiceEnabled ? 'Mute bot voice' : 'Unmute bot voice'}
+            title={voiceEnabled ? 'Mute guide voice' : 'Unmute guide voice'}
           >
             {voiceEnabled ? <Volume2 className="h-3.5 w-3.5 mr-1.5" /> : <VolumeX className="h-3.5 w-3.5 mr-1.5" />}
             {voiceEnabled ? 'Voice on' : 'Voice off'}
           </Button>
           {voiceEnabled && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => speakBot("Hi, I'm Mochi, your speaking coach. Let's make your voice clear and confident.")}
-              className="text-xs text-gray-600 border-gray-200"
-              title="Hear the bot voice"
-            >
+            <Button variant="outline" size="sm" onClick={handleTestVoice} className="text-xs text-gray-600 border-gray-200" title="Hear the guide voice">
               Test voice
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={clearChat}
-            className="text-gray-600 hover:text-gray-900 border-gray-200 text-xs"
-          >
+          <Button variant="outline" size="sm" onClick={clearChat} className="text-gray-600 hover:text-gray-900 border-gray-200 text-xs">
             <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
             New Session
           </Button>
@@ -341,17 +308,28 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
 
       {/* Quick Prompts Bar */}
       <div className="px-6 py-2.5 bg-gray-50 border-b border-gray-100 overflow-x-auto flex gap-2">
-        {QUICK_PROMPTS.map((qp, idx) => (
-          <button
-            key={idx}
-            disabled={isStreaming}
-            onClick={() => handleSend(qp.prompt)}
-            className="flex-shrink-0 text-xs bg-white border border-gray-200 hover:border-emerald-300 hover:bg-emerald-50/50 text-gray-700 px-3 py-1.5 rounded-full transition-all flex items-center gap-1.5 shadow-2xs"
-          >
-            <span>{qp.icon}</span>
-            <span>{qp.label}</span>
-          </button>
-        ))}
+        {QUICK_PROMPTS.map((qp, idx) => {
+          const Icon = qp.icon;
+          return (
+            <button
+              key={idx}
+              disabled={isStreaming}
+              onClick={() => handleSend(qp.prompt)}
+              className="flex-shrink-0 text-xs bg-white border border-gray-200 hover:border-emerald-300 hover:bg-emerald-50/50 text-gray-700 px-3 py-1.5 rounded-full transition-all flex items-center gap-1.5 shadow-2xs"
+            >
+              <Icon className="h-3.5 w-3.5 text-emerald-700" />
+              <span>{qp.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Guide character (contained inside CompanionChat) */}
+      <div className="border-b border-[#D7E7DF] bg-[#F3F8F6] px-6 py-4 flex justify-center">
+        <MascotBot
+          size={160}
+          state={guideSpeaking ? 'happy' : isStreaming && messages[messages.length - 1]?.role === 'assistant' ? 'thinking' : 'hello'}
+        />
       </div>
 
       {/* Messages Scroll Area */}
@@ -359,55 +337,32 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
         {messages.map((msg, index) => {
           const isUser = msg.role === 'user';
           const lastMsg = messages[messages.length - 1];
-          const botSpeaking = (isStreaming && lastMsg?.role === 'assistant') || (voiceEnabled && botSpeakingNow && lastMsg?.role === 'assistant');
+          const botSpeaking = isStreaming && lastMsg?.role === 'assistant';
           const showAnimatedAvatar = !isUser && index === messages.length - 1;
           return (
-            <div
-              key={index}
-              className={`flex gap-3.5 ${isUser ? 'justify-end' : 'justify-start'}`}
-            >
+            <div key={index} className={`flex gap-3.5 ${isUser ? 'justify-end' : 'justify-start'}`}>
               {!isUser && (
                 showAnimatedAvatar ? (
-                  <AnimatedBotCharacter isSpeaking={botSpeaking} taskMode={!!context.task} />
+                  <MascotBot size={48} state={botSpeaking ? 'thinking' : 'hello'} />
                 ) : (
-                  <div className="h-8 w-8 rounded-full bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+                  <div className="h-8 w-8 rounded-full bg-emerald-700 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
                     <Bot className="h-4 w-4" />
                   </div>
                 )
               )}
 
-              <div
-                className={`max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                  isUser
-                    ? 'bg-emerald-600 text-white shadow-xs rounded-br-xs'
-                    : 'bg-gray-100 text-gray-800 border border-gray-200/70 rounded-bl-xs'
-                }`}
-              >
+              <div className={`max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? 'bg-emerald-600 text-white shadow-xs rounded-br-xs' : 'bg-gray-100 text-gray-800 border border-gray-200/70 rounded-bl-xs'}`}>
                 <div className="whitespace-pre-wrap select-text">{msg.content}</div>
 
                 {!isUser && msg.content && (
                   <div className="flex items-center gap-2 mt-3 pt-2 border-t border-gray-200/60 text-xs text-gray-500">
-                    <button
-                      onClick={() => copyMessage(msg.content, index)}
-                      className="hover:text-gray-800 flex items-center gap-1 transition-colors"
-                    >
-                      {copiedIndex === index ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
+                    <button onClick={() => copyMessage(msg.content, index)} className="hover:text-gray-800 flex items-center gap-1 transition-colors">
+                      {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                       <span>{copiedIndex === index ? 'Copied' : 'Copy'}</span>
                     </button>
 
-                    <button
-                      onClick={() => saveAsMemory(msg.content, index)}
-                      className="hover:text-emerald-700 flex items-center gap-1 ml-2 transition-colors"
-                    >
-                      {savedIndex === index ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      ) : (
-                        <Bookmark className="h-3.5 w-3.5" />
-                      )}
+                    <button onClick={() => saveAsMemory(msg.content, index)} className="hover:text-emerald-700 flex items-center gap-1 ml-2 transition-colors">
+                      {savedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Bookmark className="h-3.5 w-3.5" />}
                       <span>{savedIndex === index ? 'Saved Memory' : 'Pin to Memories'}</span>
                     </button>
                   </div>
@@ -454,11 +409,7 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
             aria-label="Send message"
             className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl h-10 w-10 flex-shrink-0 shadow-xs"
           >
-            {isStreaming ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
+            {isStreaming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
         </div>
         <p className="text-[11px] text-gray-400 mt-2 text-center">

@@ -2284,7 +2284,44 @@ app.delete('/api/memories/:id', async (req, res) => {
 let server = null;
 
 if (require.main === module) {
-  server = app.listen(port, host, () => {
+  
+// Anam avatar session token (server-side only; never expose ANAM_API_KEY to client)
+app.post('/api/anam/session-token', async (req, res) => {
+  const apiKey = process.env.ANAM_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({ error: 'ANAM_API_KEY is not configured on the server' });
+  }
+
+  try {
+    const response = await fetch('https://api.anam.ai/v1/auth/session-token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        personaConfig: {
+          personaId: process.env.ANAM_PERSONA_ID || '6104f21d-60da-4823-a425-c7f0c6584eb9',
+        },
+      }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error('Anam session token error:', response.status, data?.message || data?.error || data);
+      return res.status(response.status).json({
+        error: data?.message || data?.error || 'Failed to create Anam session token',
+      });
+    }
+
+    return res.json({ sessionToken: data.sessionToken });
+  } catch (error) {
+    console.error('Anam session token request failed:', error);
+    return res.status(500).json({ error: 'Failed to create Anam session token' });
+  }
+});
+
+server = app.listen(port, host, () => {
     console.log(`Local processor listening at http://${host}:${port}`);
     console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`Background queue: ${enableQueue ? 'enabled' : 'disabled'}`);

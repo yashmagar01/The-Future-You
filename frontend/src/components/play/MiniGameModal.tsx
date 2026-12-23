@@ -25,7 +25,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { AnimatedBotCharacter } from '@/components/companion/AnimatedBotCharacter';
+import { MascotBot } from '@/components/companion/MascotBot';
+import { isVoiceSupported, onGuideSpeaking, speakGuideText, stopGuideVoice } from '@/lib/guideVoice';
 import { MiniGameStage } from '@/components/play/MiniGames';
 import { LevelGuide } from '@/components/play/LevelGuide';
 import {
@@ -59,17 +60,6 @@ interface MiniGameModalProps {
 
 type Stage = 'intro' | 'game' | 'speak';
 type RecPhase = 'idle' | 'requesting' | 'recording' | 'ready' | 'error';
-
-const getBestVoice = () => {
-  const voices = window.speechSynthesis?.getVoices() ?? [];
-  return (
-    voices.find((v) => /google us english/i.test(v.name)) ||
-    voices.find((v) => /samantha/i.test(v.name)) ||
-    voices.find((v) => /microsoft zira|microsoft aria|microsoft jenny/i.test(v.name)) ||
-    voices.find((v) => v.lang === 'en-US') ||
-    voices.find((v) => v.lang.startsWith('en'))
-  );
-};
 
 export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
   const { recordLevelResult, submitPlayScoreWithRetry } = usePlay();
@@ -185,61 +175,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     };
   }, [cleanupMedia]);
 
-  // Mochi speaks the intro task.
-  useEffect(() => {
-    if (!open || stage !== 'intro' || !level || typeof window === 'undefined' || !window.speechSynthesis) return;
-    const guide = getLevelGuide(level);
-    const plan = guide.steps.map((step, index) => `Step ${index + 1}: ${step}`).join(' ');
-    const text = `${level.game.label}. ${guide.confidence}. Here is the plan. ${plan}`;
-    const speak = () => {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.98;
-      utterance.pitch = 1.12;
-      utterance.volume = 1;
-      const voice = getBestVoice();
-      if (voice) utterance.voice = voice;
-      utterance.onstart = () => setIsBotSpeaking(true);
-      utterance.onend = () => setIsBotSpeaking(false);
-      utterance.onerror = () => setIsBotSpeaking(false);
-      window.speechSynthesis.speak(utterance);
-    };
-    if (window.speechSynthesis.getVoices().length === 0) {
-      const handler = () => {
-        speak();
-        window.speechSynthesis.removeEventListener('voiceschanged', handler);
-      };
-      window.speechSynthesis.addEventListener('voiceschanged', handler);
-      return () => window.speechSynthesis.removeEventListener('voiceschanged', handler);
-    }
-    speak();
-    return () => {
-      window.speechSynthesis.cancel();
-      setIsBotSpeaking(false);
-    };
-  }, [open, stage, level?.id, replayToken]);
-
-  // Mochi reads the speaking prompt when the record step opens.
-  useEffect(() => {
-    if (!open || stage !== 'speak' || !game || typeof window === 'undefined' || !window.speechSynthesis) return;
-    const text = game.prompt ?? level?.task.instruction ?? '';
-    if (!text) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 0.98;
-    utterance.pitch = 1.12;
-    utterance.volume = 1;
-    const voice = getBestVoice();
-    if (voice) utterance.voice = voice;
-    utterance.onstart = () => setIsBotSpeaking(true);
-    utterance.onend = () => setIsBotSpeaking(false);
-    utterance.onerror = () => setIsBotSpeaking(false);
-    window.speechSynthesis.speak(utterance);
-    return () => {
-      window.speechSynthesis.cancel();
-      setIsBotSpeaking(false);
-    };
-  }, [open, stage, game, level?.id]);
+  useEffect(() => onGuideSpeaking(setIsBotSpeaking), []);
 
   const targetSeconds = Math.min(
     120,
@@ -489,6 +425,28 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     link.remove();
   };
 
+  // Saarthi reads each stage's instructions using local browser speech only.
+  // Keep this hook above all early returns so the hook order never changes.
+  useEffect(() => {
+    if (!open || !level || !game || !isVoiceSupported()) {
+      stopGuideVoice();
+      return;
+    }
+    const guide = getLevelGuide(level);
+    const guideSpeech =
+      stage === 'intro'
+        ? `Level ${level.level}. ${level.title}. ${guide.confidence}. ${guide.steps.map((step, index) => `Step ${index + 1}: ${step}`).join(' ')} ${level.task.instruction}`
+        : stage === 'game'
+          ? `Now play ${game.label}. ${game.summary}`
+          : game.prompt ?? level.task.instruction ?? '';
+    if (!guideSpeech) {
+      stopGuideVoice();
+      return;
+    }
+    void speakGuideText(guideSpeech);
+    return () => stopGuideVoice();
+  }, [open, stage, level, game, replayToken]);
+
   if (!level || !game) {
     return (
       <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -516,6 +474,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       open={open}
       onOpenChange={(o) => {
         if (!o) {
+          stopGuideVoice();
           cleanupMedia();
           onClose();
         }
@@ -524,7 +483,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       <DialogContent className="sm:max-w-lg max-h-[92vh] overflow-y-auto">
         <DialogHeader className="text-center sm:text-center">
           <div className="mx-auto flex items-center justify-center gap-3">
-            <AnimatedBotCharacter isSpeaking={isBotSpeaking} taskMode size={64} />
+            <MascotBot size={64} state={isBotSpeaking ? 'happy' : stage === 'game' ? 'calm' : 'hello'} />
             <div className="text-left">
               <DialogTitle className="text-lg leading-tight">
                 {stage === 'intro' ? `Level ${level.level}: ${level.title}` : game.label}
@@ -540,7 +499,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
           </div>
         </DialogHeader>
 
-        {/* Mochi's step tracker — always show where the player is. */}
+        {/* Step tracker — always show where the player is. */}
         <div className="flex items-center gap-2">
           {[1, 2, 3].map((n) => (
             <div key={n} className="flex flex-1 items-center gap-1.5">
@@ -620,7 +579,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
                 className="text-xs"
               >
                 {isBotSpeaking ? <Volume2 className="h-3.5 w-3.5 mr-1.5" /> : <VolumeX className="h-3.5 w-3.5 mr-1.5" />}
-                {isBotSpeaking ? 'Mochi is speaking…' : 'Hear Mochi again'}
+                {isBotSpeaking ? 'Saarthi is speaking…' : 'Hear Saarthi again'}
               </Button>
             </div>
           </div>
@@ -630,7 +589,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
         {stage === 'game' && (
           <div className="space-y-4">
             <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-3">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Mochi's warm-up</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Saarthi's warm-up</p>
               <p className="mt-0.5 text-sm text-foreground/90 leading-relaxed">{game.summary}</p>
               <p className="mt-1 text-xs font-semibold text-emerald-700">
                 Your job: {stage === 'game' ? guide.steps[0] : ''}
@@ -644,7 +603,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
         {stage === 'speak' && (
           <div className="space-y-4">
             <div className="rounded-2xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4 text-center">
-              <p className="text-sm font-bold text-foreground/90">Your turn, out loud 🎤</p>
+              <p className="text-sm font-bold text-foreground/90">Your turn, out loud</p>
               <p className="mt-1 text-sm text-muted-foreground">{game.prompt ?? level.task.instruction}</p>
               <p className="mt-2 text-xs font-semibold text-emerald-700">
                 {game.needsMic

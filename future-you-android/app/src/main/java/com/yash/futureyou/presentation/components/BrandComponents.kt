@@ -72,12 +72,30 @@ import com.yash.futureyou.presentation.designsystem.rememberAnimationsEnabled
  * charcoal/light-ink + "You" in emerald green from the supplied logo sheet.
  */
 @Composable
-fun FutureYouWordmark(
+fun FutureYouBrandMark(
     modifier: Modifier = Modifier,
-    fontSize: TextUnit = 20.sp
+    size: Dp = 44.dp,
+    forceDark: Boolean = false
 ) {
     val palette = FutureYouThemeTokens.colors
-    val markRes = if (palette.isDark) R.drawable.ic_brand_mark_dark else R.drawable.ic_brand_mark_light
+    val markRes = if (palette.isDark || forceDark) R.drawable.ic_brand_mark_dark else R.drawable.ic_brand_mark_light
+    Image(
+        painter = painterResource(id = markRes),
+        contentDescription = "The Future You logo",
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size)
+    )
+}
+
+@Composable
+fun FutureYouWordmark(
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 20.sp,
+    forceDark: Boolean = false
+) {
+    val palette = FutureYouThemeTokens.colors
+    val useDark = palette.isDark || forceDark
+    val markRes = if (useDark) R.drawable.ic_brand_mark_dark else R.drawable.ic_brand_mark_light
     val iconSize = (fontSize.value * 1.35f).dp
     Row(
         modifier = modifier,
@@ -94,7 +112,7 @@ fun FutureYouWordmark(
             text = buildAnnotatedString {
                 withStyle(
                     SpanStyle(
-                        color = palette.wordmarkPrimary,
+                        color = if (forceDark) Color(0xFFF2F7F5) else palette.wordmarkPrimary,
                         fontWeight = FontWeight.Bold,
                         fontFamily = InterFontFamily,
                         letterSpacing = (-0.5).sp
@@ -104,7 +122,7 @@ fun FutureYouWordmark(
                 }
                 withStyle(
                     SpanStyle(
-                        color = palette.wordmarkAccent,
+                        color = if (forceDark) Color(0xFF34C7A7) else palette.wordmarkAccent,
                         fontWeight = FontWeight.Bold,
                         fontFamily = InterFontFamily,
                         letterSpacing = (-0.5).sp

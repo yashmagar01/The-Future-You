@@ -1,31 +1,11 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="@color/launcher_bg"
-        android:pathData="M54,54m-52,0a52,52 0,1,1 104,0a52,52 0,1,1 -104,0" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M54,54m-48,0a48,48 0,1,1 96,0a48,48 0,1,1 -96,0"
-        android:strokeColor="#22117E66"
-        android:strokeWidth="2" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M34,34h21M34,53h15M34,34v40"
-        android:strokeColor="@color/launcher_mark_secondary"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="7.5" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M56,34l10,18l10,-18M66,52v22"
-        android:strokeColor="@color/launcher_mark_primary"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="7.5" />
-    <path
-        android:fillColor="@color/launcher_mark_primary"
-        android:pathData="M78,34m-3.2,0a3.2,3.2 0,1,1 6.4,0a3.2,3.2 0,1,1 -6.4,0" />
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/launcher_bg" />
+        </shape>
+    </item>
+    <item
+        android:drawable="@drawable/ic_launcher_foreground"
+        android:gravity="center" />
+</layer-list>

@@ -70,23 +70,35 @@ fun AnimatedBackground(
             .background(MaterialTheme.colorScheme.background)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            // Soft top emerald wash
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(topTint, Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.06f),
-                    radius = size.width * 0.92f
+                    center = Offset(size.width * 0.5f, size.height * 0.04f),
+                    radius = size.width * 1.05f
                 ),
-                radius = size.width * 0.92f,
-                center = Offset(size.width * 0.5f, size.height * 0.06f)
+                radius = size.width * 1.05f,
+                center = Offset(size.width * 0.5f, size.height * 0.04f)
             )
+            // Secondary calm teal-blue balance accent
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(secondaryTint, Color.Transparent),
-                    center = Offset(size.width * 0.92f, size.height * 0.28f),
-                    radius = size.width * 0.58f
+                    center = Offset(size.width * 0.94f, size.height * 0.30f),
+                    radius = size.width * 0.62f
                 ),
-                radius = size.width * 0.58f,
-                center = Offset(size.width * 0.92f, size.height * 0.28f)
+                radius = size.width * 0.62f,
+                center = Offset(size.width * 0.94f, size.height * 0.30f)
+            )
+            // Subtle lower-left green grounding wash so long scrolled screens stay balanced
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(topTint.copy(alpha = topTint.alpha * 0.55f), Color.Transparent),
+                    center = Offset(size.width * 0.10f, size.height * 0.88f),
+                    radius = size.width * 0.78f
+                ),
+                radius = size.width * 0.78f,
+                center = Offset(size.width * 0.10f, size.height * 0.88f)
             )
         }
         content()

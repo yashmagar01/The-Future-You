@@ -68,7 +68,7 @@ class ProfileViewModel private constructor(
     private val _endpointMode = MutableStateFlow(EndpointMode.DEFAULT)
     val endpointMode: StateFlow<EndpointMode> = _endpointMode
 
-    private val _themeMode = MutableStateFlow(ThemeMode.LIGHT)
+    private val _themeMode = MutableStateFlow(ThemeMode.SYSTEM)
     val themeMode: StateFlow<ThemeMode> = _themeMode
 
     private val _dailyGoalMinutes = MutableStateFlow(5)

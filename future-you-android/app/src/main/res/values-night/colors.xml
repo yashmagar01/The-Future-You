@@ -8,8 +8,8 @@
     <color name="muted_foreground">#BFBAB0</color>
     <color name="border">#353A46</color>
 
-    <!-- Launcher Icon (Dark surface variant) -->
-    <color name="launcher_bg">#15181E</color>
-    <color name="launcher_mark_primary">#2EB89A</color>
-    <color name="launcher_mark_secondary">#F7F5F3</color>
+    <!-- Launcher Icon (Dark surface variant matching homescreen palette) -->
+    <color name="launcher_bg">#111816</color>
+    <color name="launcher_mark_primary">#34C7A7</color>
+    <color name="launcher_mark_secondary">#F2F7F5</color>
 </resources>

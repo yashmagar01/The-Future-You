@@ -421,7 +421,7 @@ class DataStoreAuthSessionManager internal constructor(
         val anonKey = supabaseAnonKey
         if (configuredUrl.isBlank() || anonKey.isBlank()) {
             return Result.failure(
-                IllegalStateException("Configure supabase.url and supabase.anon.key in local.properties to sign in.")
+                IllegalStateException("Cloud sign-in isn't available in this version of the app yet. You can continue practicing on this device.")
             )
         }
         return runCatching {
@@ -455,7 +455,7 @@ class DataStoreAuthSessionManager internal constructor(
         val anonKey = supabaseAnonKey
         if (configuredUrl.isBlank() || anonKey.isBlank()) {
             return Result.failure(
-                IllegalStateException("Configure supabase.url and supabase.anon.key in local.properties to sign in with Google.")
+                IllegalStateException("Google sign-in isn't available in this version of the app yet. You can continue practicing on this device.")
             )
         }
         if (idToken.isBlank() || rawNonce.isBlank()) {

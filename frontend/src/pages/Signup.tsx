@@ -107,8 +107,9 @@ const Signup = () => {
           <div className="bg-card rounded-lg border border-border shadow-soft p-8 space-y-6">
             {/* Mobile Logo */}
             <div className="lg:hidden text-center mb-6">
-              <Link to="/" className="text-xl font-semibold tracking-tight">
-                The Future <span className="text-brand-green">You</span>
+              <Link to="/" className="inline-flex items-center gap-2 text-xl font-semibold tracking-tight">
+                <img src="/brand-mark.png" alt="" className="h-7 w-auto shrink-0 object-contain" aria-hidden="true" />
+                <span>The Future <span className="text-brand-green">You</span></span>
               </Link>
             </div>
 
@@ -284,8 +285,9 @@ const Signup = () => {
       {/* Right Side - Branding */}
       <div className="hidden lg:flex flex-col justify-between p-12 bg-foreground text-background lg:order-2">
         <div>
-          <Link to="/" className="text-2xl font-semibold tracking-tight">
-            The Future <span className="text-brand-green">You</span>
+          <Link to="/" className="inline-flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
+            <img src="/brand-mark.png" alt="" className="h-8 w-auto shrink-0 object-contain rounded-lg bg-white/95 p-0.5" aria-hidden="true" />
+            <span>The Future <span className="text-brand-green">You</span></span>
           </Link>
         </div>
 

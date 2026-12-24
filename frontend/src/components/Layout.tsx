@@ -44,8 +44,11 @@ const userLinks = [
 ];
 
 const Wordmark = ({ className }: { className?: string }) => (
-  <span className={cn("font-semibold tracking-tight", className)}>
-    The Future <span className="text-brand-green">You</span>
+  <span className={cn("inline-flex items-center gap-2 font-semibold tracking-tight", className)}>
+    <img src="/brand-mark.png" alt="" className="h-7 w-auto shrink-0 object-contain" aria-hidden="true" />
+    <span>
+      The Future <span className="text-brand-green">You</span>
+    </span>
   </span>
 );
 

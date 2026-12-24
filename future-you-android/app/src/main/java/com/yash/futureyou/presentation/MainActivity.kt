@@ -11,10 +11,20 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
@@ -44,8 +54,12 @@ import androidx.navigation.navArgument
 import com.yash.futureyou.data.preferences.AppPreferences
 import com.yash.futureyou.presentation.analysis.AnalysisScreen
 import com.yash.futureyou.presentation.auth.AuthScreen
+import com.yash.futureyou.presentation.components.AnimatedBackground
+import com.yash.futureyou.presentation.components.CompanionCharacter
+import com.yash.futureyou.presentation.components.CompanionMood
 import com.yash.futureyou.presentation.components.FloatingPillBottomNav
-import com.yash.futureyou.presentation.components.LoadingState
+import com.yash.futureyou.presentation.components.FutureYouBrandMark
+import com.yash.futureyou.presentation.components.FutureYouWordmark
 import com.yash.futureyou.presentation.components.NavTabItem
 import com.yash.futureyou.presentation.designsystem.FutureYouTheme
 import com.yash.futureyou.presentation.designsystem.MotionTokens
@@ -97,7 +111,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            val themeMode by appPreferences.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.LIGHT)
+            val themeMode by appPreferences.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
 
             FutureYouTheme(themeMode = themeMode) {
                 Surface(
@@ -109,14 +123,43 @@ class MainActivity : ComponentActivity() {
                     val resolvedOnboarding = hasCompletedOnboarding
 
                     if (resolvedOnboarding == null) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LoadingState(
-                                label = "The Future You",
-                                subtitle = "Preparing your speaking workspace"
-                            )
+                        AnimatedBackground {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 32.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                FutureYouBrandMark(size = 76.dp)
+                                Spacer(Modifier.height(16.dp))
+                                Text(
+                                    text = androidx.compose.ui.text.buildAnnotatedString {
+                                        withStyle(
+                                            androidx.compose.ui.text.SpanStyle(
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                            )
+                                        ) { append("The Future ") }
+                                        withStyle(
+                                            androidx.compose.ui.text.SpanStyle(
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                            )
+                                        ) { append("You") }
+                                    },
+                                    style = MaterialTheme.typography.headlineLarge
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = "Your journey towards the better you begins here.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(28.dp))
+                                CompanionCharacter(mood = CompanionMood.WELCOMING, size = 96.dp)
+                            }
                         }
                     } else {
                         val navBackStackEntry by navController.currentBackStackEntryAsState()

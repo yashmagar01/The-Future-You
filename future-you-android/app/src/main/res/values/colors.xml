@@ -20,8 +20,8 @@
     <color name="destructive_red">#CA2121</color>
     <color name="info_blue">#1D6CA5</color>
 
-    <!-- Launcher Icon (Light surface variant) -->
-    <color name="launcher_bg">#FBFAF9</color>
-    <color name="launcher_mark_primary">#117E66</color>
-    <color name="launcher_mark_secondary">#181D25</color>
+    <!-- Launcher Icon (Light surface variant matching homescreen palette) -->
+    <color name="launcher_bg">#EEF4F1</color>
+    <color name="launcher_mark_primary">#0F7A62</color>
+    <color name="launcher_mark_secondary">#15201D</color>
 </resources>

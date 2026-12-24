@@ -8,8 +8,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,63 +32,196 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yash.futureyou.data.remote.GoogleCredentialOutcome
+import com.yash.futureyou.data.remote.GoogleCredentialSignInManager
+import com.yash.futureyou.presentation.auth.GoogleSignInButton
 import com.yash.futureyou.presentation.components.AnimatedBackground
 import com.yash.futureyou.presentation.components.AnimatedCard
 import com.yash.futureyou.presentation.components.CompanionCharacter
 import com.yash.futureyou.presentation.components.CompanionMood
 import com.yash.futureyou.presentation.components.FutureYouIconButton
 import com.yash.futureyou.presentation.components.FutureYouPrimaryButton
-import com.yash.futureyou.presentation.components.FutureYouWordmark
 import com.yash.futureyou.presentation.designsystem.AppShapes
 import com.yash.futureyou.presentation.designsystem.AppSpacing
 import com.yash.futureyou.presentation.designsystem.FutureYouThemeTokens
 import com.yash.futureyou.presentation.designsystem.MotionTokens
 import com.yash.futureyou.presentation.designsystem.NumericTextStyles
 import com.yash.futureyou.presentation.viewmodel.OnboardingViewModel
+import com.yash.futureyou.presentation.viewmodel.ProfileViewModel
+import kotlinx.coroutines.launch
 
+/**
+ * Single-focus onboarding (~60–90 seconds total):
+ * Strictly ONE question per screen — zero stacked hidden questions below the fold.
+ * Personalizes Renuka's emotional story arc with the user's chosen role and goal
+ * (inspired by Regain's personal-mirror pacing), then finishes with a clear promise plan.
+ */
 enum class OnboardingStep {
-    WELCOME, ROLE_GOAL, TOPICS, STYLE, LANGUAGES, COMPLETION
+    WELCOME,
+    ROLE,
+    GOAL,
+    REALITY_CHECK,
+    MISSED_OPPORTUNITIES,
+    COMFORTING_HOPE,
+    EXCITED_PATHWAY,
+    MEET_FUTURE_YOU,
+    TOPICS,
+    STYLE,
+    COMFORT,
+    LANGUAGES,
+    LENGTH,
+    COMPLETION
+}
+
+private fun isStepValid(step: OnboardingStep, viewModel: OnboardingViewModel): Boolean = when (step) {
+    OnboardingStep.ROLE -> viewModel.role.isNotBlank()
+    OnboardingStep.GOAL -> viewModel.primaryGoal.isNotBlank()
+    OnboardingStep.TOPICS -> viewModel.selectedTopics.size in 2..4
+    OnboardingStep.STYLE -> viewModel.speakingStyle.isNotBlank()
+    OnboardingStep.COMFORT -> viewModel.comfortLevel.isNotBlank()
+    OnboardingStep.LANGUAGES -> viewModel.languages.isNotEmpty()
+    else -> true
 }
 
 @Composable
 fun OnboardingScreen(
     onComplete: () -> Unit,
-    viewModel: OnboardingViewModel = hiltViewModel()
+    viewModel: OnboardingViewModel = hiltViewModel(),
+    profileViewModel: ProfileViewModel = hiltViewModel()
 ) {
     val palette = FutureYouThemeTokens.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var currentStep by remember { mutableIntStateOf(0) }
+    var selectedPainPoints by remember { mutableStateOf(setOf("Stayed silent", "Doubted yourself")) }
+    val (voiceSpeaker, isSpeaking) = rememberOnboardingVoiceSpeaker()
+
+    val sessionState by profileViewModel.sessionState.collectAsStateWithLifecycle()
+    val isGoogleSigningIn by profileViewModel.isGoogleSigningIn.collectAsStateWithLifecycle()
+    val authMessage by profileViewModel.authMessage.collectAsStateWithLifecycle()
+
     val steps = OnboardingStep.entries
-    val canAdvance = viewModel.isStepValid(currentStep)
+    val activeStep = steps[currentStep]
+    val canAdvance = isStepValid(activeStep, viewModel)
+
+    val isStoryStep = activeStep in setOf(
+        OnboardingStep.REALITY_CHECK,
+        OnboardingStep.MISSED_OPPORTUNITIES,
+        OnboardingStep.COMFORTING_HOPE,
+        OnboardingStep.EXCITED_PATHWAY,
+        OnboardingStep.MEET_FUTURE_YOU
+    )
+
+    val scrollState = rememberScrollState()
+    LaunchedEffect(currentStep) {
+        voiceSpeaker.stop()
+        scrollState.scrollTo(0)
+    }
+
+    val startMandatoryGoogleSignIn: () -> Unit = {
+        scope.launch {
+            profileViewModel.setGoogleSigningIn(true)
+            when (val outcome = GoogleCredentialSignInManager.requestGoogleIdToken(context)) {
+                is GoogleCredentialOutcome.Success -> {
+                    profileViewModel.completeGoogleSignIn(
+                        idToken = outcome.idToken,
+                        rawNonce = outcome.rawNonce,
+                        fallbackDisplayName = outcome.displayName,
+                        fallbackAvatarUrl = outcome.avatarUrl,
+                        onSuccess = onComplete
+                    )
+                }
+                GoogleCredentialOutcome.Cancelled -> {
+                    profileViewModel.reportGoogleOutcomeMessage("Google sign-in is required to continue.")
+                }
+                is GoogleCredentialOutcome.NotConfigured -> {
+                    profileViewModel.reportGoogleOutcomeMessage(outcome.message)
+                }
+                is GoogleCredentialOutcome.Failure -> {
+                    profileViewModel.reportGoogleOutcomeMessage(outcome.message)
+                }
+            }
+        }
+    }
+
+    val toggleVoiceForCurrentStep: () -> Unit = {
+        if (isSpeaking) {
+            voiceSpeaker.stop()
+        } else {
+            val rolePhrase = friendlyRolePhrase(viewModel.role)
+            val goalPhrase = friendlyGoalPhrase(viewModel.primaryGoal)
+            when (activeStep) {
+                OnboardingStep.REALITY_CHECK -> voiceSpeaker.speak(
+                    EmotionalScripts.realityCheck(rolePhrase, goalPhrase),
+                    speechRate = 0.90f,
+                    pitch = 0.94f
+                )
+                OnboardingStep.MISSED_OPPORTUNITIES -> voiceSpeaker.speak(
+                    EmotionalScripts.MISSED_OPPORTUNITIES,
+                    speechRate = 0.90f,
+                    pitch = 0.95f
+                )
+                OnboardingStep.COMFORTING_HOPE -> voiceSpeaker.speak(
+                    EmotionalScripts.COMFORTING_HOPE,
+                    speechRate = 0.95f,
+                    pitch = 1.00f
+                )
+                OnboardingStep.EXCITED_PATHWAY -> voiceSpeaker.speak(
+                    EmotionalScripts.excitedPathway(goalPhrase),
+                    speechRate = 1.02f,
+                    pitch = 1.04f
+                )
+                OnboardingStep.MEET_FUTURE_YOU -> voiceSpeaker.speak(
+                    EmotionalScripts.MEET_FUTURE_YOU,
+                    speechRate = 0.96f,
+                    pitch = 1.02f
+                )
+                else -> Unit
+            }
+        }
+    }
 
     val progress by animateFloatAsState(
         targetValue = (currentStep + 1f) / steps.size,
         animationSpec = tween(durationMillis = 360, easing = MotionTokens.easeEmphasized),
         label = "onboarding_progress"
     )
+
+    val validationHint = validationHintFor(activeStep, viewModel)
 
     AnimatedBackground {
         Column(
@@ -94,7 +230,7 @@ fun OnboardingScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Top bar with Back + Progress Track + Step Count
+            // Top bar: Back + Continuous Progress Track + Step Count (+ Skip on story screens)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -113,31 +249,46 @@ fun OnboardingScreen(
                     Spacer(Modifier.size(42.dp))
                 }
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(7.dp)
-                        .clip(AppShapes.Pill)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                ) {
+                if (activeStep != OnboardingStep.WELCOME) {
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(progress)
+                            .weight(1f)
+                            .height(7.dp)
                             .clip(AppShapes.Pill)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress)
+                                .clip(AppShapes.Pill)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
 
-                Text(
-                    text = "${currentStep + 1}/${steps.size}",
-                    style = NumericTextStyles.Caption.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.mutedText,
-                    modifier = Modifier.padding(end = 4.dp)
-                )
+                    Text(
+                        text = "$currentStep/${steps.lastIndex}",
+                        style = NumericTextStyles.Caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.mutedText
+                    )
+
+                    if (isStoryStep) {
+                        Text(
+                            text = "Skip",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(AppShapes.Pill)
+                                .clickable { currentStep = OnboardingStep.TOPICS.ordinal }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
             }
 
-            // Animated Step Body
+            // Animated Step Body (strictly one focus per screen, follows system theme)
             AnimatedContent(
                 targetState = currentStep,
                 transitionSpec = {
@@ -158,142 +309,180 @@ fun OnboardingScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScrollbar(
+                            scrollState = scrollState,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
+                        )
+                        .verticalScroll(scrollState)
                         .padding(horizontal = AppSpacing.screenHorizontal, vertical = AppSpacing.sm)
                 ) {
                     when (steps[stepIndex]) {
-                        OnboardingStep.WELCOME -> WelcomeStep()
-                        OnboardingStep.ROLE_GOAL -> RoleGoalStep(viewModel)
+                        OnboardingStep.WELCOME -> SplashOnboardingStep()
+                        OnboardingStep.ROLE -> RoleStep(viewModel)
+                        OnboardingStep.GOAL -> GoalStep(viewModel)
+                        OnboardingStep.REALITY_CHECK -> RealityCheckStep(
+                            role = viewModel.role,
+                            goal = viewModel.primaryGoal,
+                            isSpeaking = isSpeaking,
+                            onToggleSpeak = toggleVoiceForCurrentStep
+                        )
+                        OnboardingStep.MISSED_OPPORTUNITIES -> MissedOpportunitiesStep(
+                            selectedMoments = selectedPainPoints,
+                            onToggleMoment = { title ->
+                                selectedPainPoints = if (title in selectedPainPoints) {
+                                    selectedPainPoints - title
+                                } else {
+                                    selectedPainPoints + title
+                                }
+                            },
+                            isSpeaking = isSpeaking,
+                            onToggleSpeak = toggleVoiceForCurrentStep
+                        )
+                        OnboardingStep.COMFORTING_HOPE -> ComfortingHopeStep(
+                            isSpeaking = isSpeaking,
+                            onToggleSpeak = toggleVoiceForCurrentStep
+                        )
+                        OnboardingStep.EXCITED_PATHWAY -> ExcitedPathwayStep(
+                            goal = viewModel.primaryGoal,
+                            isSpeaking = isSpeaking,
+                            onToggleSpeak = toggleVoiceForCurrentStep
+                        )
+                        OnboardingStep.MEET_FUTURE_YOU -> MeetFutureYouStep(
+                            isSpeaking = isSpeaking,
+                            onToggleSpeak = toggleVoiceForCurrentStep
+                        )
                         OnboardingStep.TOPICS -> TopicsStep(viewModel)
                         OnboardingStep.STYLE -> StyleStep(viewModel)
+                        OnboardingStep.COMFORT -> ComfortStep(viewModel)
                         OnboardingStep.LANGUAGES -> LanguagesStep(viewModel)
-                        OnboardingStep.COMPLETION -> CompletionStep(viewModel)
+                        OnboardingStep.LENGTH -> LengthStep(viewModel)
+                        OnboardingStep.COMPLETION -> CompletionStep(
+                            viewModel = viewModel,
+                            isSignedIn = sessionState.isSignedIn,
+                            signedInEmail = sessionState.email,
+                            authMessage = authMessage
+                        )
                     }
                     Spacer(Modifier.height(AppSpacing.lg))
                 }
             }
 
-            // Fixed Bottom Action Bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = AppSpacing.screenHorizontal, vertical = AppSpacing.md)
+            // Fixed Bottom Action Bar (mandatory Google Sign-In on final screen if not signed in)
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 6.dp,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                FutureYouPrimaryButton(
-                    text = when {
-                        currentStep == 0 -> "Get started"
-                        currentStep < steps.lastIndex -> "Continue"
-                        else -> "Enter The Future You"
-                    },
-                    enabled = canAdvance,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (currentStep < steps.lastIndex) {
-                            currentStep++
-                        } else {
-                            onComplete()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppSpacing.screenHorizontal, vertical = AppSpacing.smPlus),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (validationHint != null) {
+                        val ready = validationHint.first
+                        val text = validationHint.second
+                        Surface(
+                            shape = AppShapes.OptionRow,
+                            color = if (ready) palette.successContainer else palette.warningContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (ready) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = if (ready) palette.success else palette.warning,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = text,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = if (ready) palette.onSuccessContainer else palette.onWarningContainer
+                                )
+                            }
                         }
                     }
-                )
+
+                    if (activeStep == OnboardingStep.COMPLETION && !sessionState.isSignedIn) {
+                        Text(
+                            text = "Sign in with Google to save your plan and continue.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = palette.mutedText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        GoogleSignInButton(
+                            isLoading = isGoogleSigningIn,
+                            enabled = !isGoogleSigningIn,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                voiceSpeaker.stop()
+                                startMandatoryGoogleSignIn()
+                            }
+                        )
+                    } else {
+                        val ctaLabel = when (activeStep) {
+                            OnboardingStep.WELCOME -> "Begin my journey"
+                            OnboardingStep.REALITY_CHECK -> "Let's be honest"
+                            OnboardingStep.MISSED_OPPORTUNITIES -> "That ends today"
+                            OnboardingStep.COMFORTING_HOPE -> "I see it now"
+                            OnboardingStep.EXCITED_PATHWAY -> "I'm ready"
+                            OnboardingStep.MEET_FUTURE_YOU -> "Build my plan"
+                            OnboardingStep.COMPLETION -> "Enter The Future You"
+                            else -> "Continue"
+                        }
+
+                        FutureYouPrimaryButton(
+                            text = ctaLabel,
+                            enabled = canAdvance,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                voiceSpeaker.stop()
+                                if (currentStep < steps.lastIndex) {
+                                    currentStep++
+                                } else if (sessionState.isSignedIn) {
+                                    onComplete()
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-@Composable
-private fun WelcomeStep() {
-    val palette = FutureYouThemeTokens.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = AppSpacing.sm),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
-    ) {
-        FutureYouWordmark(fontSize = 25.sp)
-        CompanionCharacter(
-            mood = CompanionMood.WELCOMING,
-            size = 104.dp
-        )
-        Text(
-            text = "Build confidence by hearing yourself clearly.",
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = "Private speaking practice built around real recordings, measured clarity, and calm AI coaching.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.mutedText,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(2.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-            WelcomeHighlightRow(
-                icon = Icons.Rounded.GraphicEq,
-                title = "Record in seconds",
-                subtitle = "Guided prompts with live mic level feedback"
-            )
-            WelcomeHighlightRow(
-                icon = Icons.Rounded.Insights,
-                title = "Measured feedback",
-                subtitle = "Track clarity, pacing, fillers, and tone"
-            )
-            WelcomeHighlightRow(
-                icon = Icons.Rounded.AutoAwesome,
-                title = "Personal AI Coach",
-                subtitle = "Reflect on sessions and plan your next drill"
-            )
-        }
-    }
-}
-
-@Composable
-private fun WelcomeHighlightRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String
-) {
-    val palette = FutureYouThemeTokens.colors
-    AnimatedCard(shape = AppShapes.OptionRow) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(palette.brandPrimarySoft, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.mutedText
-                )
+private fun validationHintFor(step: OnboardingStep, viewModel: OnboardingViewModel): Pair<Boolean, String>? =
+    when (step) {
+        OnboardingStep.TOPICS -> {
+            val count = viewModel.selectedTopics.size
+            when {
+                count == 0 -> false to "Pick at least 2 topics to continue (0 selected)."
+                count == 1 -> false to "Pick 1 more topic to continue (1 of 2 minimum)."
+                else -> true to "$count topic${if (count == 1) "" else "s"} selected — tap Continue."
             }
         }
+        OnboardingStep.LANGUAGES -> {
+            val done = viewModel.languages.isNotEmpty()
+            if (done) null else false to "Choose at least 1 language to continue."
+        }
+        else -> null
     }
-}
+
+// =============================================================================
+// SINGLE-QUESTION STEPS (1 tap → green Continue immediately!)
+// =============================================================================
 
 @Composable
-private fun RoleGoalStep(viewModel: OnboardingViewModel) {
+private fun RoleStep(viewModel: OnboardingViewModel) {
     val roles = listOf(
         "Student (school/college)",
         "Job seeker",
@@ -304,6 +493,23 @@ private fun RoleGoalStep(viewModel: OnboardingViewModel) {
         "Personal development / journaler",
         "Other"
     )
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+        CoachPromptBubble("First, tell me who you are so this feels built for you.")
+        Text(
+            text = "What describes you best?",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        SingleSelectCardGroup(
+            options = roles,
+            selectedIndex = roles.indexOf(viewModel.role),
+            onSelect = { idx -> viewModel.role = roles[idx] }
+        )
+    }
+}
+
+@Composable
+private fun GoalStep(viewModel: OnboardingViewModel) {
     val goals = listOf(
         "Build confidence",
         "Improve clarity/pronunciation",
@@ -314,20 +520,13 @@ private fun RoleGoalStep(viewModel: OnboardingViewModel) {
         "Reduce nervousness",
         "Other"
     )
-
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-        CoachPromptBubble("Tell me who you are so I can tailor your prompts.")
-
-        Text("What describes you best?", style = MaterialTheme.typography.headlineMedium)
-        SingleSelectCardGroup(
-            options = roles,
-            selectedIndex = roles.indexOf(viewModel.role),
-            onSelect = { idx -> viewModel.role = roles[idx] }
+        CoachPromptBubble("Got it. Now pick the one win that would change the most for you.")
+        Text(
+            text = "What's your primary goal?",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground
         )
-
-        Spacer(Modifier.height(AppSpacing.xs))
-
-        Text("What's your primary goal?", style = MaterialTheme.typography.headlineMedium)
         SingleSelectCardGroup(
             options = goals,
             selectedIndex = goals.indexOf(viewModel.primaryGoal),
@@ -351,10 +550,9 @@ private fun TopicsStep(viewModel: OnboardingViewModel) {
         "Random impromptu",
         "Custom topic"
     )
-
+    val count = viewModel.selectedTopics.size
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-        CoachPromptBubble("Pick 2 to 4 topics you want to practice speaking about.")
-
+        CoachPromptBubble("Pick 2 to 4 real-life topics you want to practice speaking about.")
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -365,17 +563,18 @@ private fun TopicsStep(viewModel: OnboardingViewModel) {
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.weight(1f)
             )
-            Text(
-                text = "${viewModel.selectedTopics.size} / 4 selected",
-                style = NumericTextStyles.Caption.copy(fontWeight = FontWeight.SemiBold),
-                color = if (viewModel.selectedTopics.size in 2..4) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    FutureYouThemeTokens.colors.mutedText
-                }
-            )
+            Surface(
+                shape = AppShapes.Pill,
+                color = if (count in 2..4) FutureYouThemeTokens.colors.successContainer else MaterialTheme.colorScheme.surface
+            ) {
+                Text(
+                    text = "$count / 4 picked",
+                    style = NumericTextStyles.Caption.copy(fontWeight = FontWeight.Bold),
+                    color = if (count in 2..4) FutureYouThemeTokens.colors.onSuccessContainer else FutureYouThemeTokens.colors.mutedText,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
-
         MultiSelectCardGroup(
             options = topics,
             selectedIndices = topics.indices.filter { topics[it] in viewModel.selectedTopics }.toSet(),
@@ -393,40 +592,39 @@ private fun StyleStep(viewModel: OnboardingViewModel) {
         "Assertive & concise",
         "Storytelling / emotive"
     )
-    val comfortLevels = listOf(
-        "Very comfortable",
-        "Somewhat comfortable",
-        "Shy / anxious"
-    )
-    val lengths = listOf(1, 2, 3, 5)
-    val lengthLabels = listOf("1 minute", "2 minutes", "3 minutes", "5+ minutes")
-
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-        CoachPromptBubble("Almost there. Choose the voice style and pace that feels right.")
-
-        Text("How do you want to sound?", style = MaterialTheme.typography.headlineMedium)
+        CoachPromptBubble("What kind of speaker do you want people to experience?")
+        Text(
+            text = "How do you want to sound?",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
         SingleSelectCardGroup(
             options = styles,
             selectedIndex = styles.indexOf(viewModel.speakingStyle),
             onSelect = { idx -> viewModel.speakingStyle = styles[idx] }
         )
+    }
+}
 
-        Spacer(Modifier.height(AppSpacing.xs))
-
-        Text("How comfortable are you speaking?", style = MaterialTheme.typography.headlineMedium)
+@Composable
+private fun ComfortStep(viewModel: OnboardingViewModel) {
+    val comfortLevels = listOf(
+        "Very comfortable",
+        "Somewhat comfortable",
+        "Shy / anxious"
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+        CoachPromptBubble("Be honest — there's zero judgment here. This sets your starting pace.")
+        Text(
+            text = "How comfortable are you speaking?",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
         SingleSelectCardGroup(
             options = comfortLevels,
             selectedIndex = comfortLevels.indexOf(viewModel.comfortLevel),
             onSelect = { idx -> viewModel.comfortLevel = comfortLevels[idx] }
-        )
-
-        Spacer(Modifier.height(AppSpacing.xs))
-
-        Text("Typical recording length", style = MaterialTheme.typography.headlineMedium)
-        SingleSelectCardGroup(
-            options = lengthLabels,
-            selectedIndex = lengths.indexOf(viewModel.preferredLength),
-            onSelect = { idx -> viewModel.preferredLength = lengths[idx] }
         )
     }
 }
@@ -434,11 +632,13 @@ private fun StyleStep(viewModel: OnboardingViewModel) {
 @Composable
 private fun LanguagesStep(viewModel: OnboardingViewModel) {
     val langs = listOf("English", "Hindi", "Marathi", "Other")
-
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-        CoachPromptBubble("Last question. Which languages do you speak?")
-
-        Text("Languages you speak", style = MaterialTheme.typography.headlineMedium)
+        CoachPromptBubble("Which languages do you want to practice speaking in?")
+        Text(
+            text = "Languages you speak",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
         MultiSelectCardGroup(
             options = langs,
             selectedIndices = langs.indices.filter { langs[it] in viewModel.languages }.toSet(),
@@ -448,48 +648,168 @@ private fun LanguagesStep(viewModel: OnboardingViewModel) {
 }
 
 @Composable
-private fun CompletionStep(viewModel: OnboardingViewModel) {
+private fun LengthStep(viewModel: OnboardingViewModel) {
+    val lengths = listOf(1, 2, 3, 5)
+    val lengthLabels = listOf(
+        "1 minute a day · Quick confidence spark",
+        "2 minutes a day · Recommended habit",
+        "3 minutes a day · Steady builder",
+        "5+ minutes a day · Deep mastery"
+    )
+    val monthlyMins = viewModel.preferredLength * 30
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+        CoachPromptBubble("Last step! Even small daily takes compound into real confidence.")
+        Text(
+            text = "Choose your daily speaking habit",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        SingleSelectCardGroup(
+            options = lengthLabels,
+            selectedIndex = lengths.indexOf(viewModel.preferredLength),
+            onSelect = { idx -> viewModel.preferredLength = lengths[idx] }
+        )
+        Surface(
+            shape = AppShapes.Card,
+            color = FutureYouThemeTokens.colors.selectedCardFill,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "That's $monthlyMins minutes of real speaking practice every month.",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
+    }
+}
+
+// =============================================================================
+// HEART-PLANTING FINALE — PERSONAL PLAN & PROMISE
+// =============================================================================
+@Composable
+private fun CompletionStep(
+    viewModel: OnboardingViewModel,
+    isSignedIn: Boolean,
+    signedInEmail: String?,
+    authMessage: String?
+) {
     val palette = FutureYouThemeTokens.colors
+    val rolePhrase = friendlyRolePhrase(viewModel.role)
     val goal = viewModel.primaryGoal.ifBlank { "stronger speaking confidence" }
     val mins = viewModel.preferredLength
+    val monthlyMins = mins * 30
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = AppSpacing.xxl),
+            .padding(top = AppSpacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
         CompanionCharacter(
             mood = CompanionMood.CELEBRATING,
-            size = 132.dp
+            size = 122.dp
         )
         Text(
-            text = "You're all set!",
-            style = MaterialTheme.typography.displaySmall,
+            text = "Your plan is ready.",
+            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
         Text(
-            text = "Your prompts are tuned for \"$goal\" with ${mins}-minute reflections. Ready to capture your first take.",
-            style = MaterialTheme.typography.bodyLarge,
+            text = "Built for a $rolePhrase ready to ${friendlyGoalPhrase(goal)}.",
+            style = MaterialTheme.typography.bodyMedium,
             color = palette.mutedText,
             textAlign = TextAlign.Center
         )
         AnimatedCard(
             containerColor = palette.selectedCardFill,
-            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-            shape = AppShapes.Card
+            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+            shape = AppShapes.CardHero
         ) {
             Column(
                 modifier = Modifier.padding(AppSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SummaryLine("Goal", goal)
-                SummaryLine("Style", viewModel.speakingStyle.ifBlank { "Adaptive" })
+                SummaryLine("Primary goal", goal)
+                SummaryLine("Voice style", viewModel.speakingStyle.ifBlank { "Adaptive" })
                 SummaryLine("Languages", viewModel.languages.joinToString(", ").ifBlank { "English" })
-                SummaryLine("Topics", viewModel.selectedTopics.size.toString() + " selected")
+                SummaryLine("Daily habit", "$mins min/day ($monthlyMins min/month)")
+                SummaryLine("Topics", "${viewModel.selectedTopics.size} chosen")
             }
+        }
+        if (isSignedIn) {
+            Surface(
+                shape = AppShapes.OptionRow,
+                color = palette.successContainer,
+                border = BorderStroke(1.dp, palette.success.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = palette.success,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (!signedInEmail.isNullOrBlank()) {
+                            "Signed in as $signedInEmail"
+                        } else {
+                            "Google account connected"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.onSuccessContainer
+                    )
+                }
+            }
+        }
+        if (!authMessage.isNullOrBlank() && !isSignedIn) {
+            Surface(
+                shape = AppShapes.OptionRow,
+                color = palette.destructiveContainer,
+                border = BorderStroke(1.dp, palette.destructive.copy(alpha = 0.30f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = palette.destructive,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = authMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.destructive
+                    )
+                }
+            }
+        }
+        Surface(
+            shape = AppShapes.OptionRow,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "“Don't wait to feel confident to speak. Practice in private, hear yourself grow, and confidence will follow.”",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = palette.mutedText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(14.dp)
+            )
         }
     }
 }
@@ -501,7 +821,11 @@ private fun SummaryLine(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = FutureYouThemeTokens.colors.mutedText)
-        Text(value, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -517,7 +841,7 @@ private fun CoachPromptBubble(text: String) {
         AnimatedCard(
             shape = AppShapes.SpeechBubble,
             containerColor = palette.selectedCardFill,
-            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
             modifier = Modifier.weight(1f)
         ) {
             Text(
@@ -566,7 +890,7 @@ fun SingleSelectCardGroup(
                         modifier = Modifier
                             .size(24.dp)
                             .background(
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                                 shape = CircleShape
                             )
                             .border(
@@ -627,7 +951,7 @@ fun MultiSelectCardGroup(
                         modifier = Modifier
                             .size(24.dp)
                             .background(
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                                 shape = RoundedCornerShape(7.dp)
                             )
                             .border(
@@ -649,5 +973,39 @@ fun MultiSelectCardGroup(
                 }
             }
         }
+    }
+}
+
+private fun Modifier.verticalScrollbar(
+    scrollState: ScrollState,
+    color: Color,
+    trackColor: Color,
+    width: Dp = 4.dp
+): Modifier = drawWithContent {
+    drawContent()
+    val viewportHeight = size.height
+    val maxScroll = scrollState.maxValue.toFloat()
+    if (maxScroll > 0f && viewportHeight > 0f) {
+        val totalContentHeight = viewportHeight + maxScroll
+        val thumbHeight = (viewportHeight / totalContentHeight * viewportHeight)
+            .coerceAtLeast(36.dp.toPx())
+            .coerceAtMost(viewportHeight)
+        val scrollFraction = (scrollState.value / maxScroll).coerceIn(0f, 1f)
+        val thumbTop = scrollFraction * (viewportHeight - thumbHeight)
+        val barWidthPx = width.toPx()
+        val barLeft = size.width - barWidthPx - 3.dp.toPx()
+
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset(barLeft, 8.dp.toPx()),
+            size = Size(barWidthPx, (viewportHeight - 16.dp.toPx()).coerceAtLeast(0f)),
+            cornerRadius = CornerRadius(barWidthPx, barWidthPx)
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(barLeft, thumbTop),
+            size = Size(barWidthPx, thumbHeight),
+            cornerRadius = CornerRadius(barWidthPx, barWidthPx)
+        )
     }
 }

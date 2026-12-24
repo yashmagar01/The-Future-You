@@ -14,41 +14,41 @@ import androidx.compose.ui.graphics.Color
 // =============================================================================
 
 object BrandPalette {
-    // Light mode website tokens
-    val PaperBackground = Color(0xFFFBFAF9)       // --background: 40 20% 98%
-    val InkForeground = Color(0xFF181D25)         // --foreground: 220 20% 12%
-    val PureCard = Color(0xFFFFFFFF)              // --card: 0 0% 100%
-    val EmeraldPrimary = Color(0xFF117E66)        // --primary: 167 76% 28%
-    val EmeraldDark = Color(0xFF0D6350)           // --brand-green-dark: 167 76% 22%
-    val EmeraldLight = Color(0xFFE2F3EF)          // --brand-green-light: 167 40% 92%
-    val EmeraldSoft = Color(0xFFEBF4F2)           // --secondary: 167 30% 94%
-    val EmeraldOnSoft = Color(0xFF165A4B)         // --secondary-foreground: 167 60% 22%
-    val MutedSurface = Color(0xFFF4F3F0)          // --muted: 40 15% 95%
-    val MutedForeground = Color(0xFF575E6B)       // --muted-foreground: 220 10% 38%
-    val SlateAccent = Color(0xFF1D6CA5)           // --accent / --info: 205 70% 38%
-    val WarningAmber = Color(0xFFB8670A)          // --warning: 32 90% 38%
-    val DestructiveRed = Color(0xFFCA2121)        // --destructive: 0 72% 46%
-    val BorderLight = Color(0xFFDCDFE5)           // --border: 220 14% 88%
-    val InputLight = Color(0xFFD0D4DC)            // --input: 220 14% 84%
+    // Light mode tokens — calm sage-mint neutral canvas with crisp cards and emerald primary
+    val PaperBackground = Color(0xFFEEF4F1)       // Subtle sage-tinted canvas (prevents flat white-on-white)
+    val InkForeground = Color(0xFF15201D)         // Deep charcoal-pine ink for strong contrast
+    val PureCard = Color(0xFFFDFEFE)              // Crisp elevated card surface separating from canvas
+    val EmeraldPrimary = Color(0xFF0F7A62)        // --primary: richer educational emerald
+    val EmeraldDark = Color(0xFF0A5C4A)           // --brand-green-dark: deep emerald hover/press
+    val EmeraldLight = Color(0xFFD6EFE7)          // --brand-green-light: clear green pill/container tint
+    val EmeraldSoft = Color(0xFFE0F1EC)           // --secondary: soft mint surface
+    val EmeraldOnSoft = Color(0xFF0E4D3E)         // --secondary-foreground: high-contrast forest text
+    val MutedSurface = Color(0xFFE3ECE8)          // --muted: sage-neutral muted fill
+    val MutedForeground = Color(0xFF4C5B56)       // --muted-foreground: readable muted text
+    val SlateAccent = Color(0xFF1D6CA5)           // --accent / --info
+    val WarningAmber = Color(0xFFB8670A)          // --warning
+    val DestructiveRed = Color(0xFFCA2121)        // --destructive
+    val BorderLight = Color(0xFFC6D8D0)           // --border: soft green-grey hairline
+    val InputLight = Color(0xFFB5CBC1)            // --input: clear input boundary
 
-    // Dark mode website tokens (intentional deep charcoal, not inverted light)
-    val DarkBackground = Color(0xFF15181E)        // --background: 220 16% 10%
-    val DarkCard = Color(0xFF1C1F26)              // --card: 220 16% 13%
-    val DarkSurfaceLow = Color(0xFF191C23)
-    val DarkSurfaceContainer = Color(0xFF23272F)
-    val DarkSurfaceHigh = Color(0xFF272C34)       // --secondary / --muted: 220 14% 18%
-    val DarkSurfaceHighest = Color(0xFF2E333D)
-    val DarkForeground = Color(0xFFF7F5F3)        // --foreground: 40 20% 96%
-    val DarkMutedForeground = Color(0xFFBFBAB0)   // --muted-foreground: 40 10% 72%
-    val DarkPrimary = Color(0xFF2EB89A)           // --primary: 167 60% 45%
-    val DarkOnPrimary = Color(0xFF101614)
-    val DarkPrimaryContainer = Color(0xFF183A33)
-    val DarkOnPrimaryContainer = Color(0xFFA8E6D8)
-    val DarkAccent = Color(0xFF49A0DF)            // --accent: 205 70% 58%
+    // Dark mode tokens (deep pine-charcoal, harmonized with emerald accents)
+    val DarkBackground = Color(0xFF111816)        // Deep charcoal with subtle pine undertone
+    val DarkCard = Color(0xFF18221F)              // Distinct dark card surface
+    val DarkSurfaceLow = Color(0xFF151E1B)
+    val DarkSurfaceContainer = Color(0xFF1F2B27)
+    val DarkSurfaceHigh = Color(0xFF24332E)
+    val DarkSurfaceHighest = Color(0xFF2B3D37)
+    val DarkForeground = Color(0xFFF2F7F5)
+    val DarkMutedForeground = Color(0xFFB3C4BE)
+    val DarkPrimary = Color(0xFF34C7A7)
+    val DarkOnPrimary = Color(0xFF0B1915)
+    val DarkPrimaryContainer = Color(0xFF153C33)
+    val DarkOnPrimaryContainer = Color(0xFFADF0E0)
+    val DarkAccent = Color(0xFF4FA8E6)
     val DarkWarning = Color(0xFFF6A823)
     val DarkDestructive = Color(0xFFE55858)
-    val DarkBorder = Color(0xFF353A46)            // --border: 220 14% 24%
-    val DarkInput = Color(0xFF3D4451)             // --input: 220 14% 28%
+    val DarkBorder = Color(0xFF2E413B)
+    val DarkInput = Color(0xFF3A5049)
 }
 
 val FutureYouLightColorScheme: ColorScheme = lightColorScheme(
@@ -80,16 +80,16 @@ val FutureYouLightColorScheme: ColorScheme = lightColorScheme(
     surfaceVariant = BrandPalette.MutedSurface,
     onSurfaceVariant = BrandPalette.MutedForeground,
 
-    surfaceDim = Color(0xFFECEAE4),
+    surfaceDim = Color(0xFFDCE7E1),
     surfaceBright = BrandPalette.PureCard,
     surfaceContainerLowest = BrandPalette.PureCard,
-    surfaceContainerLow = Color(0xFFF6F5F2),
+    surfaceContainerLow = Color(0xFFF2F7F4),
     surfaceContainer = BrandPalette.MutedSurface,
-    surfaceContainerHigh = Color(0xFFECEAE5),
-    surfaceContainerHighest = Color(0xFFE2E0DA),
+    surfaceContainerHigh = Color(0xFFD7E5DE),
+    surfaceContainerHighest = Color(0xFFCADCD3),
 
     outline = BrandPalette.BorderLight,
-    outlineVariant = Color(0xFFE9EBEF),
+    outlineVariant = Color(0xFFD4E2DC),
 
     inverseSurface = BrandPalette.DarkCard,
     inverseOnSurface = BrandPalette.DarkForeground,
@@ -213,23 +213,23 @@ val LightExtendedColors = ExtendedColors(
     destructive = BrandPalette.DestructiveRed,
     destructiveContainer = Color(0xFFFCE9E9),
     mutedText = BrandPalette.MutedForeground,
-    subtleDivider = Color(0xFFE8EAEF),
-    selectedCardFill = Color(0xFFEDF7F4),
+    subtleDivider = Color(0xFFD4E2DC),
+    selectedCardFill = Color(0xFFDFF2EC),
     selectedCardBorder = BrandPalette.EmeraldPrimary,
-    floatingNavBg = Color(0xF5FFFFFF),
-    floatingNavBorder = Color(0xFFDCDFE5),
-    navInactiveIcon = Color(0xFF6B7280),
-    disabledBg = Color(0xFFE7E9EE),
-    disabledContent = Color(0xFF8C93A0),
-    glowTop = Color(0x22117E66),
-    glowSecondary = Color(0x161D6CA5),
+    floatingNavBg = Color(0xF7F7FBF9),
+    floatingNavBorder = Color(0xFFC4D8CF),
+    navInactiveIcon = Color(0xFF51645D),
+    disabledBg = Color(0xFFD8E2DD),
+    disabledContent = Color(0xFF6B7B75),
+    glowTop = Color(0x360F7A62),
+    glowSecondary = Color(0x1C1D6CA5),
     companionBody = Color(0xFF149479),
-    companionBodyDeep = Color(0xFF0D6350),
+    companionBodyDeep = Color(0xFF0A5C4A),
     companionHighlight = Color(0xFF6CE0C5),
     companionCheek = Color(0xFFF28B9C),
-    companionFace = Color(0xFFFBFAF9),
-    companionRing = Color(0x3D117E66),
-    recordingStageTop = Color(0xFFEAF5F2),
+    companionFace = Color(0xFFF7FCFA),
+    companionRing = Color(0x700F7A62),
+    recordingStageTop = Color(0xFFDDF0EA),
     recordingStageBottom = BrandPalette.PaperBackground
 )
 
@@ -241,8 +241,8 @@ val DarkExtendedColors = ExtendedColors(
     wordmarkPrimary = BrandPalette.DarkForeground,
     wordmarkAccent = BrandPalette.DarkPrimary,
     success = BrandPalette.DarkPrimary,
-    successContainer = Color(0xFF183A33),
-    onSuccessContainer = Color(0xFFA8E6D8),
+    successContainer = Color(0xFF153C33),
+    onSuccessContainer = Color(0xFFADF0E0),
     warning = BrandPalette.DarkWarning,
     warningContainer = Color(0xFF332610),
     onWarningContainer = Color(0xFFFAD388),
@@ -252,24 +252,24 @@ val DarkExtendedColors = ExtendedColors(
     destructive = BrandPalette.DarkDestructive,
     destructiveContainer = Color(0xFF3A1A1C),
     mutedText = BrandPalette.DarkMutedForeground,
-    subtleDivider = Color(0xFF282D37),
-    selectedCardFill = Color(0xFF162C28),
+    subtleDivider = Color(0xFF283933),
+    selectedCardFill = Color(0xFF15302A),
     selectedCardBorder = BrandPalette.DarkPrimary,
-    floatingNavBg = Color(0xF01C2027),
-    floatingNavBorder = Color(0xFF353B47),
-    navInactiveIcon = Color(0xFF9399A4),
-    disabledBg = Color(0xFF2B303A),
-    disabledContent = Color(0xFF6F7682),
-    glowTop = Color(0x2E2EB89A),
-    glowSecondary = Color(0x1C49A0DF),
+    floatingNavBg = Color(0xF216201D),
+    floatingNavBorder = Color(0xFF2F443D),
+    navInactiveIcon = Color(0xFF90A79F),
+    disabledBg = Color(0xFF26342F),
+    disabledContent = Color(0xFF6B7F78),
+    glowTop = Color(0x4234C7A7),
+    glowSecondary = Color(0x244FA8E6),
     companionBody = Color(0xFF32C6A6),
     companionBodyDeep = Color(0xFF177E68),
     companionHighlight = Color(0xFF9BF2DD),
     companionCheek = Color(0xFFF58DA1),
     companionFace = Color(0xFF121C1A),
-    companionRing = Color(0x4D2EB89A),
+    companionRing = Color(0x8834C7A7),
     recordingStageTop = Color(0xFF0E2924),
-    recordingStageBottom = Color(0xFF101318)
+    recordingStageBottom = Color(0xFF101715)
 )
 
 val LocalExtendedColors = staticCompositionLocalOf { LightExtendedColors }

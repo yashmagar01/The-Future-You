@@ -22,19 +22,14 @@ import {
   Shield,
   Sparkles,
   Square,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { MascotBot } from '@/components/companion/MascotBot';
-import { isVoiceSupported, onGuideSpeaking, speakGuideText, stopGuideVoice } from '@/lib/guideVoice';
 import { MiniGameStage } from '@/components/play/MiniGames';
-import { LevelGuide } from '@/components/play/LevelGuide';
 import {
   buildScoreBreakdown,
   computeStars,
   formatTaskDuration,
   getGameCameraLabel,
-  getGameKindLabel,
   getLevelGuide,
   type PlayLevel,
   type ScoreBreakdown,
@@ -67,8 +62,6 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
 
   const [stage, setStage] = useState<Stage>('intro');
   const [mechanicScore, setMechanicScore] = useState<number | null>(null);
-  const [isBotSpeaking, setIsBotSpeaking] = useState(false);
-  const [replayToken, setReplayToken] = useState(0);
 
   const [recPhase, setRecPhase] = useState<RecPhase>('idle');
   const [seconds, setSeconds] = useState(0);
@@ -137,7 +130,6 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     }
     recorderRef.current = null;
     stopTracks();
-    if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
   }, [clearTimer, stopTracks, stopVoiceMeter]);
 
   // Reset everything whenever a new level opens.
@@ -174,8 +166,6 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       cleanupMedia();
     };
   }, [cleanupMedia]);
-
-  useEffect(() => onGuideSpeaking(setIsBotSpeaking), []);
 
   const targetSeconds = Math.min(
     120,
@@ -425,28 +415,6 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
     link.remove();
   };
 
-  // Saarthi reads each stage's instructions using local browser speech only.
-  // Keep this hook above all early returns so the hook order never changes.
-  useEffect(() => {
-    if (!open || !level || !game || !isVoiceSupported()) {
-      stopGuideVoice();
-      return;
-    }
-    const guide = getLevelGuide(level);
-    const guideSpeech =
-      stage === 'intro'
-        ? `Level ${level.level}. ${level.title}. ${guide.confidence}. ${guide.steps.map((step, index) => `Step ${index + 1}: ${step}`).join(' ')} ${level.task.instruction}`
-        : stage === 'game'
-          ? `Now play ${game.label}. ${game.summary}`
-          : game.prompt ?? level.task.instruction ?? '';
-    if (!guideSpeech) {
-      stopGuideVoice();
-      return;
-    }
-    void speakGuideText(guideSpeech);
-    return () => stopGuideVoice();
-  }, [open, stage, level, game, replayToken]);
-
   if (!level || !game) {
     return (
       <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -474,7 +442,6 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       open={open}
       onOpenChange={(o) => {
         if (!o) {
-          stopGuideVoice();
           cleanupMedia();
           onClose();
         }
@@ -483,7 +450,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       <DialogContent className="sm:max-w-lg max-h-[92vh] overflow-y-auto">
         <DialogHeader className="text-center sm:text-center">
           <div className="mx-auto flex items-center justify-center gap-3">
-            <MascotBot size={64} state={isBotSpeaking ? 'happy' : stage === 'game' ? 'calm' : 'hello'} />
+            <MascotBot size={64} state={stage === 'game' ? 'calm' : 'hello'} />
             <div className="text-left">
               <DialogTitle className="text-lg leading-tight">
                 {stage === 'intro' ? `Level ${level.level}: ${level.title}` : game.label}
@@ -535,51 +502,18 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
         {stage === 'intro' && (
           <div className="space-y-4">
             <div className="rounded-2xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4 text-center">
-              <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-600">
-                <Sparkles className="h-3.5 w-3.5" />
-                {game.label}
-              </div>
               <p className="mt-2 text-sm text-foreground/90 leading-relaxed">“{level.task.instruction}”</p>
-              <div className="mt-3 flex flex-wrap gap-1.5 justify-center">
-                <Badge variant="outline">{getGameKindLabel(game.kind)}</Badge>
-                <Badge variant="outline">{getGameCameraLabel(game)}</Badge>
-                {game.challenges && game.challenges.length > 0 && (
-                  <Badge variant="outline">{game.challenges.length} challenges</Badge>
-                )}
-                {game.needsMic && <Badge variant="outline">~{formatTaskDuration(targetSeconds)} speaking</Badge>}
-              </div>
             </div>
 
-            <LevelGuide level={level} />
-
-            <p className="flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-600">
-              <Shield className="h-3.5 w-3.5" />
-              {game.camera === 'record'
-                ? 'Recorded in your browser. Nothing is uploaded.'
-                : game.camera === 'live'
-                ? 'Camera stays live for the game and is never recorded.'
-                : 'Mic only — no camera needed.'}
-            </p>
 
             <div className="flex flex-col gap-2">
               <Button
                 className="w-full bg-emerald-500 hover:bg-emerald-400 text-white font-bold"
                 onClick={() => {
-                  window.speechSynthesis?.cancel();
-                  setIsBotSpeaking(false);
                   setStage('game');
                 }}
               >
                 <Play className="h-4 w-4 mr-2" /> Play: {game.label}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setReplayToken((n) => n + 1)}
-                className="text-xs"
-              >
-                {isBotSpeaking ? <Volume2 className="h-3.5 w-3.5 mr-1.5" /> : <VolumeX className="h-3.5 w-3.5 mr-1.5" />}
-                {isBotSpeaking ? 'Saarthi is speaking…' : 'Hear Saarthi again'}
               </Button>
             </div>
           </div>

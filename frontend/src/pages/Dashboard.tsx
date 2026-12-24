@@ -273,7 +273,9 @@ const Dashboard = () => {
             </div>
 
             <div className="flex shrink-0 flex-col items-center gap-2">
-              <MascotBot size={160} state={guideSpeaking ? 'happy' : 'hello'} />
+              <div className="relative shrink-0 rounded-full bg-gradient-to-b from-emerald-50 to-teal-50 px-4 py-2 shadow-sm dark:from-emerald-950/40">
+                <MascotBot size={160} state={guideSpeaking ? 'happy' : 'hello'} />
+              </div>
               <button
                 type="button"
                 onClick={() => void speakGuideText(guideTaskText)}

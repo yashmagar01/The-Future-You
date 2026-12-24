@@ -13,38 +13,38 @@ const COMMON_SHADOW = <ellipse cx="200" cy="364" rx="72" ry="9" fill="#17262A" o
 const BOT_ARMS = {
   hello: (
     <>
-      <g id="arm-l" transform="rotate(8 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-140 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-l" transform="rotate(8 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-r" transform="rotate(-140 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
     </>
   ),
   listening: (
     <>
-      <g id="arm-l" transform="rotate(6 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-6 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-l" transform="rotate(6 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-r" transform="rotate(-6 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
     </>
   ),
   thinking: (
     <>
-      <g id="arm-l" transform="rotate(8 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-8 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-l" transform="rotate(20 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-r" transform="rotate(-20 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
     </>
   ),
   calm: (
     <>
-      <g id="arm-l" transform="rotate(8 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-8 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-l" transform="rotate(8 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-r" transform="rotate(-8 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
     </>
   ),
   happy: (
     <>
-      <g id="arm-l" transform="rotate(26 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-26 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-l" transform="rotate(26 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-r" transform="rotate(-26 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
     </>
   ),
   celebrate: (
     <>
-      <g id="arm-l" transform="rotate(140 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-140 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-l" transform="rotate(140 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
+      <g id="arm-r" transform="rotate(-140 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
     </>
   ),
 };

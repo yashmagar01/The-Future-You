@@ -434,10 +434,12 @@ export default function Play() {
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
                 Each level practices a real-life moment. Saarthi guides you, you respond, and you get an honest score before moving on.
               </p>
-              <div className="mt-4 flex flex-col items-center justify-center gap-3 sm:flex-row sm:items-center">
-                <MascotBot size={160} state={guideSpeaking ? 'happy' : 'hello'} />
+              <div className="mt-4 flex flex-col items-center justify-center gap-4 lg:flex-row lg:items-center">
+                <div className="relative shrink-0 rounded-full bg-gradient-to-b from-emerald-50 to-teal-50 px-4 py-2 shadow-sm dark:from-emerald-950/40">
+                  <MascotBot size={160} state={guideSpeaking ? 'happy' : 'hello'} />
+                </div>
                 {currentLevel && (
-                  <div className="max-w-md rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-left dark:border-emerald-800 dark:bg-emerald-950/30">
+                  <div className="max-w-md rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-left shadow-sm dark:border-emerald-800 dark:bg-emerald-950/50">
                     <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                       Saarthi explains Level {currentLevel.level}
                     </p>

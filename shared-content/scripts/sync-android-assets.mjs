@@ -13,6 +13,7 @@ const ANDROID_ASSETS_DIR = path.join(REPO_ROOT, 'future-you-android', 'app', 'sr
 const ASSET_FILES = [
   'version.json',
   'learn/lessons.json',
+  'learn/course-blocks.json',
   'play/levels.json',
   'scoring/play-scoring.json',
   'scoring/progression.json',

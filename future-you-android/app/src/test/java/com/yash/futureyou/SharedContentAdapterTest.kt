@@ -57,10 +57,10 @@ class SharedContentAdapterTest {
     }
 
     @Test
-    fun catalogsLoadAllFiveSharedFilesWithLoadedStatusAndZeroIssues() {
+    fun catalogsLoadAllSixSharedFilesWithLoadedStatusAndZeroIssues() {
         val bundle = SharedContentCatalog.bundle
 
-        assertEquals(ContentBundleStatus.LOADED, bundle.status)
+        assertEquals("Shared content rejection: ${bundle.rejectionReason}", ContentBundleStatus.LOADED, bundle.status)
         assertFalse(bundle.rejected)
         assertEquals("1.0.0", bundle.version.contentVersion)
         assertNotNull(bundle.scoringMetadata)
@@ -74,6 +74,16 @@ class SharedContentAdapterTest {
         assertEquals(18, FlashLessonsData.allLessons.size)
         assertEquals(18, FlashLessonsData.orderedByLadder.size)
         assertEquals(18, FlashLessonsData.allLessons.map { it.id }.toSet().size)
+        assertEquals(18, bundle.courseLessons.size)
+        assertEquals(18, bundle.courseLessons.map { it.id }.toSet().size)
+        assertEquals(
+            FlashLessonsData.orderedByLadder.map { it.id }.toSet(),
+            bundle.courseLessons.map { it.id }.toSet()
+        )
+        assertTrue(bundle.courseLessons.all { it.sections.isNotEmpty() && it.visual != null && it.video != null })
+        assertTrue(bundle.courseLessons.any { lesson ->
+            lesson.sections.any { it is com.yash.futureyou.data.learn.LearnCourseSection.Check }
+        })
         assertEquals(9, FlashLessonsData.findById("eye-contact-body-language")?.cards?.size)
         assertEquals(8, FlashLessonsData.findById("voice-3p")?.cards?.size)
         assertEquals(8, FlashLessonsData.findById("storytelling-car")?.cards?.size)
@@ -91,12 +101,15 @@ class SharedContentAdapterTest {
     @Test
     fun packagedAndroidAssetsMatchCanonicalJsonIdsAndVersions() {
         val learnRaw = gson.fromJson(readBundledText("learn/lessons.json"), JsonObject::class.java)
+        val courseRaw = gson.fromJson(readBundledText("learn/course-blocks.json"), JsonObject::class.java)
         val playRaw = gson.fromJson(readBundledText("play/levels.json"), JsonObject::class.java)
 
         val learnIds = learnRaw.getAsJsonArray("lessons").map { it.asJsonObject.get("id").asString }
+        val courseIds = courseRaw.getAsJsonArray("courses").map { it.asJsonObject.get("lessonId").asString }
         val playIds = playRaw.getAsJsonArray("levels").map { it.asJsonObject.get("id").asString }
 
         assertEquals(learnIds, FlashLessonsData.orderedByLadder.map { it.id })
+        assertEquals(courseIds, SharedContentCatalog.bundle.courseLessons.map { it.id })
         assertEquals(playIds, PlayLevelsData.allLevels.map { it.id })
         for (level in PlayLevelsData.allLevels) {
             assertTrue(level.game.isSupported)
@@ -126,6 +139,7 @@ class SharedContentAdapterTest {
         val compatible = SharedContentCatalog.bundle
         val versionJson = readBundledText("version.json")
         val learnJson = readBundledText("learn/lessons.json")
+        val courseBlocksJson = readBundledText("learn/course-blocks.json")
         val playJson = readBundledText("play/levels.json")
         val progressionJson = readBundledText("scoring/progression.json")
         val scoringJson = readBundledText("scoring/play-scoring.json")
@@ -133,6 +147,7 @@ class SharedContentAdapterTest {
         val rejectedFutureMajor = SharedContentCatalog.parseFromJson(
             versionJson = versionJson.replace("\"contentVersion\": \"1.0.0\"", "\"contentVersion\": \"2.0.0\""),
             learnJson = learnJson,
+            courseBlocksJson = courseBlocksJson,
             playJson = playJson,
             progressionJson = progressionJson,
             scoringJson = scoringJson
@@ -149,6 +164,7 @@ class SharedContentAdapterTest {
         val rejectedUnsupportedSchema = SharedContentCatalog.parseFromJson(
             versionJson = versionJson,
             learnJson = learnJson.replace("\"schemaVersion\": 1", "\"schemaVersion\": 99"),
+            courseBlocksJson = courseBlocksJson,
             playJson = playJson,
             progressionJson = progressionJson,
             scoringJson = scoringJson
@@ -164,6 +180,7 @@ class SharedContentAdapterTest {
         val rejectedMalformed = SharedContentCatalog.parseFromJson(
             versionJson = versionJson,
             learnJson = "{not valid json",
+            courseBlocksJson = courseBlocksJson,
             playJson = playJson,
             progressionJson = progressionJson,
             scoringJson = scoringJson
@@ -179,6 +196,7 @@ class SharedContentAdapterTest {
         val retained = SharedContentCatalog.parseFromJson(
             versionJson = versionJson.replace("\"contentVersion\": \"1.0.0\"", "\"contentVersion\": \"2.0.0\""),
             learnJson = learnJson,
+            courseBlocksJson = courseBlocksJson,
             playJson = playJson,
             progressionJson = progressionJson,
             scoringJson = scoringJson,
@@ -200,6 +218,7 @@ class SharedContentAdapterTest {
         val learnJson = readBundledText("learn/lessons.json")
             .replace("\"contentVersion\": \"1.0.0\"", "\"contentVersion\": \"1.2.0\"")
             .replace("\"kind\": \"recap\"", "\"kind\": \"future_interactive_recap\"")
+        val courseBlocksJson = readBundledText("learn/course-blocks.json")
         val playJson = readBundledText("play/levels.json")
             .replace("\"contentVersion\": \"1.0.0\"", "\"contentVersion\": \"1.2.0\"")
             .replace("\"kind\": \"breathing\"", "\"kind\": \"hologram_coach\"")
@@ -211,6 +230,7 @@ class SharedContentAdapterTest {
         val bundle = SharedContentCatalog.parseFromJson(
             versionJson = versionJson,
             learnJson = learnJson,
+            courseBlocksJson = courseBlocksJson,
             playJson = playJson,
             progressionJson = progressionJson,
             scoringJson = scoringJson
@@ -319,6 +339,9 @@ class SharedContentAdapterTest {
         val playVm = PlayViewModel(repo, offlineAuth)
 
         assertEquals(18, learnVm.lessons.size)
+        assertTrue(learnVm.lessons.all { lesson ->
+            lesson.sections.isNotEmpty() && lesson.video?.url?.startsWith("https://") == true
+        })
         assertEquals(18, playVm.levels.size)
         assertEquals(learnVm.lessons.map { it.playLevelId }, playVm.levels.map { it.id })
         assertEquals("level-calm-grounded", playVm.nextPlayableLevelOrNull(emptyMap())?.id)

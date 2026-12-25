@@ -2,12 +2,12 @@ package com.yash.futureyou.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.yash.futureyou.data.learn.FlashLesson
-import com.yash.futureyou.data.learn.FlashLessonsData
+import com.yash.futureyou.data.learn.LearnCourseLesson
 import com.yash.futureyou.data.learn.LearnLessonProgress
 import com.yash.futureyou.data.learn.LessonLevel
 import com.yash.futureyou.data.repository.ProgressSyncRepository
 import com.yash.futureyou.data.repository.ProgressSyncStatus
+import com.yash.futureyou.data.sharedcontent.SharedContentCatalog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,7 +21,7 @@ class LearnViewModel @Inject constructor(
     private val progressSyncRepository: ProgressSyncRepository
 ) : ViewModel() {
 
-    val lessons: List<FlashLesson> = FlashLessonsData.orderedByLadder
+    val lessons: List<LearnCourseLesson> = SharedContentCatalog.bundle.courseLessons
 
     val progressMap: StateFlow<Map<String, LearnLessonProgress>> =
         progressSyncRepository.learnProgress.stateIn(

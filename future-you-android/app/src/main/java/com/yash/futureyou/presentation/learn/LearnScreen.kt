@@ -46,7 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.yash.futureyou.data.learn.FlashLesson
+import com.yash.futureyou.data.learn.LearnCourseLesson
 import com.yash.futureyou.data.learn.LearnLessonProgress
 import com.yash.futureyou.data.learn.LessonLevel
 import com.yash.futureyou.data.repository.ProgressSyncStatus
@@ -214,7 +214,7 @@ fun LearnScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "$totalCount short lessons paired with Play missions",
+                                text = "$totalCount lessons matched 1:1 with Play levels",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.mutedText,
                                 modifier = Modifier.weight(1f)
@@ -409,7 +409,7 @@ private fun LearnFilterChip(
 
 @Composable
 private fun LessonCatalogCard(
-    lesson: FlashLesson,
+    lesson: LearnCourseLesson,
     progress: LearnLessonProgress?,
     onStartOrResume: () -> Unit,
     onPracticeInPlay: () -> Unit
@@ -471,14 +471,14 @@ private fun LessonCatalogCard(
                                 )
                             } else {
                                 Text(
-                                    text = lesson.playLevelNumber.toString().padStart(2, '0'),
+                                    text = lesson.order.toString().padStart(2, '0'),
                                     style = NumericTextStyles.Caption.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                         Text(
-                            text = "Lesson ${lesson.playLevelNumber}",
+                            text = "Lesson ${lesson.order}",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.mutedText
                         )
@@ -527,7 +527,7 @@ private fun LessonCatalogCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "${lesson.cards.size} cards · ${lesson.minutes} min · Play Lv ${lesson.playLevelNumber}",
+                            text = "${lesson.sections.size} sections · ${lesson.minutes} min · Play Lv ${lesson.order}",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.mutedText
                         )
@@ -552,7 +552,7 @@ private fun LessonCatalogCard(
                             Text(
                                 text = when {
                                     isDone -> "Replay"
-                                    canResume -> "Resume (${(progress?.currentCardIndex ?: 0) + 1}/${lesson.cards.size})"
+                                    canResume -> "Resume lesson"
                                     else -> "Start lesson"
                                 },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -575,7 +575,7 @@ private fun LessonCatalogCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Play Lv ${lesson.playLevelNumber}",
+                                text = "Play Lv ${lesson.order}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary
                             )

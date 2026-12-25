@@ -23,18 +23,28 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +56,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -97,6 +109,10 @@ fun ProfileScreen(
 
     var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var showSyncInfoDialog by remember { mutableStateOf(false) }
+    var showConnectionInfoDialog by remember { mutableStateOf(false) }
+    var showDeveloperOptions by remember { mutableStateOf(false) }
 
     val bottomNavClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 98.dp
 
@@ -342,7 +358,21 @@ fun ProfileScreen(
                         modifier = Modifier.padding(AppSpacing.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                     ) {
-                        Text("Cloud sync account", style = MaterialTheme.typography.titleLarge)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Account & sync", style = MaterialTheme.typography.titleLarge)
+                            IconButton(onClick = { showSyncInfoDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = "About cloud sync",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                         if (sessionState.isSignedIn) {
                             Text(
                                 text = "Signed in as ${sessionState.displayName ?: sessionState.email ?: "Authenticated member"}",
@@ -352,13 +382,6 @@ fun ProfileScreen(
                             sessionState.email?.let {
                                 Text(
                                     text = it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.mutedText
-                                )
-                            }
-                            sessionState.userId?.let { uuid ->
-                                Text(
-                                    text = "Supabase ID: ${uuid.take(8)}…${uuid.takeLast(4)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.mutedText
                                 )
@@ -406,21 +429,44 @@ fun ProfileScreen(
                                     }
                                 }
                             )
+                            val fieldColors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                focusedLabelColor = MaterialTheme.colorScheme.primary,
+                                cursorColor = MaterialTheme.colorScheme.primary
+                            )
                             OutlinedTextField(
                                 value = emailInput,
                                 onValueChange = { emailInput = it },
                                 label = { Text("Email") },
+                                placeholder = { Text("your.email@example.com") },
                                 singleLine = true,
                                 shape = AppShapes.Input,
+                                colors = fieldColors,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = passwordInput,
                                 onValueChange = { passwordInput = it },
                                 label = { Text("Password") },
+                                placeholder = { Text("Enter your password") },
                                 singleLine = true,
                                 shape = AppShapes.Input,
-                                visualTransformation = PasswordVisualTransformation(),
+                                colors = fieldColors,
+                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                trailingIcon = {
+                                    IconButton(onClick = { showPassword = !showPassword }) {
+                                        Icon(
+                                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = if (showPassword) "Hide password" else "Show password",
+                                            tint = if (showPassword) MaterialTheme.colorScheme.primary else palette.mutedText
+                                        )
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             FutureYouPrimaryButton(
@@ -446,52 +492,120 @@ fun ProfileScreen(
                 }
             }
 
-            // Debug Endpoint Switcher
+            // Connection settings (plain-language abstraction with developer controls tucked away)
             if (BuildConfig.DEBUG) {
                 item {
+                    val activeConnectionLabel = when (endpointMode) {
+                        EndpointMode.DEFAULT -> "Automatic (recommended)"
+                        EndpointMode.EMULATOR -> "Test emulator connection"
+                        EndpointMode.PHYSICAL_DEVICE -> "Local Wi-Fi device"
+                    }
                     AnimatedCard {
                         Column(
                             modifier = Modifier.padding(AppSpacing.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                         ) {
-                            Text("Debug backend target", style = MaterialTheme.typography.titleMedium, color = palette.mutedText)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Connection settings",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Current mode: $activeConnectionLabel",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.mutedText
+                                    )
+                                }
+                                IconButton(onClick = { showConnectionInfoDialog = true }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Info,
+                                        contentDescription = "About connection settings",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                             Text(
-                                text = "Active mode: ${endpointMode.name}",
+                                text = "Choose how the app connects to its learning services. Most users should keep this on Automatic.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.mutedText
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                            Surface(
+                                shape = AppShapes.OptionRow,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(AppShapes.OptionRow)
+                                    .clickable { showDeveloperOptions = !showDeveloperOptions }
                             ) {
-                                listOf(
-                                    EndpointMode.DEFAULT to "Default",
-                                    EndpointMode.EMULATOR to "Emulator",
-                                    EndpointMode.PHYSICAL_DEVICE to "Device"
-                                ).forEach { (mode, label) ->
-                                    val selected = endpointMode == mode
-                                    Surface(
-                                        shape = AppShapes.Pill,
-                                        color = if (selected) palette.brandPrimarySoft else MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(44.dp)
-                                            .clip(AppShapes.Pill)
-                                            .clickable { viewModel.setEndpointMode(mode) }
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                            )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Advanced developer options",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.mutedText
+                                    )
+                                    Icon(
+                                        imageVector = if (showDeveloperOptions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        contentDescription = if (showDeveloperOptions) "Hide developer options" else "Show developer options",
+                                        tint = palette.mutedText,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            if (showDeveloperOptions) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                                ) {
+                                    listOf(
+                                        EndpointMode.DEFAULT to "Automatic",
+                                        EndpointMode.EMULATOR to "Emulator",
+                                        EndpointMode.PHYSICAL_DEVICE to "Local Device"
+                                    ).forEach { (mode, label) ->
+                                        val selected = endpointMode == mode
+                                        Surface(
+                                            shape = AppShapes.Pill,
+                                            color = if (selected) palette.brandPrimarySoft else MaterialTheme.colorScheme.surfaceContainerLow,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(44.dp)
+                                                .clip(AppShapes.Pill)
+                                                .clickable { viewModel.setEndpointMode(mode) }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                                    ),
+                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
                                         }
                                     }
                                 }
+                                Text(
+                                    text = "Only change this if a developer asked you to connect to a local test server.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.mutedText
+                                )
                             }
                         }
                     }
@@ -513,7 +627,7 @@ fun ProfileScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Auth tokens are encrypted with Android Keystore and audio recordings stay in private app storage until you sync or delete them.",
+                            text = "Your account stays private and encrypted. Recordings stay on your device unless you choose to sync or delete them.",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.mutedText
                         )
@@ -521,6 +635,44 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+
+    if (showSyncInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { showSyncInfoDialog = false },
+            title = { Text("Why sign in?") },
+            text = {
+                Text(
+                    "Signing in keeps your Learn lessons, Play scores, and speaking recordings synced across your phone and the website."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showSyncInfoDialog = false }) {
+                    Text("Got it", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        )
+    }
+
+    if (showConnectionInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { showConnectionInfoDialog = false },
+            title = { Text("About connection settings") },
+            text = {
+                Text(
+                    "This setting controls how the app reaches its learning and speech services.\n\n" +
+                        "• Automatic (recommended): Uses the standard service connection.\n" +
+                        "• Emulator: For developers testing on an Android emulator.\n" +
+                        "• Local Device: For developers testing with a computer on the same Wi-Fi network.\n\n" +
+                        "If you're not sure, leave it on Automatic."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showConnectionInfoDialog = false }) {
+                    Text("Got it", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        )
     }
 }
 

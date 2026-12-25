@@ -3,8 +3,14 @@ package com.yash.futureyou.data.sharedcontent
 import android.content.Context
 import android.content.res.AssetManager
 import com.google.gson.Gson
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.yash.futureyou.data.learn.FlashLesson
+import com.yash.futureyou.data.learn.LearnCourseLesson
+import com.yash.futureyou.data.learn.LearnCourseSection
+import com.yash.futureyou.data.learn.LearnCourseVideo
+import com.yash.futureyou.data.learn.LearnCourseVisual
+import com.yash.futureyou.data.learn.LearnCourseVisualItem
 import com.yash.futureyou.data.learn.LessonCard
 import com.yash.futureyou.data.learn.LessonLevel
 import com.yash.futureyou.data.play.CameraMode
@@ -28,6 +34,7 @@ enum class CompatibilityIssueCode {
     UNSUPPORTED_SCHEMA_VERSION,
     INVALID_CONTENT_FORMAT,
     UNSUPPORTED_CARD_KIND,
+    UNSUPPORTED_COURSE_SECTION,
     UNSUPPORTED_GAME_KIND,
     UNSUPPORTED_TASK_TYPE
 }
@@ -151,6 +158,7 @@ data class SharedContentBundle(
     val version: SharedContentVersionManifest,
     val flashLessons: List<FlashLesson>,
     val orderedLearnLessons: List<FlashLesson>,
+    val courseLessons: List<LearnCourseLesson> = emptyList(),
     val legacyAliases: Map<String, String>,
     val playLevels: List<PlayLevel>,
     val playerRanks: List<PlayerRank>,
@@ -169,6 +177,71 @@ private data class LearnCatalogDto(
     val lessons: List<LessonDto>? = null,
     val legacyRouteAliases: List<LegacyAliasDto>? = null,
     val standaloneLegacyRoutes: List<StandaloneLegacyRouteDto>? = null
+)
+
+private data class LearnCourseCatalogDto(
+    val schemaVersion: Int? = null,
+    val contentVersion: String? = null,
+    val lessonAliases: Map<String, String>? = null,
+    val courses: List<LearnCourseDto>? = null
+)
+
+private data class LearnCourseDto(
+    val lessonId: String? = null,
+    val title: String? = null,
+    val level: String? = null,
+    val order: Int = 0,
+    val minutes: Int = 0,
+    val recap: String? = null,
+    val playLevelId: String? = null,
+    val video: LearnCourseVideoDto? = null,
+    val visual: LearnCourseVisualDto? = null,
+    val content: List<LearnCourseSectionDto>? = null
+)
+
+private data class LearnCourseVideoDto(
+    val title: String? = null,
+    val url: String? = null
+)
+
+private data class LearnCourseVisualDto(
+    val kind: String? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val items: List<LearnCourseVisualItemDto>? = null,
+    val sequence: List<String>? = null
+)
+
+private data class LearnCourseVisualItemDto(
+    val label: String? = null,
+    val detail: String? = null
+)
+
+private data class LearnCourseSectionDto(
+    val type: String? = null,
+    val heading: String? = null,
+    val paragraphs: List<String>? = null,
+    val steps: List<JsonElement>? = null,
+    val context: String? = null,
+    val lines: List<LearnCourseDialogueLineDto>? = null,
+    val explanation: String? = null,
+    val instructions: String? = null,
+    val successSignal: String? = null,
+    val question: String? = null,
+    val options: List<String>? = null,
+    val answerIndex: Int? = null,
+    val introduction: String? = null,
+    val items: List<JsonElement>? = null
+)
+
+private data class LearnCourseItemDto(
+    val title: String? = null,
+    val detail: String? = null
+)
+
+private data class LearnCourseDialogueLineDto(
+    val speaker: String? = null,
+    val text: String? = null
 )
 
 private data class LegacyAliasDto(
@@ -334,6 +407,7 @@ object SharedContentCatalog {
             parseFromJson(
                 versionJson = readAsset("version.json"),
                 learnJson = readAsset("learn/lessons.json"),
+                courseBlocksJson = readAsset("learn/course-blocks.json"),
                 playJson = readAsset("play/levels.json"),
                 progressionJson = readAsset("scoring/progression.json"),
                 scoringJson = readAsset("scoring/play-scoring.json"),
@@ -371,6 +445,7 @@ object SharedContentCatalog {
             parseFromJson(
                 versionJson = readResource("version.json"),
                 learnJson = readResource("learn/lessons.json"),
+                courseBlocksJson = readResource("learn/course-blocks.json"),
                 playJson = readResource("play/levels.json"),
                 progressionJson = readResource("scoring/progression.json"),
                 scoringJson = readResource("scoring/play-scoring.json"),
@@ -400,6 +475,7 @@ object SharedContentCatalog {
         playJson: String,
         progressionJson: String,
         scoringJson: String? = null,
+        courseBlocksJson: String? = null,
         previousCompatible: SharedContentBundle? = null
     ): SharedContentBundle {
         val issues = mutableListOf<ContentCompatibilityIssue>()
@@ -456,6 +532,40 @@ object SharedContentCatalog {
         }
         val rawLessons = learnDto.lessons
             ?: return rejectWithCode("learn", "learn/lessons.json", CompatibilityIssueCode.INVALID_CONTENT_FORMAT, "lessons=null", "Malformed learn/lessons.json: missing lessons array.")
+
+        val courseDto = courseBlocksJson?.let {
+            runCatching { gson.fromJson(it, LearnCourseCatalogDto::class.java) }.getOrNull()
+        } ?: if (courseBlocksJson == null) null else {
+            return rejectWithCode(
+                "learn",
+                "learn/course-blocks.json",
+                CompatibilityIssueCode.INVALID_CONTENT_FORMAT,
+                "unparseable",
+                "Malformed learn/course-blocks.json."
+            )
+        }
+        val rawCourseLessons = if (courseDto == null) {
+            emptyList()
+        } else {
+            val courseVersionCheck = checkVersionCompatibility(courseDto.schemaVersion, courseDto.contentVersion)
+            if (!courseVersionCheck.compatible) {
+                return rejectWithCode(
+                    "version",
+                    "learn/course-blocks.json",
+                    courseVersionCheck.issueCode ?: CompatibilityIssueCode.UNSUPPORTED_CONTENT_VERSION,
+                    "${courseDto.schemaVersion}:${courseDto.contentVersion}",
+                    courseVersionCheck.reason ?: "Incompatible learn/course-blocks.json."
+                )
+            }
+            courseDto.courses
+                ?: return rejectWithCode(
+                    "learn",
+                    "learn/course-blocks.json",
+                    CompatibilityIssueCode.INVALID_CONTENT_FORMAT,
+                    "courses=null",
+                    "Malformed learn/course-blocks.json: missing courses array."
+                )
+        }
 
         val playDto = runCatching { gson.fromJson(playJson, PlayCatalogDto::class.java) }.getOrNull()
             ?: return rejectWithCode("play", "play/levels.json", CompatibilityIssueCode.INVALID_CONTENT_FORMAT, "unparseable", "Malformed play/levels.json.")
@@ -560,6 +670,55 @@ object SharedContentCatalog {
                 .map { it.second }
                 .sortedBy { it.playLevelNumber }
 
+            val courseLessons = rawCourseLessons.map { dto ->
+                val lessonId = dto.lessonId.requiredCourseText("lessonId")
+                val title = dto.title.requiredCourseText("title")
+                val level = when (dto.level?.lowercase()) {
+                    "easy" -> LessonLevel.EASY
+                    "medium" -> LessonLevel.MEDIUM
+                    "hard" -> LessonLevel.HARD
+                    else -> throw IllegalArgumentException("Course lesson $lessonId has an unknown level.")
+                }
+                val playLevelId = dto.playLevelId.requiredCourseText("playLevelId")
+                val sections = dto.content
+                    ?: throw IllegalArgumentException("Course lesson $lessonId is missing content.")
+                LearnCourseLesson(
+                    id = lessonId,
+                    title = title,
+                    level = level,
+                    order = dto.order,
+                    minutes = dto.minutes,
+                    recap = dto.recap.requiredCourseText("recap"),
+                    playLevelId = playLevelId,
+                    video = dto.video?.let { video ->
+                        LearnCourseVideo(
+                            title = video.title.requiredCourseText("video.title"),
+                            url = video.url.requiredCourseText("video.url")
+                        )
+                    },
+                    visual = dto.visual?.let { visual ->
+                        LearnCourseVisual(
+                            kind = visual.kind.requiredCourseText("visual.kind"),
+                            title = visual.title.requiredCourseText("visual.title"),
+                            description = visual.description.requiredCourseText("visual.description"),
+                            items = visual.items.orEmpty().map { item ->
+                                LearnCourseVisualItem(
+                                    label = item.label.requiredCourseText("visual item label"),
+                                    detail = item.detail.requiredCourseText("visual item detail")
+                                )
+                            },
+                            sequence = visual.sequence.orEmpty()
+                        )
+                    },
+                    sections = sections.map { section ->
+                        parseCourseSection(lessonId, section, issues)
+                    }
+                )
+            }.sortedBy { it.order }
+            if (courseLessons.map { it.id }.toSet().size != courseLessons.size) {
+                throw IllegalArgumentException("Course lesson IDs must be unique.")
+            }
+
             val aliases = linkedMapOf<String, String>()
             orderedLearnLessons.forEach { lesson ->
                 aliases[lesson.id] = lesson.id
@@ -572,6 +731,12 @@ object SharedContentCatalog {
                 val routeId = route.routeId?.takeIf { it.isNotBlank() } ?: return@forEach
                 val canonicalId = route.relatedCanonicalId?.takeIf { it.isNotBlank() } ?: return@forEach
                 aliases[routeId] = canonicalId
+            }
+            courseDto?.lessonAliases.orEmpty().forEach { (alias, canonicalId) ->
+                if (courseLessons.none { it.id == canonicalId }) {
+                    throw IllegalArgumentException("Course alias $alias points to unknown lesson $canonicalId.")
+                }
+                aliases[alias] = canonicalId
             }
 
             val gameHowToMap = playDto.gameHowTo.orEmpty()
@@ -682,6 +847,7 @@ object SharedContentCatalog {
                 version = version,
                 flashLessons = flashLessons,
                 orderedLearnLessons = orderedLearnLessons,
+                courseLessons = courseLessons,
                 legacyAliases = aliases,
                 playLevels = playLevels,
                 playerRanks = rawRanks,
@@ -843,4 +1009,102 @@ object SharedContentCatalog {
             }
         }
     }
+
+    private fun parseCourseSection(
+        lessonId: String,
+        dto: LearnCourseSectionDto,
+        issues: MutableList<ContentCompatibilityIssue>
+    ): LearnCourseSection {
+        fun required(value: String?, field: String): String =
+            value.requiredCourseText("$field in lesson $lessonId")
+
+        fun parseItems(items: List<JsonElement>?): List<LearnCourseSection.Item> =
+            items.orEmpty().map { element ->
+                if (!element.isJsonObject) {
+                    throw IllegalArgumentException("Course list item in lesson $lessonId must be an object.")
+                }
+                val item = gson.fromJson(element, LearnCourseItemDto::class.java)
+                LearnCourseSection.Item(
+                    title = required(item.title, "item title"),
+                    detail = required(item.detail, "item detail")
+                )
+            }
+
+        return when (val type = dto.type.orEmpty()) {
+            "paragraph" -> LearnCourseSection.Paragraph(
+                heading = required(dto.heading, "paragraph heading"),
+                paragraphs = dto.paragraphs?.takeIf { it.isNotEmpty() }
+                    ?: throw IllegalArgumentException("Paragraph section in lesson $lessonId is empty.")
+            )
+            "steps" -> LearnCourseSection.Steps(
+                heading = required(dto.heading, "steps heading"),
+                introduction = dto.introduction,
+                steps = parseItems(dto.steps)
+            )
+            "example" -> LearnCourseSection.Example(
+                heading = required(dto.heading, "example heading"),
+                context = required(dto.context, "example context"),
+                lines = dto.lines.orEmpty().map { line ->
+                    LearnCourseSection.DialogueLine(
+                        speaker = required(line.speaker, "dialogue speaker"),
+                        text = required(line.text, "dialogue text")
+                    )
+                },
+                explanation = required(dto.explanation, "example explanation")
+            )
+            "practice" -> LearnCourseSection.Practice(
+                heading = required(dto.heading, "practice heading"),
+                instructions = required(dto.instructions, "practice instructions"),
+                steps = dto.steps.orEmpty().map { step ->
+                    if (!step.isJsonPrimitive || !step.asJsonPrimitive.isString) {
+                        throw IllegalArgumentException("Practice step in lesson $lessonId must be text.")
+                    }
+                    step.asString
+                },
+                successSignal = dto.successSignal
+            )
+            "check" -> {
+                val options = dto.options?.takeIf { it.size >= 2 }
+                    ?: throw IllegalArgumentException("Quiz check in lesson $lessonId needs at least two options.")
+                val answerIndex = dto.answerIndex
+                    ?: throw IllegalArgumentException("Quiz check in lesson $lessonId is missing answerIndex.")
+                if (answerIndex !in options.indices) {
+                    throw IllegalArgumentException("Quiz check in lesson $lessonId has an invalid answerIndex.")
+                }
+                LearnCourseSection.Check(
+                    question = required(dto.question, "quiz question"),
+                    options = options,
+                    answerIndex = answerIndex,
+                    explanation = required(dto.explanation, "quiz explanation")
+                )
+            }
+            "list" -> LearnCourseSection.ItemsList(
+                heading = required(dto.heading, "list heading"),
+                introduction = dto.introduction,
+                items = parseItems(dto.items)
+            )
+            else -> {
+                issues.add(
+                    ContentCompatibilityIssue(
+                        domain = "learn",
+                        itemId = lessonId,
+                        code = CompatibilityIssueCode.UNSUPPORTED_COURSE_SECTION,
+                        rawValue = type,
+                        fallbackApplied = "LearnCourseSection.Unsupported"
+                    )
+                )
+                LearnCourseSection.Unsupported(
+                    heading = dto.heading,
+                    type = type,
+                    fallbackText = dto.paragraphs.orEmpty().joinToString("\n").ifBlank {
+                        "This lesson section is not supported in this app version."
+                    }
+                )
+            }
+        }
+    }
+
+    private fun String?.requiredCourseText(field: String): String =
+        this?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("Course content is missing $field.")
 }

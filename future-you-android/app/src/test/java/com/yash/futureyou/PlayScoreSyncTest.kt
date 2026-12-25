@@ -762,4 +762,49 @@ class PlayScoreSyncTest {
         assertTrue(dao.getPlayLevelProgressOnce("user-b").isEmpty())
         assertEquals(null, dao.getPlayUserStateOnce("user-b"))
     }
+
+    @Test
+    fun learnProgressKeepsLegacyAliasAndCompletionOffline() = runTest {
+        val dao = FakeProgressDao()
+        val sessionFlow = MutableStateFlow(AuthSessionState())
+        val auth = object : AuthSessionProvider {
+            override val sessionState = sessionFlow
+            override val endpointMode = MutableStateFlow(EndpointMode.DEFAULT)
+            override suspend fun getValidAccessToken(forceRefresh: Boolean): String = error("No network expected")
+            override suspend fun signIn(email: String, password: String) =
+                Result.failure<AuthSessionState>(IllegalStateException("No network expected"))
+            override suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String) =
+                Result.failure<AuthSessionState>(IllegalStateException("No network expected"))
+            override suspend fun signOut() {}
+            override suspend fun setEndpointMode(mode: EndpointMode) {}
+            override fun getActiveBaseUrl() = "https://offline.invalid/"
+        }
+        val repo = ProgressSyncRepository(
+            progressDao = dao,
+            apiService = buildTestApi { error("No network expected") },
+            supabaseProgressApi = EmptySupabaseProgressApi(),
+            authSessionProvider = auth,
+            syncScheduler = null,
+            supabaseUrl = "",
+            supabaseAnonKey = ""
+        )
+
+        repo.saveLessonCardPosition("storytelling-with-car", 5)
+        val inProgress = dao.getLearnProgressOnce(ProgressSyncRepository.LOCAL_SCOPE).single()
+        assertEquals("storytelling-car", inProgress.lessonId)
+        assertEquals(5, inProgress.currentCardIndex)
+        assertFalse(inProgress.done)
+        assertFalse(inProgress.pendingSync)
+
+        repo.markLessonCompleted("storytelling-car")
+        val completed = dao.getLearnProgressOnce(ProgressSyncRepository.LOCAL_SCOPE).single()
+        assertTrue(completed.done)
+        assertEquals(0, completed.currentCardIndex)
+        assertTrue(completed.completedAt != null)
+
+        repo.saveLessonCardPosition("storytelling-with-car", 2)
+        val retainedCompletion = dao.getLearnProgressOnce(ProgressSyncRepository.LOCAL_SCOPE).single()
+        assertTrue(retainedCompletion.done)
+        assertEquals(0, retainedCompletion.currentCardIndex)
+    }
 }

@@ -51,3 +51,95 @@ data class LearnLessonProgress(
     val updatedAtEpochMs: Long = 0L,
     val pendingSync: Boolean = false
 )
+
+internal fun resolveLearnCoursePosition(progress: LearnLessonProgress?, pageCount: Int): Int {
+    if (progress == null || progress.done || pageCount <= 0) return 0
+    return progress.currentCardIndex.coerceIn(0, pageCount - 1)
+}
+
+data class LearnCourseLesson(
+    val id: String,
+    val title: String,
+    val level: LessonLevel,
+    val order: Int,
+    val minutes: Int,
+    val recap: String,
+    val playLevelId: String,
+    val video: LearnCourseVideo?,
+    val visual: LearnCourseVisual?,
+    val sections: List<LearnCourseSection>
+)
+
+data class LearnCourseVideo(
+    val title: String,
+    val url: String
+)
+
+data class LearnCourseVisual(
+    val kind: String,
+    val title: String,
+    val description: String,
+    val items: List<LearnCourseVisualItem>,
+    val sequence: List<String>
+)
+
+data class LearnCourseVisualItem(
+    val label: String,
+    val detail: String
+)
+
+sealed class LearnCourseSection(open val heading: String?) {
+    data class Paragraph(
+        override val heading: String,
+        val paragraphs: List<String>
+    ) : LearnCourseSection(heading)
+
+    data class Steps(
+        override val heading: String,
+        val introduction: String?,
+        val steps: List<Item>
+    ) : LearnCourseSection(heading)
+
+    data class Example(
+        override val heading: String,
+        val context: String,
+        val lines: List<DialogueLine>,
+        val explanation: String
+    ) : LearnCourseSection(heading)
+
+    data class Practice(
+        override val heading: String,
+        val instructions: String,
+        val steps: List<String>,
+        val successSignal: String?
+    ) : LearnCourseSection(heading)
+
+    data class Check(
+        val question: String,
+        val options: List<String>,
+        val answerIndex: Int,
+        val explanation: String
+    ) : LearnCourseSection(null)
+
+    data class ItemsList(
+        override val heading: String,
+        val introduction: String?,
+        val items: List<Item>
+    ) : LearnCourseSection(heading)
+
+    data class Unsupported(
+        override val heading: String?,
+        val type: String,
+        val fallbackText: String
+    ) : LearnCourseSection(heading)
+
+    data class Item(
+        val title: String,
+        val detail: String
+    )
+
+    data class DialogueLine(
+        val speaker: String,
+        val text: String
+    )
+}

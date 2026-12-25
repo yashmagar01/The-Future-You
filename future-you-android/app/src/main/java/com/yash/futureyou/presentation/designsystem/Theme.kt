@@ -26,7 +26,7 @@ object FutureYouThemeTokens {
 
 @Composable
 fun FutureYouTheme(
-    themeMode: ThemeMode = ThemeMode.LIGHT,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {

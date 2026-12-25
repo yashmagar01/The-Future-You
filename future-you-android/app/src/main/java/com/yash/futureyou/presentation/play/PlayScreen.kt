@@ -21,21 +21,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -44,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -74,6 +83,8 @@ import com.yash.futureyou.data.repository.ProgressSyncStatus
 import com.yash.futureyou.data.sharedcontent.SharedContentCatalog
 import com.yash.futureyou.presentation.components.AnimatedBackground
 import com.yash.futureyou.presentation.components.AnimatedCard
+import com.yash.futureyou.presentation.components.CompanionMood
+import com.yash.futureyou.presentation.components.EmptyState
 import com.yash.futureyou.presentation.components.FutureYouPrimaryButton
 import com.yash.futureyou.presentation.components.StatusChip
 import com.yash.futureyou.presentation.designsystem.AppShapes
@@ -108,8 +119,30 @@ fun PlayScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var activeTab by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
+    var showXpDetails by remember { mutableStateOf(false) }
 
     val levels = viewModel.levels
+    val categories = remember(levels) {
+        val tiers = levels.map { levelTier(it.category) }.distinct()
+        listOf("All") + tiers
+    }
+    val filteredLevels = remember(levels, searchQuery, selectedCategory) {
+        val trimmed = searchQuery.trim().lowercase()
+        levels.filter { level ->
+            val matchesCategory = selectedCategory == "All" || levelTier(level.category) == selectedCategory
+            val matchesQuery = trimmed.isEmpty() ||
+                level.title.lowercase().contains(trimmed) ||
+                level.tagline.lowercase().contains(trimmed) ||
+                level.category.lowercase().contains(trimmed) ||
+                level.game.label.lowercase().contains(trimmed) ||
+                "level ${level.level}".contains(trimmed) ||
+                level.level.toString() == trimmed
+            matchesCategory && matchesQuery
+        }
+    }
+    val isFiltering = searchQuery.isNotBlank() || selectedCategory != "All"
     val currentLevel = remember(progressMap, levels) { viewModel.nextPlayableLevelOrNull(progressMap) }
     val playerLevelInfo = remember(userState.xp) { PlayScoring.calculatePlayerLevel(userState.xp) }
     val completedCount = remember(progressMap, levels) {
@@ -225,10 +258,10 @@ fun PlayScreen(
                             ) {
                                 Text(
                                     text = when {
-                                        !sessionState.isSignedIn -> "Playing locally. Sign in to sync progress & leaderboard."
-                                        syncStatus == ProgressSyncStatus.AUTH_REQUIRED -> "Session expired — sign in again to sync saved scores."
-                                        isConflict -> "${maxOf(1, conflictScoreCount)} score submission conflict kept locally (${conflictDetail ?: "session already claimed"}). Pending retries paused without deleting your record."
-                                        else -> "$pendingScoreCount score${if (pendingScoreCount == 1) "" else "s"} waiting to retry (${syncStatus.name.lowercase().replace('_', ' ')})."
+                                        !sessionState.isSignedIn -> "Sign in to back up progress and join the leaderboard."
+                                        syncStatus == ProgressSyncStatus.AUTH_REQUIRED -> "Please sign in again to sync your saved scores."
+                                        isConflict -> "One saved score needs attention. Your local progress is safe."
+                                        else -> "$pendingScoreCount score${if (pendingScoreCount == 1) "" else "s"} saved on phone and waiting to sync."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.onWarningContainer,
@@ -296,7 +329,7 @@ fun PlayScreen(
                     }
                 }
 
-                // Auditable XP & verification breakdown
+                // XP details collapsed by default so the Play path stays clean and approachable
                 item(key = "xp_trust_breakdown") {
                     val serverLabel = when (xpBreakdown.serverSummaryStatus) {
                         PlayScoring.ServerSummaryStatus.LOADED -> "${xpBreakdown.serverDerivedXp ?: 0} XP"
@@ -308,52 +341,67 @@ fun PlayScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .clickable { showXpDetails = !showXpDetails }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "XP Breakdown & Verification",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Local XP updates offline right away; server XP reflects canonical rewards recorded from submitted scores.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.mutedText
-                            )
-                            XpBreakdownRow(
-                                label = "Historical XP",
-                                value = "${xpBreakdown.historicalXp} XP",
-                                detail = "Imported pre-ledger progress (offline)"
-                            )
-                            XpBreakdownRow(
-                                label = "Local & Streak XP",
-                                value = "${xpBreakdown.clientRecordedXp} XP",
-                                detail = "Synced plays, reflections & streak bonuses"
-                            )
-                            XpBreakdownRow(
-                                label = "Pending Offline XP",
-                                value = "${xpBreakdown.pendingOfflineXp} XP",
-                                detail = if (xpBreakdown.pendingSubmissionsCount > 0) {
-                                    "${xpBreakdown.pendingSubmissionsCount} queued submission${if (xpBreakdown.pendingSubmissionsCount == 1) "" else "s"} waiting for sync"
-                                } else {
-                                    "All local play scores acknowledged"
-                                }
-                            )
-                            XpBreakdownRow(
-                                label = "Server-derived XP",
-                                value = serverLabel,
-                                detail = "Canonical level rewards in server ledger (unverified scores)"
-                            )
-                            XpBreakdownRow(
-                                label = "Verified XP",
-                                value = "${xpBreakdown.verifiedXp} XP",
-                                detail = if (xpBreakdown.verifiedXp == 0) {
-                                    "Requires server-side gameplay telemetry verification"
-                                } else {
-                                    "Independently verified by server"
-                                }
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "How XP works",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Icon(
+                                    imageVector = if (showXpDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (showXpDetails) "Hide XP details" else "Show XP details",
+                                    tint = palette.mutedText,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            if (showXpDetails) {
+                                Text(
+                                    text = "XP updates right away when you practice and backs up automatically when you're online.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.mutedText
+                                )
+                                XpBreakdownRow(
+                                    label = "Earlier offline XP",
+                                    value = "${xpBreakdown.historicalXp} XP",
+                                    detail = "Progress saved before cloud sync"
+                                )
+                                XpBreakdownRow(
+                                    label = "Practice & Streak XP",
+                                    value = "${xpBreakdown.clientRecordedXp} XP",
+                                    detail = "Missions, reflections & streak bonuses"
+                                )
+                                XpBreakdownRow(
+                                    label = "Waiting to sync",
+                                    value = "${xpBreakdown.pendingOfflineXp} XP",
+                                    detail = if (xpBreakdown.pendingSubmissionsCount > 0) {
+                                        "${xpBreakdown.pendingSubmissionsCount} score${if (xpBreakdown.pendingSubmissionsCount == 1) "" else "s"} queued to back up"
+                                    } else {
+                                        "Everything is up to date"
+                                    }
+                                )
+                                XpBreakdownRow(
+                                    label = "Cloud confirmed",
+                                    value = serverLabel,
+                                    detail = "Confirmed from your backed-up scores"
+                                )
+                                XpBreakdownRow(
+                                    label = "Verified XP",
+                                    value = "${xpBreakdown.verifiedXp} XP",
+                                    detail = if (xpBreakdown.verifiedXp == 0) {
+                                        "Added after server verification"
+                                    } else {
+                                        "Confirmed by server"
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -413,14 +461,132 @@ fun PlayScreen(
                                     )
                                 }
                             }
+                        } else {
+                            // Topic search & category discovery bar
+                            item(key = "topic_search") {
+                                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                                    OutlinedTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        placeholder = {
+                                            Text(
+                                                "Search topics (Humor, Pace...)",
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Search,
+                                                contentDescription = "Search topics",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            if (searchQuery.isNotEmpty()) {
+                                                IconButton(onClick = { searchQuery = "" }) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = "Clear search",
+                                                        tint = palette.mutedText
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        singleLine = true,
+                                        shape = AppShapes.Pill,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                            cursorColor = MaterialTheme.colorScheme.primary
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                                        items(categories, key = { it }) { cat ->
+                                            val count = if (cat == "All") levels.size else levels.count { levelTier(it.category) == cat }
+                                            val selected = selectedCategory == cat
+                                            Surface(
+                                                shape = AppShapes.Pill,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                                ),
+                                                modifier = Modifier
+                                                    .clip(AppShapes.Pill)
+                                                    .clickable { selectedCategory = cat }
+                                            ) {
+                                                Text(
+                                                    text = "$cat ($count)",
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                                    ),
+                                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (isFiltering) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Showing ${filteredLevels.size} of ${levels.size} topics",
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                                color = palette.mutedText
+                                            )
+                                            Text(
+                                                text = "Show all topics",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier
+                                                    .clip(AppShapes.Pill)
+                                                    .clickable {
+                                                        searchQuery = ""
+                                                        selectedCategory = "All"
+                                                    }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        // Winding 18-level progression path
-                        itemsIndexed(levels, key = { _, lvl -> lvl.id }) { index, level ->
+
+                        if (levels.isNotEmpty() && filteredLevels.isEmpty()) {
+                            item(key = "no_topics_found") {
+                                EmptyState(
+                                    title = "No matching topics",
+                                    message = if (searchQuery.isNotBlank()) {
+                                        "No Play level matches \"${searchQuery.trim()}\". Try another keyword or reset your filters."
+                                    } else {
+                                        "No Play levels found in this category."
+                                    },
+                                    mood = CompanionMood.THINKING,
+                                    actionLabel = "Show all topics",
+                                    onAction = {
+                                        searchQuery = ""
+                                        selectedCategory = "All"
+                                    }
+                                )
+                            }
+                        }
+
+                        // Winding 18-level progression path (filtered cleanly without losing order or lock state)
+                        itemsIndexed(filteredLevels, key = { _, lvl -> lvl.id }) { index, level ->
                             val levelProgress = viewModel.statusFor(level, progressMap)
-                            val prevCompleted = index > 0 && viewModel.statusFor(levels[index - 1], progressMap).status == LevelStatus.COMPLETED
+                            val prevCompleted = index > 0 && viewModel.statusFor(filteredLevels[index - 1], progressMap).status == LevelStatus.COMPLETED
                             PlayPathRow(
                                 index = index,
-                                total = levels.size,
+                                total = filteredLevels.size,
                                 level = level,
                                 progress = levelProgress,
                                 connectAboveCompleted = prevCompleted,
@@ -951,4 +1117,9 @@ private fun BadgeCard(
             }
         }
     }
+}
+
+private fun levelTier(category: String): String {
+    val prefix = category.substringBefore("-").trim()
+    return if (prefix.isNotEmpty()) prefix else "Other"
 }

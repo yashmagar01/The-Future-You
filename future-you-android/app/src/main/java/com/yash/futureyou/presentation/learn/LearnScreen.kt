@@ -46,7 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.yash.futureyou.data.learn.FlashLesson
+import com.yash.futureyou.data.learn.LearnCourseLesson
 import com.yash.futureyou.data.learn.LearnLessonProgress
 import com.yash.futureyou.data.learn.LessonLevel
 import com.yash.futureyou.data.repository.ProgressSyncStatus
@@ -115,26 +115,34 @@ fun LearnScreen(
                         )
                         StatusChip(
                             label = when (syncStatus) {
-                                ProgressSyncStatus.SYNCED -> "Synced"
-                                ProgressSyncStatus.SYNCING -> "Syncing"
-                                ProgressSyncStatus.PENDING_SYNC -> "Pending sync"
-                                ProgressSyncStatus.OFFLINE_RETRY -> "Saved locally"
-                                ProgressSyncStatus.AUTH_REQUIRED -> "Sign in to sync"
-                                ProgressSyncStatus.CONFLICT_FAILED -> "Sync issue"
-                                ProgressSyncStatus.LOCAL_ONLY -> "Saved locally"
+                                ProgressSyncStatus.SYNCED -> "Backed up"
+                                ProgressSyncStatus.SYNCING -> "Syncing..."
+                                ProgressSyncStatus.PENDING_SYNC -> "Waiting to sync"
+                                ProgressSyncStatus.OFFLINE_RETRY -> "Saved on phone"
+                                ProgressSyncStatus.AUTH_REQUIRED -> "Sign in to back up"
+                                ProgressSyncStatus.CONFLICT_FAILED -> "Sync issue · Tap to retry"
+                                ProgressSyncStatus.LOCAL_ONLY -> "Saved on phone"
                             },
                             containerColor = when (syncStatus) {
                                 ProgressSyncStatus.SYNCED -> palette.successContainer
                                 ProgressSyncStatus.AUTH_REQUIRED -> palette.warningContainer
                                 ProgressSyncStatus.CONFLICT_FAILED -> palette.warningContainer
-                                else -> MaterialTheme.colorScheme.surfaceContainer
+                                else -> MaterialTheme.colorScheme.surface
                             },
                             contentColor = when (syncStatus) {
                                 ProgressSyncStatus.SYNCED -> palette.onSuccessContainer
                                 ProgressSyncStatus.AUTH_REQUIRED -> palette.onWarningContainer
                                 ProgressSyncStatus.CONFLICT_FAILED -> palette.onWarningContainer
                                 else -> palette.mutedText
-                            }
+                            },
+                            dotColor = when (syncStatus) {
+                                ProgressSyncStatus.SYNCED -> palette.success
+                                ProgressSyncStatus.AUTH_REQUIRED, ProgressSyncStatus.CONFLICT_FAILED -> palette.warning
+                                else -> MaterialTheme.colorScheme.primary
+                            },
+                            modifier = Modifier
+                                .clip(AppShapes.Pill)
+                                .clickable { viewModel.refreshFromCloud() }
                         )
                     }
                     Text(
@@ -152,7 +160,11 @@ fun LearnScreen(
 
             // Overall Progress Card
             item(key = "progress_card") {
-                AnimatedCard(shape = AppShapes.CardHero) {
+                AnimatedCard(
+                    shape = AppShapes.CardHero,
+                    containerColor = palette.selectedCardFill,
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -202,96 +214,116 @@ fun LearnScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "$totalCount flashcard lessons matched 1:1 with Play levels",
+                                text = "$totalCount lessons matched 1:1 with Play levels",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = palette.mutedText
+                                color = palette.mutedText,
+                                modifier = Modifier.weight(1f)
                             )
-                            Icon(
-                                imageVector = Icons.Rounded.Sync,
-                                contentDescription = "Sync progress",
-                                tint = palette.mutedText,
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                shape = AppShapes.Pill,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                                 modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
+                                    .clip(AppShapes.Pill)
                                     .clickable { viewModel.refreshFromCloud() }
-                            )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Sync,
+                                        contentDescription = "Refresh progress",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Refresh",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Difficulty filter chips
+            // Difficulty filter chips (hidden cleanly when content failed to load)
             if (lessons.isEmpty()) {
                 item(key = "content_error") {
                     AnimatedCard(
-                        containerColor = palette.warningContainer.copy(alpha = 0.7f),
-                        borderColor = palette.warning.copy(alpha = 0.35f)
+                        containerColor = palette.warningContainer.copy(alpha = 0.8f),
+                        borderColor = palette.warning.copy(alpha = 0.4f)
                     ) {
                         Text(
                             text = SharedContentCatalog.bundle.rejectionReason
-                                ?: "Learn content could not be loaded. Please update the app.",
+                                ?: "Learn lessons aren't available right now. Please try restarting or updating the app.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.onWarningContainer,
                             modifier = Modifier.padding(AppSpacing.cardPadding)
                         )
                     }
                 }
-            }
-            item(key = "filter_chips") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                    item {
-                        LearnFilterChip(
-                            label = "All ($totalCount)",
-                            selected = selectedFilter == null,
-                            onClick = { viewModel.setLevelFilter(null) }
-                        )
-                    }
-                    items(LessonLevel.entries) { level ->
-                        val count = lessons.count { it.level == level }
-                        LearnFilterChip(
-                            label = "${level.label} ($count)",
-                            selected = selectedFilter == level,
-                            onClick = {
-                                viewModel.setLevelFilter(if (selectedFilter == level) null else level)
-                            }
-                        )
-                    }
-                }
-            }
-
-            // Grouped lesson sections
-            visibleLevels.forEach { level ->
-                val itemsForLevel = lessons.filter { it.level == level }
-                val levelDone = itemsForLevel.count { progressMap[it.id]?.done == true }
-                item(key = "section_${level.name}") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = AppSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-                    ) {
-                        val (badgeBg, badgeFg) = difficultyBadgeColors(level, palette.isDark)
-                        StatusChip(
-                            label = level.label,
-                            containerColor = badgeBg,
-                            contentColor = badgeFg
-                        )
-                        Text(
-                            text = "${itemsForLevel.size} lessons · $levelDone done",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.mutedText
-                        )
+            } else {
+                item(key = "filter_chips") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                        item {
+                            LearnFilterChip(
+                                label = "All ($totalCount)",
+                                selected = selectedFilter == null,
+                                onClick = { viewModel.setLevelFilter(null) }
+                            )
+                        }
+                        items(LessonLevel.entries) { level ->
+                            val count = lessons.count { it.level == level }
+                            LearnFilterChip(
+                                label = "${level.label} ($count)",
+                                selected = selectedFilter == level,
+                                onClick = {
+                                    viewModel.setLevelFilter(if (selectedFilter == level) null else level)
+                                }
+                            )
+                        }
                     }
                 }
 
-                items(itemsForLevel, key = { it.id }) { lesson ->
-                    LessonCatalogCard(
-                        lesson = lesson,
-                        progress = progressMap[lesson.id],
-                        onStartOrResume = { onOpenLesson(lesson.id) },
-                        onPracticeInPlay = { onPracticePlayLevel(lesson.playLevelId) }
-                    )
+                // Grouped lesson sections
+                visibleLevels.forEach { level ->
+                    val itemsForLevel = lessons.filter { it.level == level }
+                    val levelDone = itemsForLevel.count { progressMap[it.id]?.done == true }
+                    item(key = "section_${level.name}") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = AppSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                        ) {
+                            val (badgeBg, badgeFg) = difficultyBadgeColors(level, palette.isDark)
+                            StatusChip(
+                                label = level.label,
+                                containerColor = badgeBg,
+                                contentColor = badgeFg
+                            )
+                            Text(
+                                text = "${itemsForLevel.size} lessons · $levelDone done",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.mutedText
+                            )
+                        }
+                    }
+
+                    items(itemsForLevel, key = { it.id }) { lesson ->
+                        LessonCatalogCard(
+                            lesson = lesson,
+                            progress = progressMap[lesson.id],
+                            onStartOrResume = { onOpenLesson(lesson.id) },
+                            onPracticeInPlay = { onPracticePlayLevel(lesson.playLevelId) }
+                        )
+                    }
                 }
             }
 
@@ -377,7 +409,7 @@ private fun LearnFilterChip(
 
 @Composable
 private fun LessonCatalogCard(
-    lesson: FlashLesson,
+    lesson: LearnCourseLesson,
     progress: LearnLessonProgress?,
     onStartOrResume: () -> Unit,
     onPracticeInPlay: () -> Unit
@@ -387,7 +419,18 @@ private fun LessonCatalogCard(
     val canResume = !isDone && (progress?.currentCardIndex ?: 0) > 0
     val (stripColor, _) = difficultyAccentColors(lesson.level, palette.isDark)
 
-    AnimatedCard(onClick = onStartOrResume) {
+    AnimatedCard(
+        onClick = onStartOrResume,
+        containerColor = when {
+            isDone -> palette.selectedCardFill.copy(alpha = 0.72f)
+            else -> MaterialTheme.colorScheme.surface
+        },
+        borderColor = when {
+            isDone -> palette.success.copy(alpha = 0.35f)
+            canResume -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.outlineVariant
+        }
+    ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
@@ -428,14 +471,14 @@ private fun LessonCatalogCard(
                                 )
                             } else {
                                 Text(
-                                    text = lesson.playLevelNumber.toString().padStart(2, '0'),
+                                    text = lesson.order.toString().padStart(2, '0'),
                                     style = NumericTextStyles.Caption.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                         Text(
-                            text = "Lesson ${lesson.playLevelNumber}",
+                            text = "Lesson ${lesson.order}",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.mutedText
                         )
@@ -484,7 +527,7 @@ private fun LessonCatalogCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "${lesson.cards.size} cards · ${lesson.minutes} min · Play Lv ${lesson.playLevelNumber}",
+                            text = "${lesson.sections.size} sections · ${lesson.minutes} min · Play Lv ${lesson.order}",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.mutedText
                         )
@@ -509,7 +552,7 @@ private fun LessonCatalogCard(
                             Text(
                                 text = when {
                                     isDone -> "Replay"
-                                    canResume -> "Resume (${(progress?.currentCardIndex ?: 0) + 1}/${lesson.cards.size})"
+                                    canResume -> "Resume lesson"
                                     else -> "Start lesson"
                                 },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -532,7 +575,7 @@ private fun LessonCatalogCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Play Lv ${lesson.playLevelNumber}",
+                                text = "Play Lv ${lesson.order}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary
                             )

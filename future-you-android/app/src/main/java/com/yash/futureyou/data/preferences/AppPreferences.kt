@@ -41,8 +41,8 @@ class AppPreferences @Inject constructor(
     }
 
     val themeMode: Flow<ThemeMode> = context.appPrefsDataStore.data.map { prefs ->
-        runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name) }
-            .getOrDefault(ThemeMode.LIGHT)
+        runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name) }
+            .getOrDefault(ThemeMode.SYSTEM)
     }
 
     val dailyGoalMinutes: Flow<Int> = context.appPrefsDataStore.data.map { prefs ->

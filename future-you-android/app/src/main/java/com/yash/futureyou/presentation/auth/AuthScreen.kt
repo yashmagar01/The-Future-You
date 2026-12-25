@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -152,7 +153,7 @@ fun AuthScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 StatusChip(
-                                    label = "Supabase connected",
+                                    label = "Account synced",
                                     containerColor = palette.successContainer,
                                     contentColor = palette.onSuccessContainer
                                 )
@@ -193,12 +194,12 @@ fun AuthScreen(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "Sign in",
+                                text = "Welcome Back!",
                                 style = MaterialTheme.typography.displaySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Use the same account as the website to sync your Learn progress, Play scores, and recordings.",
+                                text = "Let's meet the person you will become. Sign in with the same account as the website to sync your progress.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.mutedText
                             )
@@ -275,6 +276,15 @@ fun AuthScreen(
                             HorizontalDivider(modifier = Modifier.weight(1f), color = palette.subtleDivider)
                         }
 
+                        val fieldColors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedLabelColor = MaterialTheme.colorScheme.primary,
+                            cursorColor = MaterialTheme.colorScheme.primary
+                        )
+
                         OutlinedTextField(
                             value = emailInput,
                             onValueChange = { emailInput = it },
@@ -283,6 +293,7 @@ fun AuthScreen(
                             singleLine = true,
                             enabled = !busy,
                             shape = AppShapes.Input,
+                            colors = fieldColors,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -295,13 +306,15 @@ fun AuthScreen(
                             singleLine = true,
                             enabled = !busy,
                             shape = AppShapes.Input,
+                            colors = fieldColors,
                             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             trailingIcon = {
                                 IconButton(onClick = { showPassword = !showPassword }) {
                                     Icon(
                                         imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (showPassword) "Hide password" else "Show password"
+                                        contentDescription = if (showPassword) "Hide password" else "Show password",
+                                        tint = if (showPassword) MaterialTheme.colorScheme.primary else palette.mutedText
                                     )
                                 }
                             },
@@ -341,7 +354,7 @@ fun AuthScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Tokens are encrypted with Android Keystore. We never see or store your Google password.",
+                    text = "Your account stays private and encrypted. We never see your password.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.mutedText,
                     textAlign = TextAlign.Start

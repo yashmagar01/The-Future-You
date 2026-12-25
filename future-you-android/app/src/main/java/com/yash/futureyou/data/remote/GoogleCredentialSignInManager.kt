@@ -44,7 +44,7 @@ object GoogleCredentialSignInManager {
         val trimmedClientId = serverClientId.trim()
         if (trimmedClientId.isBlank()) {
             return GoogleCredentialOutcome.NotConfigured(
-                "Google Sign-In needs google.web.client.id (your Google Web OAuth Client ID) configured in local.properties."
+                "Google sign-in isn't set up on this version of the app yet. You can sign in with email or continue locally."
             )
         }
 
@@ -87,7 +87,7 @@ object GoogleCredentialSignInManager {
             GoogleCredentialOutcome.Cancelled
         } catch (_: NoCredentialException) {
             GoogleCredentialOutcome.Failure(
-                "No Google account is available on this device, or this app's package/SHA-1 is not registered in Google Cloud OAuth."
+                "No Google account is ready for sign-in on this device. You can try email sign-in or continue locally."
             )
         } catch (_: GoogleIdTokenParsingException) {
             GoogleCredentialOutcome.Failure("Unable to parse the Google ID token.")

@@ -87,5 +87,22 @@ test('validator catches duplicate IDs, bad badge refs, cross-catalog mismatches,
 test('packaged Android assets match canonical shared-content files with zero drift', () => {
   const syncStatus = checkAndroidAssetsSync();
   assert.equal(syncStatus.inSync, true, `Asset drifts: ${syncStatus.drifts.join('; ')}`);
-  assert.equal(syncStatus.checkedFiles, 5);
+  assert.equal(syncStatus.checkedFiles, 6);
+
+  const canonicalCourseBlocksPath = path.join(SHARED_ROOT, 'learn', 'course-blocks.json');
+  const androidCourseBlocksPath = path.resolve(
+    SHARED_ROOT,
+    '..',
+    'future-you-android',
+    'app',
+    'src',
+    'main',
+    'assets',
+    'shared-content',
+    'learn',
+    'course-blocks.json',
+  );
+  const canonicalCourseBlocks = fs.readFileSync(canonicalCourseBlocksPath, 'utf8').replace(/\r\n/g, '\n');
+  const androidCourseBlocks = fs.readFileSync(androidCourseBlocksPath, 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(androidCourseBlocks, canonicalCourseBlocks, 'Android course-blocks.json must match canonical content');
 });

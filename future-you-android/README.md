@@ -8,7 +8,7 @@ Kotlin + Jetpack Compose app using Room (`version = 4`, shared production builde
 - `domain/` — models, repository interfaces, use cases, and utilities (e.g. scoring/streak calculations).
 - `data/` — Room database/entities/DAOs, remote Supabase/Retrofit APIs (`SupabaseProgressApi`, `AuthSessionManager`), repositories (`ProgressSyncRepository`, `ProgressMerger`), DataStore preferences, and `sharedcontent/SharedContentAdapter`.
 - `di/` — Hilt modules.
-- Supported capabilities: Google Credential Manager sign-in with nonce verification, encrypted session storage, offline-first Learn/Play, recording upload and progress sync via WorkManager. The rich web course (`course-blocks.json`) is web-only; Android uses the canonical 7-card `lessons.json` contract.
+- Supported capabilities: Google Credential Manager sign-in with nonce verification, encrypted session storage, offline-first Learn/Play, recording upload and progress sync via WorkManager. Android Learn uses the rich course from `course-blocks.json`; the legacy `lessons.json` catalog remains packaged for existing lesson IDs and progress compatibility.
 
 ## Build and Configuration
 
@@ -40,6 +40,7 @@ Offline catalogs are packaged from the repository root canonical source into `ap
 
 - `version.json`
 - `learn/lessons.json` (18 lessons, preserved 7-card contract)
+- `learn/course-blocks.json` (18 rich course lessons used by Android Learn)
 - `play/levels.json` (18 levels, 35 badges)
 - `scoring/play-scoring.json`
 - `scoring/progression.json`
@@ -52,7 +53,7 @@ node shared-content/scripts/sync-android-assets.mjs
 node shared-content/scripts/sync-android-assets.mjs --check
 ```
 
-The rich Web course `shared-content/learn/course-blocks.json` is additive and not packaged for Android.
+Both Learn catalogs are sourced from root `shared-content/` and synchronized to Android assets with the script above. Do not edit the generated Android assets directly.
 
 ## Offline and Account Safety Rules
 

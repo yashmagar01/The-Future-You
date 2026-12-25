@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useSearchParams } from 'react-router-dom';
 
@@ -6,7 +6,7 @@ import Layout from '@/components/Layout';
 
 import { LevelPath } from '@/components/play/LevelPath';
 import { MascotBot } from '@/components/companion/MascotBot';
-import { isVoiceSupported, onGuideSpeaking, speakGuideText, stopGuideVoice } from '@/lib/guideVoice';
+
 
 import { MiniGameModal } from '@/components/play/MiniGameModal';
 
@@ -32,7 +32,7 @@ import { usePlay } from '@/contexts/PlayContext';
 
 import { useAuth } from '@/contexts/AuthContext';
 
-import { Trophy, Zap, Flame, CheckCircle2, Lock, Award, Volume2 } from 'lucide-react';
+import { Trophy, Zap, Flame, CheckCircle2, Lock, Award } from 'lucide-react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -71,24 +71,6 @@ export default function Play() {
 
 
   const currentLevel = getNextPlayableLevel(progress);
-
-  // Saarthi explains the current level's task locally (browser speech, no live avatar service).
-  const [guideSpeaking, setGuideSpeaking] = useState(false);
-  const lastExplainedLevelRef = useRef<string | null>(null);
-  const guideTaskText = currentLevel
-    ? `Level ${currentLevel.level}: ${currentLevel.title}. ${currentLevel.task?.instruction ?? currentLevel.prompt}`
-    : '';
-
-  useEffect(() => onGuideSpeaking(setGuideSpeaking), []);
-
-  useEffect(() => {
-    if (!currentLevel || !guideTaskText || !isVoiceSupported()) return;
-    if (lastExplainedLevelRef.current === currentLevel.id) return;
-    lastExplainedLevelRef.current = currentLevel.id;
-    void speakGuideText(guideTaskText);
-  }, [currentLevel, guideTaskText]);
-
-  useEffect(() => () => stopGuideVoice(), []);
 
 
 
@@ -434,26 +416,10 @@ export default function Play() {
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
                 Each level practices a real-life moment. Saarthi guides you, you respond, and you get an honest score before moving on.
               </p>
-              <div className="mt-4 flex flex-col items-center justify-center gap-3 sm:flex-row sm:items-center">
-                <MascotBot size={160} state={guideSpeaking ? 'happy' : 'hello'} />
-                {currentLevel && (
-                  <div className="max-w-md rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-left dark:border-emerald-800 dark:bg-emerald-950/30">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                      Saarthi explains Level {currentLevel.level}
-                    </p>
-                    <p className="mt-1 text-sm text-foreground/90 leading-snug">
-                      {currentLevel.task?.instruction ?? currentLevel.prompt}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => { lastExplainedLevelRef.current = currentLevel.id; void speakGuideText(guideTaskText); }}
-                      className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-300"
-                    >
-                      <Volume2 className="h-3.5 w-3.5" />
-                      {guideSpeaking ? 'Saarthi is speaking…' : 'Hear Saarthi again'}
-                    </button>
-                  </div>
-                )}
+              <div className="mt-4 flex flex-col items-center justify-center gap-4 lg:flex-row lg:items-center">
+                <div className="relative shrink-0 rounded-full bg-gradient-to-b from-emerald-50 to-teal-50 px-4 py-2 shadow-sm dark:from-emerald-950/40">
+                  <MascotBot size={160} state="hello" />
+                </div>
               </div>
             </div>
 

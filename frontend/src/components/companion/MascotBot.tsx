@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-export type MascotState = 'idle' | 'hello' | 'listening' | 'thinking' | 'calm' | 'happy' | 'celebrate';
+export type MascotState = 'idle' | 'hello' | 'speaking' | 'listening' | 'thinking' | 'calm' | 'happy' | 'celebrate';
 
 interface MascotBotProps {
   state?: MascotState;
@@ -10,43 +10,28 @@ interface MascotBotProps {
 
 const COMMON_SHADOW = <ellipse cx="200" cy="364" rx="72" ry="9" fill="#17262A" opacity=".12" />;
 
+// Arms attach at the shoulders (body spans x 136-264) and hang symmetrically at the sides.
+const armPair = (leftAngle: number, rightAngle: number) => (
+  <>
+    <g id="arm-l" transform={`rotate(${leftAngle} 134 268)`}>
+      <ellipse cx="130" cy="288" rx="14" ry="30" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/>
+      <ellipse cx="130" cy="312" rx="14" ry="12" fill="#D6E2DD" opacity=".7"/>
+    </g>
+    <g id="arm-r" transform={`rotate(${rightAngle} 266 268)`}>
+      <ellipse cx="270" cy="288" rx="14" ry="30" fill="#E8F4EF" stroke="#B4C9C0" strokeWidth="2"/>
+      <ellipse cx="270" cy="312" rx="14" ry="12" fill="#D6E2DD" opacity=".7"/>
+    </g>
+  </>
+);
+
 const BOT_ARMS = {
-  hello: (
-    <>
-      <g id="arm-l" transform="rotate(8 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-140 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-    </>
-  ),
-  listening: (
-    <>
-      <g id="arm-l" transform="rotate(6 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-6 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-    </>
-  ),
-  thinking: (
-    <>
-      <g id="arm-l" transform="rotate(8 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-8 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-    </>
-  ),
-  calm: (
-    <>
-      <g id="arm-l" transform="rotate(8 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-8 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-    </>
-  ),
-  happy: (
-    <>
-      <g id="arm-l" transform="rotate(26 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-26 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-    </>
-  ),
-  celebrate: (
-    <>
-      <g id="arm-l" transform="rotate(140 140 262)"><ellipse cx="128" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="128" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-      <g id="arm-r" transform="rotate(-140 260 262)"><ellipse cx="272" cy="300" rx="16" ry="42" fill="#F4F6F4" stroke="#B4C9C0" strokeWidth="2"/><ellipse cx="272" cy="330" rx="16" ry="14" fill="#D6E2DD" opacity=".7"/></g>
-    </>
-  ),
+  hello: armPair(6, -6),
+  speaking: armPair(6, -6),
+  listening: armPair(8, -8),
+  thinking: armPair(14, -14),
+  calm: armPair(6, -6),
+  happy: armPair(18, -18),
+  celebrate: armPair(24, -24),
 };
 
 const BODY = (
@@ -107,6 +92,7 @@ const EYES_HAPPY = (
 );
 
 const MOUTH_HELLO = <g id="mouth"><path d="M190,198 Q200,207 210,198" fill="none" stroke="#8EF0CE" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/></g>;
+const MOUTH_SPEAKING = <g id="mouth"><ellipse cx="200" cy="200" rx="9" ry="7" fill="#8EF0CE"/></g>;
 const MOUTH_LISTENING = <g id="mouth"><path d="M192,199 Q200,203 208,199" fill="none" stroke="#8EF0CE" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/></g>;
 const MOUTH_THINKING = <g id="mouth"><path d="M193,201 H207" fill="none" stroke="#8EF0CE" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/></g>;
 const MOUTH_CALM = <g id="mouth"><path d="M192,199 Q200,203 208,199" fill="none" stroke="#8EF0CE" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/></g>;
@@ -145,8 +131,8 @@ const EXTRA = {
 function stateSvg(state: MascotState) {
   const s = state === 'idle' ? 'hello' : state;
   const arms = BOT_ARMS[s];
-  const eyes = s === 'hello' ? EYES_HELLO : s === 'listening' ? EYES_LISTENING : s === 'thinking' ? EYES_THINKING : s === 'happy' || s === 'celebrate' ? EYES_HAPPY : EYES_CALM_HAPPY;
-  const mouth = s === 'hello' ? MOUTH_HELLO : s === 'listening' ? MOUTH_LISTENING : s === 'thinking' ? MOUTH_THINKING : s === 'happy' || s === 'celebrate' ? MOUTH_HAPPY : MOUTH_CALM;
+  const eyes = s === 'hello' || s === 'speaking' ? EYES_HELLO : s === 'listening' ? EYES_LISTENING : s === 'thinking' ? EYES_THINKING : s === 'happy' || s === 'celebrate' ? EYES_HAPPY : EYES_CALM_HAPPY;
+  const mouth = s === 'speaking' ? MOUTH_SPEAKING : s === 'hello' ? MOUTH_HELLO : s === 'listening' ? MOUTH_LISTENING : s === 'thinking' ? MOUTH_THINKING : s === 'happy' || s === 'celebrate' ? MOUTH_HAPPY : MOUTH_CALM;
   const headTransform = s === 'thinking' ? 'rotate(-6 200 230)' : 'rotate(0 200 230)';
   const extra = EXTRA[s] ?? null;
 
@@ -155,8 +141,8 @@ function stateSvg(state: MascotState) {
       {extra}
       {COMMON_SHADOW}
       <g id="bot" transform="translate(0 -10)">
-        {arms}
         {BODY}
+        {arms}
         <g id="head" transform={headTransform}>
           {HEAD_BASE}
           {eyes}

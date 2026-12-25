@@ -152,12 +152,12 @@ fun PlaySessionScreen(
     val pcmRecorder = remember(context) { PcmVoiceRecorder(context) }
     val audioPlayer = remember { PlayAudioTakePlayer() }
     val videoController = remember(context) { PlayVideoRecorderController(context) }
-    val tts = remember(context) { PlayTtsSpeaker(context) }
+    val levelVoice = remember(context) { PlayLevelVoicePlayer(context) }
 
-    DisposableEffect(tts) {
-        tts.onSpeakingChanged = { speaking -> isBotSpeaking = speaking }
+    DisposableEffect(levelVoice) {
+        levelVoice.onSpeakingChanged = { speaking -> isBotSpeaking = speaking }
         onDispose {
-            tts.shutdown()
+            levelVoice.shutdown()
             pcmRecorder.releaseAndDelete()
             videoController.stopRecording()
             audioPlayer.stop()
@@ -221,7 +221,7 @@ fun PlaySessionScreen(
             pcmRecorder.stop()
             videoController.stopRecording()
             audioPlayer.stop()
-            tts.stop()
+            levelVoice.stop()
             viewModel.submitLevelScore(
                 levelId = level.id,
                 score = breakdown.total,
@@ -329,7 +329,7 @@ fun PlaySessionScreen(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back to Play",
                     onClick = {
-                        tts.stop()
+                        levelVoice.stop()
                         pcmRecorder.releaseAndDelete()
                         videoController.stopRecording()
                         audioPlayer.stop()
@@ -488,17 +488,15 @@ fun PlaySessionScreen(
                             text = "Play: ${game.label}",
                             leadingIcon = Icons.Rounded.PlayArrow,
                             onClick = {
-                                tts.stop()
-                                stage = PlaySessionStage.GAME
+                                levelVoice.play(level.level) {
+                                    stage = PlaySessionStage.GAME
+                                }
                             }
                         )
                         FutureYouSecondaryButton(
                             text = if (isBotSpeaking) "Speaking instructions…" else "Hear instructions",
                             leadingIcon = Icons.Rounded.VolumeUp,
-                            onClick = {
-                                val text = "${game.label}. ${level.guide.confidence}. ${level.guide.steps.joinToString(". ")}"
-                                tts.speak(text)
-                            },
+                            onClick = { levelVoice.play(level.level) },
                             height = 44.dp
                         )
                     }

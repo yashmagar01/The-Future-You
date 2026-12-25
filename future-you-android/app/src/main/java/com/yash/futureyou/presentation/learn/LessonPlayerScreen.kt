@@ -133,6 +133,7 @@ fun LessonPlayerScreen(
     var index by remember(lesson.id) { mutableIntStateOf(0) }
     var direction by remember(lesson.id) { mutableIntStateOf(1) }
     var completedNow by remember(lesson.id) { mutableStateOf(false) }
+    var showRestartConfirm by remember(lesson.id) { mutableStateOf(false) }
 
     LaunchedEffect(lesson.id, savedProgress?.currentCardIndex, savedProgress?.done) {
         if (!initialized && savedProgress != null) {
@@ -372,7 +373,7 @@ fun LessonPlayerScreen(
         AlertDialog(
             onDismissRequest = { showRestartConfirm = false },
             title = { Text("Restart this lesson?") },
-            text = { Text("You'll go back to Card 1 of $totalCards. Completed lessons will stay marked as done.") },
+            text = { Text("You'll go back to Card 1 of $totalSteps. Completed lessons will stay marked as done.") },
             confirmButton = {
                 TextButton(
                     onClick = {

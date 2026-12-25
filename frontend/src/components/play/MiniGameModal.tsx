@@ -46,6 +46,7 @@ import {
   type VoiceMeterState,
 } from '@/lib/playScoring';
 import { cn } from '@/lib/utils';
+import { playMascotLevelVoice, stopMascotLevelVoice } from '@/lib/mascotVoice';
 
 interface MiniGameModalProps {
   level: PlayLevel | null;
@@ -61,6 +62,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
   const { user } = useAuth();
 
   const [stage, setStage] = useState<Stage>('intro');
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [mechanicScore, setMechanicScore] = useState<number | null>(null);
 
   const [recPhase, setRecPhase] = useState<RecPhase>('idle');
@@ -119,6 +121,8 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
   }, []);
 
   const cleanupMedia = useCallback(() => {
+    stopMascotLevelVoice();
+    setIsSpeaking(false);
     clearTimer();
     stopVoiceMeter();
     try {
@@ -134,6 +138,8 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
 
   // Reset everything whenever a new level opens.
   useEffect(() => {
+    stopMascotLevelVoice();
+    setIsSpeaking(false);
     if (!open) {
       cleanupMedia();
       return;
@@ -450,7 +456,7 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
       <DialogContent className="sm:max-w-lg max-h-[92vh] overflow-y-auto">
         <DialogHeader className="text-center sm:text-center">
           <div className="mx-auto flex items-center justify-center gap-3">
-            <MascotBot size={64} state={stage === 'game' ? 'calm' : 'hello'} />
+            <MascotBot size={80} state={isSpeaking ? 'speaking' : stage === 'game' ? 'calm' : 'hello'} />
             <div className="text-left">
               <DialogTitle className="text-lg leading-tight">
                 {stage === 'intro' ? `Level ${level.level}: ${level.title}` : game.label}
@@ -509,7 +515,14 @@ export function MiniGameModal({ level, open, onClose }: MiniGameModalProps) {
             <div className="flex flex-col gap-2">
               <Button
                 className="w-full bg-emerald-500 hover:bg-emerald-400 text-white font-bold"
-                onClick={() => {
+                onClick={async () => {
+                  // Play this level's Saarthi clip while the mascot speaks.
+                  setIsSpeaking(true);
+                  try {
+                    await playMascotLevelVoice(level.level);
+                  } finally {
+                    if (mountedRef.current) setIsSpeaking(false);
+                  }
                   setStage('game');
                 }}
               >

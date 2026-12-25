@@ -31,6 +31,8 @@ backend/local-processor/models/
 *.wav
 *.mp3
 *.m4a
+# Saarthi mascot level voice clips (canonical per-level audio assets)
+!frontend/public/audio/levels/*.mp3
 
 # Cypress
 cypress/videos

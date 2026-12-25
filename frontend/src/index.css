@@ -420,12 +420,21 @@
 #mascot #arm-r {
   transform-box: view-box;
 }
-#mascot #arm-l { transform-origin: 140px 262px; }
-#mascot #arm-r { transform-origin: 260px 262px; }
+#mascot #arm-l { transform-origin: 134px 268px; }
+#mascot #arm-r { transform-origin: 266px 268px; }
 
 /* hello: left arm bounces, right arm waves */
 #mascot.state-hello #arm-l { animation: mascotBounce 1.6s ease-in-out infinite; }
 #mascot.state-hello #arm-r { animation: mascotWaveHello 1.6s ease-in-out infinite; }
+/* speaking: mouth talks, body bobs, both arms gesture gently at the sides */
+#mascot.state-speaking #mouth {
+  animation: mascotTalk 0.28s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+#mascot.state-speaking #bot { animation: mascotTalkBob 0.56s ease-in-out infinite; }
+#mascot.state-speaking #arm-l { animation: mascotTalkLeft 0.56s ease-in-out infinite; }
+#mascot.state-speaking #arm-r { animation: mascotTalkRight 0.56s ease-in-out infinite; }
 /* listening: both arms reach slightly outward */
 #mascot.state-listening #arm-l { animation: mascotReachLeft 2.2s ease-in-out infinite; }
 #mascot.state-listening #arm-r { animation: mascotReachRight 2.2s ease-in-out infinite; }
@@ -456,53 +465,69 @@
   92% { transform: scaleY(0.1); }
   96% { transform: scaleY(1); }
 }
+@keyframes mascotTalk {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1.2); }
+}
+@keyframes mascotTalkBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes mascotTalkLeft {
+  0%, 100% { transform: rotate(6deg); }
+  50% { transform: rotate(15deg); }
+}
+@keyframes mascotTalkRight {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(-15deg); }
+}
 @keyframes mascotBounce {
-  0%, 100% { transform: rotate(8 140 262); }
-  50% { transform: rotate(24 140 262); }
+  0%, 100% { transform: rotate(6deg); }
+  50% { transform: rotate(16deg); }
 }
 @keyframes mascotWaveHello {
-  0%, 100% { transform: rotate(-140 260 262); }
-  50% { transform: rotate(-200 260 262); }
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(-16deg); }
 }
 @keyframes mascotReachLeft {
-  0%, 100% { transform: rotate(6 140 262); }
-  50% { transform: rotate(28 140 262); }
+  0%, 100% { transform: rotate(8deg); }
+  50% { transform: rotate(22deg); }
 }
 @keyframes mascotReachRight {
-  0%, 100% { transform: rotate(-6 260 262); }
-  50% { transform: rotate(-28 260 262); }
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(-22deg); }
 }
 @keyframes mascotTapLeft {
-  0%, 100% { transform: rotate(20 140 262); }
-  50% { transform: rotate(45 140 262); }
+  0%, 100% { transform: rotate(14deg); }
+  50% { transform: rotate(26deg); }
 }
 @keyframes mascotTapRight {
-  0%, 100% { transform: rotate(-20 260 262); }
-  50% { transform: rotate(-45 260 262); }
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(-26deg); }
 }
 @keyframes mascotSwayLeft {
-  0%, 100% { transform: rotate(8 140 262); }
-  50% { transform: rotate(14 140 262); }
+  0%, 100% { transform: rotate(6deg); }
+  50% { transform: rotate(12deg); }
 }
 @keyframes mascotSwayRight {
-  0%, 100% { transform: rotate(-8 260 262); }
-  50% { transform: rotate(-14 260 262); }
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(-12deg); }
 }
 @keyframes mascotHopLeft {
-  0%, 100% { transform: rotate(26 140 262); }
-  50% { transform: rotate(46 140 262); }
+  0%, 100% { transform: rotate(18deg); }
+  50% { transform: rotate(32deg); }
 }
 @keyframes mascotHopRight {
-  0%, 100% { transform: rotate(-26 260 262); }
-  50% { transform: rotate(-46 260 262); }
+  0%, 100% { transform: rotate(-18deg); }
+  50% { transform: rotate(-32deg); }
 }
 @keyframes mascotRaiseLeft {
-  0%, 100% { transform: rotate(140 140 262); }
-  50% { transform: rotate(170 140 262); }
+  0%, 100% { transform: rotate(10deg); }
+  50% { transform: rotate(26deg); }
 }
 @keyframes mascotRaiseRight {
-  0%, 100% { transform: rotate(-140 260 262); }
-  50% { transform: rotate(-170 260 262); }
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(-26deg); }
 }
 @keyframes mascotCelebrate {
   0%, 100% { transform: scale(1); }
@@ -520,6 +545,10 @@
   #mascot #arm-l,
   #mascot #arm-r,
   #mascot.state-hello #arm-r,
+  #mascot.state-speaking #mouth,
+  #mascot.state-speaking #bot,
+  #mascot.state-speaking #arm-l,
+  #mascot.state-speaking #arm-r,
   #mascot.state-celebrate #bot,
   #mascot.state-calm #bot {
     animation: none;

@@ -312,7 +312,7 @@ fun AuthScreen(
                             trailingIcon = {
                                 IconButton(onClick = { showPassword = !showPassword }) {
                                     Icon(
-                                        imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        imageVector = if (showPassword) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                                         contentDescription = if (showPassword) "Hide password" else "Show password",
                                         tint = if (showPassword) MaterialTheme.colorScheme.primary else palette.mutedText
                                     )

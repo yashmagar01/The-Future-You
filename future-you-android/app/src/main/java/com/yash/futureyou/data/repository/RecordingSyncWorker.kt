@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.yash.futureyou.domain.model.Recording
 import com.yash.futureyou.domain.model.SyncStatus
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -24,6 +25,7 @@ import javax.inject.Singleton
 
 interface RecordingSyncScheduler {
     fun scheduleUpload(recordingId: String)
+    fun cancelSync(recordingId: String) {}
 }
 
 @Singleton
@@ -39,6 +41,11 @@ class WorkManagerRecordingSyncScheduler @Inject constructor(
             ExistingWorkPolicy.KEEP,
             request
         )
+    }
+
+    override fun cancelSync(recordingId: String) {
+        if (recordingId.isBlank()) return
+        WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(recordingId))
     }
 
     companion object {
@@ -89,25 +96,75 @@ class RecordingSyncWorker(
         val result = runCatching {
             syncRepository.uploadAndSync(recordingId)
         }.getOrElse {
-            return Result.retry()
+            return if (runAttemptCount < MAX_WORKER_RETRIES) Result.retry() else Result.failure()
         } ?: return Result.success()
 
-        return when (result.syncStatus) {
-            SyncStatus.COMPLETED, SyncStatus.FAILED -> Result.success()
-            SyncStatus.AUTH_REQUIRED -> Result.failure()
-            SyncStatus.UPLOAD_FAILED -> {
-                val audioFile = File(result.audioPath)
-                if (!audioFile.exists() || audioFile.length() <= 0L) {
-                    Result.failure()
-                } else {
-                    Result.retry()
-                }
-            }
-            else -> Result.retry()
+        val mediaFile = File(result.localMediaPath)
+        val fileExists = mediaFile.exists()
+        val fileSize = if (fileExists) mediaFile.length() else 0L
+
+        if (result.syncStatus == SyncStatus.UPLOAD_FAILED && (!fileExists || fileSize <= 0L)) {
+            syncRepository.markPermanentFailure(
+                recordingId = recordingId,
+                errorCode = "LOCAL_FILE_MISSING",
+                errorMessage = "Captured media file is missing on device."
+            )
+            return Result.success()
         }
+
+        return classifyWorkerResult(
+            recording = result,
+            runAttemptCount = runAttemptCount,
+            fileExists = fileExists,
+            fileSizeBytes = fileSize
+        )
     }
 
     companion object {
         const val KEY_RECORDING_ID = "recording_id"
+        const val MAX_WORKER_RETRIES = 5
+        const val MAX_POLL_WORKER_RETRIES = 24
+
+        fun classifyWorkerResult(
+            recording: Recording,
+            runAttemptCount: Int,
+            fileExists: Boolean,
+            fileSizeBytes: Long
+        ): Result {
+            return when (recording.syncStatus) {
+                SyncStatus.COMPLETED,
+                SyncStatus.FAILED,
+                SyncStatus.PERMANENT_FAILURE -> Result.success()
+
+                SyncStatus.AUTH_REQUIRED -> Result.failure()
+
+                SyncStatus.WAITING_FOR_NETWORK -> Result.retry()
+
+                SyncStatus.UPLOADED,
+                SyncStatus.PROCESSING -> {
+                    if (runAttemptCount < MAX_POLL_WORKER_RETRIES) {
+                        Result.retry()
+                    } else {
+                        Result.failure()
+                    }
+                }
+
+                SyncStatus.UPLOAD_FAILED -> {
+                    if (fileExists && fileSizeBytes > 0L && runAttemptCount < MAX_WORKER_RETRIES) {
+                        Result.retry()
+                    } else {
+                        Result.failure()
+                    }
+                }
+
+                else -> {
+                    if (runAttemptCount < MAX_WORKER_RETRIES) {
+                        Result.retry()
+                    } else {
+                        Result.failure()
+                    }
+                }
+            }
+        }
     }
 }

@@ -1,5 +1,8 @@
 // Authentication and per-user isolation tests for server.js.
 // The Supabase client is mocked; no real project, users or rows are touched.
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Dummy credentials so server.js can create its (immediately replaced) client.
@@ -10,7 +13,29 @@ process.env.ENABLE_QUEUE = 'false';
 
 // Imported after the env is set so the server never loads real credentials.
 const { default: serverModule } = await import('../server.js');
-const { app, setSupabaseClient, clearAuthCacheForTest, getAuthCacheKeysForTest, setAuthCacheTtlMsForTest } = serverModule;
+const {
+  app,
+  setSupabaseClient,
+  clearAuthCacheForTest,
+  getAuthCacheKeysForTest,
+  setAuthCacheTtlMsForTest,
+  parseLastJsonObject,
+  analyzeTextSentiment,
+  assembleUserContext,
+  buildCompanionPrompt,
+  buildRecordingAnalysisPayload,
+} = serverModule;
+
+const VALID_MP4_BYTES = new Uint8Array([
+  0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70,
+  0x6d, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00, 0x00,
+  ...new Array(48).fill(0x07),
+]);
+const VALID_WEBM_BYTES = new Uint8Array([
+  0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81,
+  ...new Array(40).fill(0x01),
+]);
+const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 
 const TOKENS = {
   'token-a': { id: 'user-a', email: 'a@example.test' },
@@ -44,7 +69,13 @@ function seed() {
   };
 }
 
-let mockDbFlags = { failNextPlayScoreInsert: false, failNextRpc: false, rpcMissing: false };
+let mockDbFlags = {
+  failNextPlayScoreInsert: false,
+  failNextRpc: false,
+  rpcMissing: false,
+  failNextRecordingInsert: false,
+  simulateRecordingUniqueViolation: false,
+};
 
 let db = seed();
 let mock;
@@ -64,9 +95,46 @@ function createMockSupabase() {
     },
     storage: {
       from: (bucket) => ({
-        upload: async (storagePath, buffer, options) => {
-          db.storageUploads.push({ bucket, storagePath, bytes: buffer.length, contentType: options?.contentType });
+        upload: async (storagePath, body, options) => {
+          let byteCount = 0;
+          if (body && typeof body.on === 'function') {
+            const chunks = [];
+            await new Promise((resolve, reject) => {
+              body.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+              body.on('end', resolve);
+              body.on('error', reject);
+            });
+            byteCount = Buffer.concat(chunks).length;
+          } else {
+            byteCount = body?.length || 0;
+          }
+          db.storageUploads.push({
+            bucket,
+            storagePath,
+            bytes: byteCount,
+            contentType: options?.contentType,
+            duplex: options?.duplex,
+          });
           return { data: { path: storagePath }, error: null };
+        },
+        createSignedUploadUrl: async (storagePath) => ({
+          data: {
+            signedUrl: `https://storage.test/upload/sign/recordings/${storagePath}?token=mock-token`,
+            token: 'mock-token',
+            path: storagePath,
+          },
+          error: null,
+        }),
+        createSignedUrl: async (storagePath, expiresIn) => ({
+          data: {
+            signedUrl: `https://storage.test/object/sign/recordings/${storagePath}?exp=${expiresIn}`,
+          },
+          error: null,
+        }),
+        remove: async (paths) => {
+          db.storageRemoved = db.storageRemoved || [];
+          db.storageRemoved.push(...paths);
+          return { data: paths, error: null };
         },
       }),
     },
@@ -280,12 +348,29 @@ function execute(table, q, filters) {
 
   if (q._op === 'insert' || q._op === 'upsert') {
     const nowIso = new Date().toISOString();
+    const generatedId = table === 'recordings' ? crypto.randomUUID() : `${table}-${rows.length + 1}`;
     let row = {
-      id: q._payload.id || `${table}-${rows.length + 1}`,
+      id: q._payload.id || generatedId,
       created_at: q._payload.created_at || nowIso,
       updated_at: q._payload.updated_at || nowIso,
       ...q._payload,
     };
+    if (table === 'recordings' && q._op === 'insert') {
+      if (mockDbFlags.failNextRecordingInsert) {
+        mockDbFlags.failNextRecordingInsert = false;
+        return { data: null, error: { code: 'XX000', message: 'simulated recordings insert failure' } };
+      }
+      if (mockDbFlags.simulateRecordingUniqueViolation) {
+        mockDbFlags.simulateRecordingUniqueViolation = false;
+        return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint idx_recordings_user_client_id' } };
+      }
+      if (row.client_recording_id) {
+        const dup = rows.find((r) => r.user_id === row.user_id && r.client_recording_id === row.client_recording_id);
+        if (dup) {
+          return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint idx_recordings_user_client_id' } };
+        }
+      }
+    }
     if (table === 'play_scores' && q._op === 'insert' && mockDbFlags.failNextPlayScoreInsert) {
       mockDbFlags.failNextPlayScoreInsert = false;
       return { data: null, error: { code: 'XX000', message: 'simulated play_scores insert failure' } };
@@ -313,10 +398,11 @@ function execute(table, q, filters) {
 
   if (q._op === 'update') {
     if (matched.length === 0) {
+      if (q._maybe) return { data: null, error: null };
       return { data: null, error: { code: 'PGRST116', message: 'no rows updated' } };
     }
     matched.forEach((r) => Object.assign(r, q._payload));
-    return { data: q._single ? matched[0] : matched, error: null };
+    return { data: (q._single || q._maybe) ? matched[0] : matched, error: null };
   }
 
   if (q._op === 'delete') {
@@ -395,6 +481,11 @@ afterAll(async () => {
 
 beforeEach(() => {
   db = seed();
+  mockDbFlags.failNextPlayScoreInsert = false;
+  mockDbFlags.failNextRpc = false;
+  mockDbFlags.rpcMissing = false;
+  mockDbFlags.failNextRecordingInsert = false;
+  mockDbFlags.simulateRecordingUniqueViolation = false;
   setSupabaseClient(mock);
 });
 
@@ -1066,7 +1157,7 @@ describe('mobile recording upload and analysis synchronization', () => {
 
   it('uploads audio to private storage, creates uploaded job, enforces ownership, and exposes honest unavailableMetrics', async () => {
     const form = new FormData();
-    form.append('audio', new Blob([new Uint8Array(64).fill(7)], { type: 'audio/mp4' }), 'reflection.m4a');
+    form.append('audio', new Blob([VALID_MP4_BYTES], { type: 'audio/mp4' }), 'reflection.m4a');
     form.append('prompt', 'Explain a project you are proud of');
     form.append('promptCategory', 'career');
     form.append('durationSeconds', '25');
@@ -1079,10 +1170,14 @@ describe('mobile recording upload and analysis synchronization', () => {
     });
     expect(uploadRes.status).toBe(201);
     const uploadJson = await uploadRes.json();
+    expect(uploadJson.duplicate).toBe(false);
+    expect(uploadJson.processingState).toBe('queued');
     expect(uploadJson.recording.status).toBe('uploaded');
     expect(uploadJson.recording.storagePath.startsWith('user-a/')).toBe(true);
     expect(db.storageUploads).toHaveLength(1);
     expect(db.storageUploads[0].bucket).toBe('recordings');
+    expect(db.storageUploads[0].bytes).toBe(VALID_MP4_BYTES.length);
+    expect(db.recordings[0].metadata.source).toBe('api');
 
     const recId = uploadJson.recording.id;
 
@@ -1116,6 +1211,8 @@ describe('mobile recording upload and analysis synchronization', () => {
     const ownerRes = await request(`/api/recordings/${recId}`, { token: 'token-a' });
     expect(ownerRes.status).toBe(200);
     expect(ownerRes.json.status).toBe('completed');
+    expect(ownerRes.json.processingState).toBe('completed');
+    expect(ownerRes.json.playbackUrl).toContain('https://storage.test/object/sign/recordings/');
     expect(ownerRes.json.analysis.overallScore).toBe(81);
     expect(ownerRes.json.analysis.confidenceScore).toBeNull();
     expect(ownerRes.json.analysis.toneScore).toBeNull();
@@ -1123,31 +1220,43 @@ describe('mobile recording upload and analysis synchronization', () => {
   });
 
   it('exposes additive error on failed recordings and null error on non-failed recordings', async () => {
+    const idFailReason = '11111111-1111-4111-8111-111111111111';
+    const idFailExplicit = '22222222-2222-4222-8222-222222222222';
+    const idHealthy = '33333333-3333-4333-8333-333333333333';
+
     db.recordings.push(
       {
-        id: 'rec-fail-reason',
+        id: idFailReason,
         user_id: 'user-a',
         title: 'Failed via worker',
+        video_url: 'user-a/fail-1.mp4',
         status: 'failed',
+        failure_code: 'WORKER_EXITED',
+        processing_attempts: 1,
+        max_processing_attempts: 3,
         duration_seconds: 12,
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:01:00Z',
         metadata: { source: 'android', failure_reason: 'Analysis worker exited with code 2.' },
       },
       {
-        id: 'rec-fail-meta-error',
+        id: idFailExplicit,
         user_id: 'user-a',
         title: 'Failed via explicit error',
+        video_url: 'user-a/fail-2.mp4',
+        source_deleted_at: '2026-01-05T00:00:00Z',
         status: 'failed',
+        failure_code: 'NO_SPEECH_DETECTED',
         duration_seconds: 8,
         created_at: '2026-01-02T00:00:00Z',
         updated_at: '2026-01-02T00:01:00Z',
         metadata: { error: 'No speech detected', failure_reason: 'Fallback reason' },
       },
       {
-        id: 'rec-ok',
+        id: idHealthy,
         user_id: 'user-a',
         title: 'Healthy row',
+        video_url: 'user-a/ok.mp4',
         status: 'uploaded',
         duration_seconds: 15,
         created_at: '2026-01-03T00:00:00Z',
@@ -1156,24 +1265,255 @@ describe('mobile recording upload and analysis synchronization', () => {
       }
     );
 
-    const detailFail = await request('/api/recordings/rec-fail-reason', { token: 'token-a' });
+    const invalidUuid = await request('/api/recordings/not-a-uuid', { token: 'token-a' });
+    expect(invalidUuid.status).toBe(400);
+    expect(invalidUuid.json.code).toBe('INVALID_RECORDING_ID');
+
+    const detailFail = await request(`/api/recordings/${idFailReason}`, { token: 'token-a' });
     expect(detailFail.status).toBe(200);
     expect(detailFail.json.error).toBe('Analysis worker exited with code 2.');
+    expect(detailFail.json.processingState).toBe('retryable_failure');
+    expect(detailFail.json.retryable).toBe(true);
+    expect(detailFail.json.errorCode).toBe('WORKER_EXITED');
 
-    const detailExplicit = await request('/api/recordings/rec-fail-meta-error', { token: 'token-a' });
+    const detailExplicit = await request(`/api/recordings/${idFailExplicit}`, { token: 'token-a' });
     expect(detailExplicit.status).toBe(200);
     expect(detailExplicit.json.error).toBe('No speech detected');
+    expect(detailExplicit.json.processingState).toBe('permanent_failure');
+    expect(detailExplicit.json.retryable).toBe(false);
+    expect(detailExplicit.json.playbackUrl).toBeNull();
 
-    const detailOk = await request('/api/recordings/rec-ok', { token: 'token-a' });
+    const detailOk = await request(`/api/recordings/${idHealthy}`, { token: 'token-a' });
     expect(detailOk.status).toBe(200);
     expect(detailOk.json.error).toBeNull();
+    expect(detailOk.json.processingState).toBe('queued');
 
     const listRes = await request('/api/recordings', { token: 'token-a' });
     expect(listRes.status).toBe(200);
     const byId = Object.fromEntries(listRes.json.recordings.map((r) => [r.id, r]));
-    expect(byId['rec-fail-reason'].error).toBe('Analysis worker exited with code 2.');
-    expect(byId['rec-fail-meta-error'].error).toBe('No speech detected');
-    expect(byId['rec-ok'].error).toBeNull();
+    expect(byId[idFailReason].error).toBe('Analysis worker exited with code 2.');
+    expect(byId[idFailExplicit].error).toBe('No speech detected');
+    expect(byId[idHealthy].error).toBeNull();
+  });
+
+  it('supports media/video fields, enforces magic-byte/idempotency/orphan cleanup, and cleans temp files', async () => {
+    const beforeFiles = fs.existsSync(UPLOADS_DIR) ? fs.readdirSync(UPLOADS_DIR).length : 0;
+
+    // Fake bytes pretending to be MP4 must be rejected with 415
+    const fakeForm = new FormData();
+    fakeForm.append('video', new Blob([new Uint8Array(64).fill(7)], { type: 'video/mp4' }), 'fake.mp4');
+    const fakeRes = await fetch(`${baseUrl}/api/recordings/upload`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token-a' },
+      body: fakeForm,
+    });
+    expect(fakeRes.status).toBe(415);
+    expect((await fakeRes.json()).code).toBe('INVALID_MEDIA_SIGNATURE');
+    expect(db.storageUploads).toHaveLength(0);
+
+    // Unknown extension must NOT be silently renamed to .m4a
+    const badExtForm = new FormData();
+    badExtForm.append('media', new Blob([VALID_WEBM_BYTES], { type: 'video/webm' }), 'clip.exe');
+    const badExtRes = await fetch(`${baseUrl}/api/recordings/upload`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token-a' },
+      body: badExtForm,
+    });
+    expect(badExtRes.status).toBe(415);
+    expect((await badExtRes.json()).code).toBe('UNSUPPORTED_MEDIA_TYPE');
+
+    // Valid video upload using multipart field 'media' and explicit source='web'
+    const mediaForm = new FormData();
+    mediaForm.append('media', new Blob([VALID_WEBM_BYTES], { type: 'video/webm' }), 'pitch.webm');
+    mediaForm.append('clientRecordingId', 'web-clip-1');
+    mediaForm.append('source', 'web');
+    const okRes = await fetch(`${baseUrl}/api/recordings/upload`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token-a' },
+      body: mediaForm,
+    });
+    expect(okRes.status).toBe(201);
+    const okJson = await okRes.json();
+    expect(okJson.recording.clientRecordingId).toBe('web-clip-1');
+    expect(db.recordings[0].metadata.source).toBe('web');
+
+    // Duplicate clientRecordingId returns 200 without re-uploading to Storage
+    const dupForm = new FormData();
+    dupForm.append('media', new Blob([VALID_WEBM_BYTES], { type: 'video/webm' }), 'pitch.webm');
+    dupForm.append('clientRecordingId', 'web-clip-1');
+    const dupRes = await fetch(`${baseUrl}/api/recordings/upload`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token-a' },
+      body: dupForm,
+    });
+    expect(dupRes.status).toBe(200);
+    const dupJson = await dupRes.json();
+    expect(dupJson.duplicate).toBe(true);
+    expect(dupJson.recording.id).toBe(okJson.recording.id);
+    expect(db.storageUploads).toHaveLength(1);
+
+    // Failed DB insert cleans up the orphaned Storage object
+    mockDbFlags.failNextRecordingInsert = true;
+    const orphanForm = new FormData();
+    orphanForm.append('video', new Blob([VALID_MP4_BYTES], { type: 'video/mp4' }), 'orphan.mp4');
+    const orphanRes = await fetch(`${baseUrl}/api/recordings/upload`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token-a' },
+      body: orphanForm,
+    });
+    expect(orphanRes.status).toBe(500);
+    expect(db.storageRemoved).toHaveLength(1);
+
+    const afterFiles = fs.existsSync(UPLOADS_DIR) ? fs.readdirSync(UPLOADS_DIR).length : 0;
+    expect(afterFiles).toBe(beforeFiles);
+  });
+
+  it('supports direct signed upload prepare & complete with header verification and idempotency', async () => {
+    const prep = await request('/api/recordings/upload/prepare', {
+      method: 'POST',
+      token: 'token-a',
+      body: {
+        fileName: 'session.webm',
+        mimeType: 'video/webm',
+        fileSizeBytes: VALID_WEBM_BYTES.length,
+        durationSeconds: 30,
+        clientRecordingId: 'prep-1',
+        source: 'android',
+      },
+    });
+    expect(prep.status).toBe(201);
+    expect(prep.json.duplicate).toBe(false);
+    expect(prep.json.processingState).toBe('awaiting_upload');
+    expect(prep.json.upload.method).toBe('PUT');
+    expect(prep.json.upload.signedUrl).toContain('mock-token');
+    const recId = prep.json.recording.id;
+
+    // Invalid UUID rejected on /complete
+    const badId = await request('/api/recordings/bad-id/complete', { method: 'POST', token: 'token-a' });
+    expect(badId.status).toBe(400);
+    expect(badId.json.code).toBe('INVALID_RECORDING_ID');
+
+    // Cross-user /complete denied
+    const cross = await request(`/api/recordings/${recId}/complete`, { method: 'POST', token: 'token-b' });
+    expect(cross.status).toBe(404);
+
+    // Invalid uploaded signature triggers cleanup and 415
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      if (String(url).startsWith('https://storage.test/')) {
+        return new Response(new Uint8Array(32).fill(0x55), {
+          status: 206,
+          headers: { 'content-range': 'bytes 0-31/32' },
+        });
+      }
+      return originalFetch(url, init);
+    };
+    try {
+      const badSig = await request(`/api/recordings/${recId}/complete`, { method: 'POST', token: 'token-a' });
+      expect(badSig.status).toBe(415);
+      expect(badSig.json.code).toBe('INVALID_MEDIA_SIGNATURE');
+      expect(db.storageRemoved).toHaveLength(1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // Valid WebM header transitions pending_upload -> uploaded
+    globalThis.fetch = async (url, init) => {
+      if (String(url).startsWith('https://storage.test/')) {
+        return new Response(VALID_WEBM_BYTES.subarray(0, 32), {
+          status: 206,
+          headers: { 'content-range': `bytes 0-31/${VALID_WEBM_BYTES.length}` },
+        });
+      }
+      return originalFetch(url, init);
+    };
+    try {
+      const done = await request(`/api/recordings/${recId}/complete`, { method: 'POST', token: 'token-a' });
+      expect(done.status).toBe(200);
+      expect(done.json.duplicate).toBe(false);
+      expect(done.json.recording.status).toBe('uploaded');
+      expect(done.json.processingState).toBe('queued');
+
+      // Repeating /complete is idempotent
+      const repeat = await request(`/api/recordings/${recId}/complete`, { method: 'POST', token: 'token-a' });
+      expect(repeat.status).toBe(200);
+      expect(repeat.json.duplicate).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('handles v3 payload pass-through, chunked text_sentiment, object feedback context, and noisy worker JSON', async () => {
+    expect(parseLastJsonObject('MediaPipe INFO\n{"ok":true,"value":42}\n')).toEqual({ ok: true, value: 42 });
+
+    const seenOpts = [];
+    const mockClassifier = async (text, opts) => {
+      seenOpts.push(opts);
+      return text.includes('calm')
+        ? [{ label: 'neutral', score: 0.8 }, { label: 'joy', score: 0.2 }]
+        : [{ label: 'anger', score: 0.9 }, { label: 'neutral', score: 0.1 }];
+    };
+    const longTranscript = `${'calm '.repeat(350)}${'upset '.repeat(100)}`;
+    const sentiment = await analyzeTextSentiment(longTranscript, mockClassifier);
+    expect(sentiment.chunkCount).toBeGreaterThanOrEqual(2);
+    expect(sentiment.source).toBe('text_sentiment');
+    expect(seenOpts.every((o) => o && o.topk === null)).toBe(true);
+    expect(sentiment.toneScore).toBeGreaterThan(0);
+    expect(sentiment.toneScore).toBeLessThan(70);
+
+    // Pure anger scores near 10 (no legacy [50..100] floor)
+    const angry = await analyzeTextSentiment('terrible upset', mockClassifier);
+    expect(angry.toneScore).toBeLessThan(25);
+
+    // assembleUserContext supports 1:1 object feedback and buildCompanionPrompt avoids "null/100"
+    db.recordings.push({
+      id: '44444444-4444-4444-8444-444444444444',
+      user_id: 'user-a',
+      created_at: '2026-02-01T00:00:00Z',
+      feedback: {
+        overall_score: 78,
+        clarity_score: 80,
+        pace_score: null,
+        tone_score: null,
+        confidence_score: 75,
+        strengths: ['Steady delivery'],
+        improvements: ['Add pauses'],
+      },
+    });
+    const ctx = await assembleUserContext('user-a');
+    expect(ctx.recentScores?.overall).toBe(78);
+    const prompt = buildCompanionPrompt(ctx, null);
+    expect(prompt).not.toContain('null/100');
+    expect(prompt).toContain('not measured');
+
+    const legacyPayload = buildRecordingAnalysisPayload(
+      { id: 'r1' },
+      { overall_score: 70, key_insights: { transcript: 'hi' } }
+    );
+    expect(legacyPayload.analysisVersion).toBeNull();
+    expect(legacyPayload.metrics).toBeNull();
+    expect(legacyPayload.fusion).toBeNull();
+
+    const v3Payload = buildRecordingAnalysisPayload(
+      { id: 'r2', analysis_version: '3.0' },
+      {
+        overall_score: 82,
+        key_insights: {
+          metrics: { pitch_cv: 0.14 },
+          units: { pitch_cv: 'ratio' },
+          unavailable_reasons: { posture: 'audio_only' },
+          audio: { snr_db: 18 },
+          speech: { wpm: 140 },
+          video: null,
+          language: { filler_rate: 0.02 },
+          fusion: { incongruence_index: 0.05 },
+        },
+      }
+    );
+    expect(v3Payload.analysisVersion).toBe('3.0');
+    expect(v3Payload.metrics).toEqual({ pitch_cv: 0.14 });
+    expect(v3Payload.unavailableReasons).toEqual({ posture: 'audio_only' });
+    expect(v3Payload.fusion).toEqual({ incongruence_index: 0.05 });
   });
 
   it('keeps /api/chat SSE default for web while returning JSON when stream=false', async () => {

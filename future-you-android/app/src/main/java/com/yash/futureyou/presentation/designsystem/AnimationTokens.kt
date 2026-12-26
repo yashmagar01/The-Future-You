@@ -7,8 +7,15 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 
 object MotionTokens {
     const val pressDurationMs = 120
@@ -46,13 +53,29 @@ object MotionTokens {
 }
 
 /**
- * Respects Android's animator duration scale (Accessibility -> Remove animations).
+ * Respects Android's animator duration scale (Accessibility -> Remove animations) and refreshes
+ * whenever the host lifecycle resumes so toggling system settings applies immediately.
  */
 @Composable
 fun rememberAnimationsEnabled(): Boolean {
     val inPreview = LocalInspectionMode.current
-    return remember(inPreview) {
-        if (inPreview) true
-        else runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+    if (inPreview) return true
+    // lifecycle-runtime-compose is pinned to 2.7.0 in app/build.gradle.kts, where
+    // androidx.lifecycle.compose.LocalLifecycleOwner does not yet exist (added in 2.8.0).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var animationsEnabled by remember {
+        mutableStateOf(runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true))
     }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                animationsEnabled = runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+    return animationsEnabled
 }

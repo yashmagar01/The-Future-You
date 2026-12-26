@@ -28,7 +28,7 @@ import com.yash.futureyou.data.local.entity.UserProfile
         PlayUserStateEntity::class,
         PendingPlayScoreEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(DateConverter::class, ListConverter::class)
@@ -184,10 +184,58 @@ abstract class FutureYouDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `userScope` TEXT NOT NULL DEFAULT 'local'")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `publicMediaUri` TEXT")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `publicExportFileName` TEXT")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `mimeType` TEXT NOT NULL DEFAULT 'audio/mp4'")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `fileSizeBytes` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `mediaValidationState` TEXT NOT NULL DEFAULT 'SAVED_PRIVATE'")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `publicExportState` TEXT NOT NULL DEFAULT 'NOT_APPLICABLE'")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `processingState` TEXT NOT NULL DEFAULT 'NOT_SUBMITTED'")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `uploadProgressPercent` INTEGER")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `stutterCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `analysisVersion` TEXT")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `analysisJson` TEXT")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `serverErrorCode` TEXT")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `notifiedAt` INTEGER")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `lastNotifiedEvent` TEXT")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `isVideo` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `videoWidth` INTEGER")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `videoHeight` INTEGER")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `hasAudioTrack` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `hasVideoTrack` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `lastSyncAt` INTEGER")
+
+                db.execSQL(
+                    """
+                    UPDATE `recordings`
+                    SET `syncStatus` = 'COMPLETED',
+                        `processingState` = 'COMPLETED'
+                    WHERE `overallScore` IS NOT NULL
+                      AND `overallScore` > 0
+                      AND `syncStatus` = 'LOCAL_CAPTURED'
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recordings_userScope_createdAt` ON `recordings` (`userScope`, `createdAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recordings_syncStatus_createdAt` ON `recordings` (`syncStatus`, `createdAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recordings_publicExportState` ON `recordings` (`publicExportState`)"
+                )
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
-            MIGRATION_3_4
+            MIGRATION_3_4,
+            MIGRATION_4_5
         )
 
         @Volatile

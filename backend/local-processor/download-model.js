@@ -1,30 +1,24 @@
-// download-model.js - Run once to pre-download the emotion model
-const { pipeline } = require('@xenova/transformers');
-
+// download-model.js - Run once to pre-download the emotion model used by server.js
 async function downloadModel() {
+  const modelId = 'MicahB/emotion_text_classifier';
   console.log('Downloading emotion model... This may take a few minutes.');
-  console.log('Model: Xenova/twitter-roberta-base-emotion-multilabel-latest (~100MB)');
-  
+  console.log(`Model: ${modelId}`);
+
   try {
-    // This will download and cache the model
-    const classifier = await pipeline(
-      'text-classification',
-      'Xenova/twitter-roberta-base-emotion-multilabel-latest',
-      { quantized: true }
-    );
-    
-    // Test it
+    const { pipeline } = await import('@xenova/transformers');
+    const classifier = await pipeline('text-classification', modelId, { quantized: true });
+
     const result = await classifier('Hello, I am happy today!', { topk: null });
-    console.log('\n✅ Model downloaded and working!');
+    console.log('\nModel downloaded and working!');
     console.log('Test result:', result);
     console.log('\nModel cached at: ~/.cache/huggingface/');
-    
   } catch (error) {
-    console.error('\n❌ Failed to download model:', error.message);
+    console.error('\nFailed to download model:', error.message);
     console.log('\nTroubleshooting:');
     console.log('1. Check your internet connection');
     console.log('2. Temporarily disable Windows Firewall/Defender');
     console.log('3. If using VPN, try disconnecting');
+    process.exitCode = 1;
   }
 }
 

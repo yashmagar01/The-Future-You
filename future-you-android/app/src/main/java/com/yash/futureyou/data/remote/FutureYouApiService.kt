@@ -1,5 +1,6 @@
 package com.yash.futureyou.data.remote
 
+import com.google.gson.annotations.SerializedName
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.Response
@@ -40,7 +41,61 @@ data class UploadedRecordingDto(
 
 data class UploadRecordingResponse(
     val recording: UploadedRecordingDto? = null,
-    val error: String? = null
+    val error: String? = null,
+    @SerializedName(value = "errorCode", alternate = ["code"])
+    val errorCode: String? = null,
+    val retryable: Boolean? = null
+)
+
+data class PrepareUploadRequest(
+    val clientRecordingId: String,
+    val fileName: String,
+    val title: String,
+    val prompt: String,
+    val promptCategory: String = "general",
+    val durationSeconds: Int,
+    val mimeType: String = "video/mp4",
+    val fileSizeBytes: Long,
+    val isVideo: Boolean = true,
+    val width: Int? = null,
+    val height: Int? = null,
+    val hasAudioTrack: Boolean = true,
+    val hasVideoTrack: Boolean = true
+)
+
+data class PrepareUploadTargetDto(
+    val signedUrl: String? = null,
+    val token: String? = null,
+    val path: String? = null,
+    val method: String? = null,
+    val contentType: String? = null
+)
+
+data class PrepareUploadResponse(
+    val recording: UploadedRecordingDto? = null,
+    val upload: PrepareUploadTargetDto? = null,
+    val duplicate: Boolean? = null,
+    val error: String? = null,
+    @SerializedName(value = "errorCode", alternate = ["code"])
+    val errorCode: String? = null
+)
+
+data class CompleteUploadRequest(
+    val clientRecordingId: String,
+    val storagePath: String? = null,
+    val fileSizeBytes: Long,
+    val durationSeconds: Int,
+    val mimeType: String = "video/mp4",
+    val checksumSha256: String? = null
+)
+
+data class CompleteUploadResponse(
+    val id: String? = null,
+    val status: String? = null,
+    val processingState: String? = null,
+    val error: String? = null,
+    @SerializedName(value = "errorCode", alternate = ["code"])
+    val errorCode: String? = null
 )
 
 data class RemoteAnalysisDto(
@@ -55,21 +110,43 @@ data class RemoteAnalysisDto(
     val stutterCount: Int = 0,
     val wordsPerMinute: Float = 0f,
     val transcript: String = "",
+    val feedback: String? = null,
     val strengths: List<String> = emptyList(),
     val improvements: List<String> = emptyList(),
     val unavailableMetrics: List<String> = emptyList(),
-    val recordingId: String? = null
+    val recordingId: String? = null,
+    val analysisVersion: String? = null,
+    val units: Map<String, String>? = null,
+    val metrics: Map<String, Any?>? = null,
+    val audio: Map<String, Any?>? = null,
+    val speech: Map<String, Any?>? = null,
+    val video: Map<String, Any?>? = null,
+    val language: Map<String, Any?>? = null,
+    val fusion: Map<String, Any?>? = null,
+    val wordTimestamps: List<Map<String, Any?>>? = null,
+    val timeline: List<Map<String, Any?>>? = null,
+    val pauses: List<Map<String, Any?>>? = null,
+    val unavailableReasons: Map<String, String>? = null,
+    val sentimentLabel: String? = null
 )
 
 data class RemoteRecordingStatusResponse(
     val id: String,
     val title: String? = null,
     val status: String,
+    val processingState: String? = null,
+    val playbackUrl: String? = null,
+    val clientRecordingId: String? = null,
+    val mimeType: String? = null,
+    val fileSizeBytes: Long? = null,
+    val attempts: Int? = null,
+    val retryable: Boolean? = null,
     val durationSeconds: Int = 0,
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val analysis: RemoteAnalysisDto? = null,
-    val error: String? = null
+    val error: String? = null,
+    val errorCode: String? = null
 )
 
 data class RemoteRecordingListResponse(
@@ -170,6 +247,38 @@ interface FutureYouApiService {
         @Part("durationSeconds") durationSeconds: RequestBody,
         @Part("clientRecordingId") clientRecordingId: RequestBody
     ): Response<UploadRecordingResponse>
+
+    @Multipart
+    @POST("/api/recordings/upload")
+    suspend fun uploadMediaRecording(
+        @Header("Authorization") bearerToken: String,
+        @Part media: MultipartBody.Part,
+        @Part("title") title: RequestBody,
+        @Part("prompt") prompt: RequestBody,
+        @Part("promptCategory") promptCategory: RequestBody,
+        @Part("durationSeconds") durationSeconds: RequestBody,
+        @Part("clientRecordingId") clientRecordingId: RequestBody,
+        @Part("mimeType") mimeType: RequestBody? = null,
+        @Part("fileSizeBytes") fileSizeBytes: RequestBody? = null,
+        @Part("isVideo") isVideo: RequestBody? = null,
+        @Part("videoWidth") videoWidth: RequestBody? = null,
+        @Part("videoHeight") videoHeight: RequestBody? = null,
+        @Part("hasAudioTrack") hasAudioTrack: RequestBody? = null,
+        @Part("hasVideoTrack") hasVideoTrack: RequestBody? = null
+    ): Response<UploadRecordingResponse>
+
+    @POST("/api/recordings/upload/prepare")
+    suspend fun prepareVideoUpload(
+        @Header("Authorization") bearerToken: String,
+        @Body request: PrepareUploadRequest
+    ): Response<PrepareUploadResponse>
+
+    @POST("/api/recordings/{id}/complete")
+    suspend fun completeVideoUpload(
+        @Header("Authorization") bearerToken: String,
+        @Path("id") recordingId: String,
+        @Body request: CompleteUploadRequest
+    ): Response<CompleteUploadResponse>
 
     @GET("/api/recordings/{id}")
     suspend fun getRecordingStatus(

@@ -30,9 +30,11 @@ Vitest lives under `frontend/src/**` (`*.test.ts`, `*.test.tsx`), including Lear
 ```bash
 cd backend/local-processor
 pnpm test
+# Python worker + AI v3.0 tests (from repo root):
+python -m pytest backend/local-processor/tests/worker_test.py backend/ai_engine/tests/ -v
 ```
 
-Vitest covers server routes, auth/JWT handling, scoring, and Play payload/XP validation against canonical test vectors.
+Vitest covers server routes, auth/JWT handling, streaming/idempotent uploads, magic-byte validation, scoring v3.0, and Play payload/XP validation against canonical test vectors. Pytest covers `worker_whisper.py` and `backend/ai_engine/` (skipping live `sentence_transformers` embeddings when not installed).
 
 ### Android
 
@@ -42,7 +44,7 @@ cd future-you-android
 # Windows: .\gradlew.bat testDebugUnitTest assembleDebug compileDebugAndroidTestKotlin --console=plain
 ```
 
-Unit tests cover shared-content loading, room migrations, progress merging/sync, auth nonce/session, and Play scoring. `compileDebugAndroidTestKotlin` compiles instrumentation tests; it does not run them on a device.
+Unit tests cover shared-content loading, room migrations (`v1→v5`), MediaStore export & lifecycle, recording capture/preview/save state machine, upload/sync/retry/notification dedup, analysis v3.0 parsing & 10 display states, deep-link validation, progress merging/sync, auth nonce/session, and Play scoring. `compileDebugAndroidTestKotlin` compiles instrumentation tests (including `RoomMigration3To4Test` and `RoomMigration4To5Test`); it does not run them on a device.
 
 On a physical device, target an explicit serial:
 

@@ -5,11 +5,22 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+const { StringDecoder } = require('string_decoder');
 // const fetch = require('node-fetch'); // Native fetch is available in Node 18+
 const cors = require('cors');
 const multer = require('multer');
 const { SCORE_WEIGHTS, computeScores } = require('./scoring');
 const { computeCanonicalLeaderboardXp, validatePlayScorePayload } = require('./playValidation');
+const {
+  DEFAULT_MAX_UPLOAD_BYTES,
+  DEFAULT_MAX_DURATION_SECONDS,
+  validateUploadMetadata,
+  validateUuid,
+  verifyStorageOwnershipPath,
+  validateHeaderBytes,
+  validateFileHeader,
+  deriveProcessingState,
+} = require('./uploadValidation');
 const playScoringConfig = require('../../shared-content/scoring/play-scoring.json');
 
 // Always read this service's own .env, regardless of the directory it is started from.
@@ -60,13 +71,35 @@ const app = express();
 const port = Number(process.env.PORT) || 3001;
 const host = process.env.HOST || '0.0.0.0';
 const enableQueue = String(process.env.ENABLE_QUEUE || '').toLowerCase() === 'true';
-const corsOrigins = (process.env.CORS_ORIGINS || '')
+const isProduction = process.env.NODE_ENV === 'production';
+const rawCorsOrigins = (process.env.CORS_ORIGINS || '')
   .split(',')
   .map(origin => origin.trim())
   .filter(Boolean);
+const corsOrigins = isProduction
+  ? rawCorsOrigins.filter(origin => origin !== '*')
+  : rawCorsOrigins;
+if (isProduction && rawCorsOrigins.includes('*')) {
+  console.warn('[CORS WARNING] Wildcard CORS_ORIGINS=* is ignored in production.');
+}
 
 // Middleware
-app.use(corsOrigins.length > 0 ? cors({ origin: corsOrigins }) : cors());
+if (corsOrigins.length > 0) {
+  app.use(cors({
+    origin: (origin, callback) => {
+      // Allow non-browser clients without an Origin header (mobile apps, curl, server-to-server)
+      if (!origin || corsOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+  }));
+} else if (isProduction) {
+  console.warn('[CORS WARNING] CORS_ORIGINS is unset in production; cross-origin browser requests are disabled.');
+  app.use(cors({ origin: false }));
+} else {
+  app.use(cors());
+}
 app.use(express.json());
 
 // Supabase configuration
@@ -273,7 +306,190 @@ async function verifyWorkerOwnership(recordingId) {
   return Boolean(data);
 }
 
-async function completeRecordingWithOwnership(recordingId, feedbackData) {
+const EMOTION_WEIGHTS = {
+  joy: 1.0,
+  love: 0.9,
+  optimism: 0.8,
+  trust: 0.7,
+  anticipation: 0.6,
+  neutral: 0.5,
+  surprise: 0.5,
+  sadness: 0.3,
+  fear: 0.25,
+  pessimism: 0.2,
+  disgust: 0.15,
+  anger: 0.1,
+};
+
+const MAX_STDOUT_BYTES = 10 * 1024 * 1024; // 10 MiB cap for worker JSON stdout
+
+function chunkTranscript(text, maxChars = 1500) {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+  if (clean.length <= maxChars) return [clean];
+  const chunks = [];
+  let offset = 0;
+  while (offset < clean.length) {
+    let end = Math.min(clean.length, offset + maxChars);
+    if (end < clean.length) {
+      const lastSpace = clean.lastIndexOf(' ', end);
+      if (lastSpace > offset + Math.floor(maxChars * 0.5)) {
+        end = lastSpace;
+      }
+    }
+    const piece = clean.slice(offset, end).trim();
+    if (piece) chunks.push(piece);
+    offset = end;
+  }
+  return chunks;
+}
+
+async function analyzeTextSentiment(transcript, classifierOverride = null) {
+  const chunks = chunkTranscript(transcript, 1500);
+  if (chunks.length === 0) {
+    return {
+      toneScore: null,
+      sentimentLabel: 'Unavailable',
+      detectedEmotions: [],
+      source: 'text_sentiment',
+      modality: 'text',
+      chunkCount: 0,
+    };
+  }
+
+  const emotionClassifier = classifierOverride || (await getEmotionModel());
+  const labelTotals = new Map();
+  let totalChars = 0;
+
+  for (const chunk of chunks) {
+    const rawOutput = await emotionClassifier(chunk, { topk: null });
+    const items = Array.isArray(rawOutput?.[0]) ? rawOutput[0] : rawOutput;
+    if (!Array.isArray(items) || items.length === 0) continue;
+
+    const weight = chunk.length;
+    totalChars += weight;
+    for (const entry of items) {
+      if (!entry || typeof entry.label !== 'string' || !Number.isFinite(Number(entry.score))) {
+        continue;
+      }
+      const label = entry.label.toLowerCase();
+      labelTotals.set(label, (labelTotals.get(label) || 0) + Number(entry.score) * weight);
+    }
+  }
+
+  if (totalChars <= 0 || labelTotals.size === 0) {
+    return {
+      toneScore: null,
+      sentimentLabel: 'Unavailable',
+      detectedEmotions: [],
+      source: 'text_sentiment',
+      modality: 'text',
+      chunkCount: chunks.length,
+    };
+  }
+
+  const averaged = Array.from(labelTotals.entries())
+    .map(([label, sum]) => ({ label, score: sum / totalChars }))
+    .sort((a, b) => b.score - a.score);
+
+  let weightedSum = 0;
+  let totalWeight = 0;
+  const detectedEmotions = [];
+
+  for (const emotion of averaged) {
+    const emotionWeight = EMOTION_WEIGHTS[emotion.label] ?? 0.5;
+    weightedSum += emotion.score * emotionWeight;
+    totalWeight += emotion.score;
+    if (emotion.score > 0.1) {
+      detectedEmotions.push({
+        label: emotion.label,
+        confidence: Math.round(emotion.score * 100),
+      });
+    }
+  }
+
+  // Symmetric [0..100] mapping across weighted emotion polarities (text sentiment, not vocal tone).
+  const toneScore = totalWeight > 0
+    ? Math.max(0, Math.min(100, Math.round((weightedSum / totalWeight) * 100)))
+    : null;
+  const dominant = averaged[0];
+  const sentimentLabel = dominant
+    ? dominant.label.charAt(0).toUpperCase() + dominant.label.slice(1)
+    : 'Unavailable';
+
+  return {
+    toneScore,
+    sentimentLabel,
+    detectedEmotions,
+    source: 'text_sentiment',
+    modality: 'text',
+    chunkCount: chunks.length,
+  };
+}
+
+function parseLastJsonObject(rawOutput) {
+  const text = String(rawOutput || '').trim();
+  if (!text) {
+    throw new Error('Empty JSON output from worker');
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // Fall through to scan from the bottom for noisy C++/MediaPipe/TF stdout lines
+  }
+  const lines = text.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i].trim();
+    if (!line.startsWith('{') || !line.endsWith('}')) continue;
+    try {
+      const parsed = JSON.parse(line);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Keep scanning upward
+    }
+  }
+  throw new Error('No valid JSON object found in worker output');
+}
+
+function unlinkIfExists(filePath) {
+  if (!filePath) return;
+  try {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  } catch {}
+}
+
+function isPathInsideDir(candidatePath, baseDir) {
+  if (!candidatePath || !baseDir) return false;
+  const resolvedCandidate = path.resolve(candidatePath);
+  const resolvedBase = path.resolve(baseDir);
+  return resolvedCandidate.startsWith(resolvedBase + path.sep);
+}
+
+async function completeRecordingWithOwnership(recordingId, feedbackData, analysisVersion = '3.0') {
+  if (typeof supabase.rpc === 'function') {
+    const rpcRes = await supabase.rpc('complete_recording_analysis', {
+      p_recording_id: recordingId,
+      p_worker_id: workerId,
+      p_feedback: feedbackData,
+      p_analysis_version: analysisVersion,
+    });
+    if (!rpcRes.error) {
+      const committed = Boolean(Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data);
+      if (!committed) {
+        console.warn(`[${workerId}] Atomic completion RPC aborted: lease lost for ${recordingId}.`);
+      }
+      return { completed: committed, stale: !committed };
+    }
+    if (!isMissingRpcError(rpcRes.error, 'complete_recording_analysis')) {
+      throw new Error(`Atomic recording completion RPC failed: ${rpcRes.error.message}`);
+    }
+  }
+
   const stillOwned = await verifyWorkerOwnership(recordingId);
   if (!stillOwned) {
     console.warn(`[${workerId}] Stale worker aborted completion write for ${recordingId}.`);
@@ -287,43 +503,67 @@ async function completeRecordingWithOwnership(recordingId, feedbackData) {
     throw new Error(`Supabase feedback upsert failed: ${upsertError.message}`);
   }
 
-  const { data: updatedRow, error: statusError } = await supabase
-    .from('recordings')
-    .update({
-      status: 'completed',
-      processing_worker_id: null,
-      processing_lease_until: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', recordingId)
-    .eq('processing_worker_id', workerId)
-    .eq('status', 'processing')
-    .select('id')
-    .maybeSingle();
+  let updatePayload = {
+    status: 'completed',
+    processing_worker_id: null,
+    processing_lease_until: null,
+    failure_code: null,
+    analysis_version: analysisVersion,
+    updated_at: new Date().toISOString(),
+  };
 
-  if (statusError) {
-    throw new Error(`Failed to mark recording completed: ${statusError.message}`);
+  let statusResult = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    statusResult = await supabase
+      .from('recordings')
+      .update(updatePayload)
+      .eq('id', recordingId)
+      .eq('processing_worker_id', workerId)
+      .eq('status', 'processing')
+      .select('id')
+      .maybeSingle();
+
+    if (!statusResult.error) break;
+    let stripped = false;
+    const nextPayload = { ...updatePayload };
+    for (const optionalCol of ['failure_code', 'analysis_version']) {
+      if (optionalCol in nextPayload && isMissingColumnError(statusResult.error, optionalCol)) {
+        delete nextPayload[optionalCol];
+        stripped = true;
+      }
+    }
+    if (!stripped) break;
+    updatePayload = nextPayload;
   }
-  if (!updatedRow) {
+
+  if (statusResult.error) {
+    throw new Error(`Failed to mark recording completed: ${statusResult.error.message}`);
+  }
+  if (!statusResult.data) {
     console.warn(`[${workerId}] Lost ownership before completion status update for ${recordingId}.`);
     return { completed: false, stale: true };
   }
   return { completed: true, stale: false };
 }
 
-async function finalizeRecordingFailure(recordingId, failureReason = null) {
+async function finalizeRecordingFailure(recordingId, failureReason = null, failureCode = null) {
   const cleanReason =
     typeof failureReason === 'string' && failureReason.trim()
       ? failureReason.trim().slice(0, 300)
       : null;
-  const updatePayload = {
+  const cleanCode =
+    typeof failureCode === 'string' && failureCode.trim()
+      ? failureCode.trim().toUpperCase().slice(0, 64)
+      : null;
+  let updatePayload = {
     status: 'failed',
     processing_worker_id: null,
     processing_lease_until: null,
     updated_at: new Date().toISOString(),
+    ...(cleanCode ? { failure_code: cleanCode } : {}),
   };
 
-  if (cleanReason) {
+  if (cleanReason || cleanCode) {
     const { data: current, error: readError } = await supabase
       .from('recordings')
       .select('metadata')
@@ -340,24 +580,36 @@ async function finalizeRecordingFailure(recordingId, failureReason = null) {
         current.metadata && typeof current.metadata === 'object' ? current.metadata : {};
       updatePayload.metadata = {
         ...existingMeta,
-        failure_reason: cleanReason,
+        ...(cleanReason ? { failure_reason: cleanReason } : {}),
+        ...(cleanCode ? { failure_code: cleanCode } : {}),
       };
     }
   }
 
-  const { error } = await supabase
+  let res = await supabase
     .from('recordings')
     .update(updatePayload)
     .eq('id', recordingId)
     .eq('processing_worker_id', workerId)
     .eq('status', 'processing');
 
-  if (error) {
-    console.error(`[${workerId}] Failed to mark ${recordingId} failed:`, error.message);
+  if (res.error && 'failure_code' in updatePayload && isMissingColumnError(res.error, 'failure_code')) {
+    const nextPayload = { ...updatePayload };
+    delete nextPayload.failure_code;
+    res = await supabase
+      .from('recordings')
+      .update(nextPayload)
+      .eq('id', recordingId)
+      .eq('processing_worker_id', workerId)
+      .eq('status', 'processing');
+  }
+
+  if (res.error) {
+    console.error(`[${workerId}] Failed to mark ${recordingId} failed:`, res.error.message);
   }
 }
 
-async function processRecording(recording_id, video_path) {
+async function processRecording(recording_id, video_path, ownerUserId = null, options = {}) {
   console.log(`Starting processing for recording: ${recording_id}`);
   const heartbeatIntervalMs = Math.max(5000, Math.floor(workerLeaseMs / 3));
   let leaseLost = false;
@@ -378,308 +630,376 @@ async function processRecording(recording_id, video_path) {
   if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
 
   let localVideoPath = null;
+  let extractedWavPath = null;
+  let reportedWavPath = null;
+  let transcriptPath = null;
   try {
-    // 1. Download video/audio from Supabase preserving source extension
-    console.log(`Downloading media from: ${video_path}`);
-    const storagePath = normalizeStorageObjectPath(video_path) || String(video_path || '');
+    // 1. Validate storage path ownership and download media preserving source extension
+    const rawPath = typeof video_path === 'string' ? video_path : '';
+    const storagePath = normalizeStorageObjectPath(rawPath);
+    if (
+      !storagePath ||
+      rawPath.includes('\\') ||
+      rawPath.includes('..') ||
+      (ownerUserId && !verifyStorageOwnershipPath(storagePath, ownerUserId)) ||
+      (!ownerUserId && (storagePath.includes('..') || storagePath.includes('\\')))
+    ) {
+      console.warn(`[${workerId}] Rejecting invalid storage path for recording ${recording_id}.`);
+      await finalizeRecordingFailure(recording_id, 'Invalid storage object path.', 'INVALID_STORAGE_PATH');
+      return;
+    }
+
     const rawExt = path.extname(storagePath.split('?')[0] || '').toLowerCase();
     const safeExt = /^\.[a-z0-9]{2,5}$/.test(rawExt) ? rawExt : '.mp4';
 
-    // Create a signed URL for downloading (valid for 60 seconds)
     const { data: signedUrlData, error: signedUrlError } = await supabase
       .storage
       .from('recordings')
       .createSignedUrl(storagePath, 60);
 
-    if (signedUrlError) {
-      throw new Error(`Failed to create signed URL: ${signedUrlError.message}`);
+    if (signedUrlError || !signedUrlData?.signedUrl) {
+      await finalizeRecordingFailure(
+        recording_id,
+        `Failed to create signed URL: ${signedUrlError?.message || 'missing URL'}`,
+        'STORAGE_UNAVAILABLE'
+      );
+      return;
     }
 
-    const videoUrl = signedUrlData.signedUrl;
     localVideoPath = path.join(tmpDir, `${recording_id}${safeExt}`);
 
-    const response = await fetch(videoUrl);
-    if (!response.ok) {
-        throw new Error(`Failed to download video: ${response.statusText}`);
+    const response = await fetch(signedUrlData.signedUrl);
+    if (!response.ok || !response.body) {
+      await finalizeRecordingFailure(
+        recording_id,
+        `Failed to download media: ${response.statusText || response.status}`,
+        'DOWNLOAD_FAILED'
+      );
+      return;
     }
-    
+
     const fileStream = fs.createWriteStream(localVideoPath);
     const { Readable } = require('stream');
     // @ts-ignore
     const nodeStream = Readable.fromWeb(response.body);
 
     await new Promise((resolve, reject) => {
-        nodeStream.pipe(fileStream);
-        nodeStream.on('error', reject);
-        fileStream.on('finish', resolve);
+      const fail = (err) => {
+        fileStream.destroy();
+        reject(err);
+      };
+      nodeStream.on('error', fail);
+      fileStream.on('error', fail);
+      fileStream.on('finish', resolve);
+      nodeStream.pipe(fileStream);
     });
 
-    console.log(`Video saved to: ${localVideoPath}`);
+    // 2. Spawn Whisper Python worker (preserve extracted WAV when ai_engine/main.py exists)
+    const aiEngineScript = path.join(__dirname, '..', 'ai_engine', 'main.py');
+    const hasAiEngine = fs.existsSync(aiEngineScript);
+    const workerArgs = [path.join(__dirname, 'worker_whisper.py'), localVideoPath, String(recording_id)];
+    if (hasAiEngine) {
+      extractedWavPath = path.join(tmpDir, `${recording_id}_extracted.wav`);
+      workerArgs.push('--keep-wav', extractedWavPath);
+    }
 
-    // 2. Spawn Python worker
-    console.log('Spawning Python worker...');
-
-    // UPDATED: Using worker_whisper.py
-    const pythonProcess = spawnPython([path.join(__dirname, 'worker_whisper.py'), localVideoPath, String(recording_id)]);
+    console.log(`Spawning Python worker for recording ${recording_id}...`);
+    const pythonProcess = spawnPython(workerArgs);
     activeChildProcess = pythonProcess;
 
+    const stdoutDecoder = new StringDecoder('utf8');
+    const stderrDecoder = new StringDecoder('utf8');
     let pythonData = '';
+    let pythonStdoutBytes = 0;
+    let stdoutOverflow = false;
     let pythonError = '';
 
-    pythonProcess.stdout.on('data', (data) => {
-      console.log(`Python stdout: ${data}`);
-      pythonData += data.toString();
+    pythonProcess.stdout.on('data', (chunk) => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      pythonStdoutBytes += buf.length;
+      if (pythonStdoutBytes > MAX_STDOUT_BYTES) {
+        stdoutOverflow = true;
+        try { pythonProcess.kill('SIGTERM'); } catch {}
+        return;
+      }
+      pythonData += stdoutDecoder.write(buf);
     });
 
-    pythonProcess.stderr.on('data', (data) => {
-      console.error(`Python stderr: ${data}`);
-      pythonError += data.toString();
+    pythonProcess.stderr.on('data', (chunk) => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const text = stderrDecoder.write(buf);
+      if (pythonError.length < 32 * 1024) {
+        pythonError += text;
+      }
+      console.error(`[Worker ${recording_id}] ${text.trim()}`);
     });
 
     await new Promise((resolve, reject) => {
-        pythonProcess.on('close', async (code) => {
-          console.log(`Python worker exited with code ${code}`);
-          
-          // Cleanup deferred to after detailed analysis
+      let settled = false;
+      const done = (fn, arg) => {
+        if (settled) return;
+        settled = true;
+        fn(arg);
+      };
 
+      pythonProcess.on('error', async (spawnErr) => {
+        await finalizeRecordingFailure(recording_id, `Failed to spawn analysis worker: ${spawnErr.message}`, 'PROCESS_ERROR');
+        done(reject, spawnErr);
+      });
 
-          if (code === 0) {
-            try {
-              const results = JSON.parse(pythonData);
-              console.log('Analysis results parsed successfully.');
+      pythonProcess.on('close', async (code) => {
+        pythonData += stdoutDecoder.end();
+        pythonError += stderrDecoder.end();
+        console.log(`Python worker for ${recording_id} exited with code ${code} (${pythonStdoutBytes} stdout bytes)`);
 
-              // Tone Analysis (null when unmeasured; structure stays gated in scoring.js)
-              let toneScore = null;
-              let sentimentLabel = "Unavailable";
-              let detectedEmotions = []; // Store all detected emotions for frontend
+        if (stdoutOverflow) {
+          await finalizeRecordingFailure(recording_id, 'Analysis worker output exceeded safety limit.', 'PROCESS_ERROR');
+          done(reject, new Error('Worker stdout exceeded 10 MiB limit'));
+          return;
+        }
 
-              try {
-                if (results.transcript && results.transcript.trim().length > 0) {
-                    const emotionClassifier = await getEmotionModel();
-
-                    // Multi-Emotion Analysis (replaced binary sentiment)
-                    const textToAnalyze = results.transcript.substring(0, 1500);
-                    const emotionOutput = await emotionClassifier(textToAnalyze);
-
-                    if (emotionOutput && emotionOutput.length > 0) {
-                        const emotionWeights = {
-                            'joy': 1.0,
-                            'love': 0.9,
-                            'optimism': 0.8,
-                            'trust': 0.7,
-                            'anticipation': 0.6,
-                            'surprise': 0.5,
-                            'sadness': 0.3,
-                            'fear': 0.25,
-                            'pessimism': 0.2,
-                            'disgust': 0.15,
-                            'anger': 0.1
-                        };
-
-                        let weightedSum = 0;
-                        let totalWeight = 0;
-
-                        for (const emotion of emotionOutput) {
-                            const weight = emotionWeights[emotion.label] || 0.5;
-                            if (emotion.score > 0.1) {
-                                detectedEmotions.push({ label: emotion.label, confidence: Math.round(emotion.score * 100) });
-                                weightedSum += emotion.score * weight;
-                                totalWeight += emotion.score;
-                            }
-                        }
-
-                        if (totalWeight > 0) {
-                            const normalizedScore = weightedSum / totalWeight;
-                            toneScore = Math.round(50 + (normalizedScore * 50));
-                        }
-
-                        const dominant = emotionOutput[0];
-                        sentimentLabel = dominant.label.charAt(0).toUpperCase() + dominant.label.slice(1);
-
-                        if (detectedEmotions.length > 0) {
-                            console.log(`Detected emotions: ${detectedEmotions.map(e => `${e.label}(${e.confidence}%)`).join(', ')}`);
-                        }
-                    }
-                }
-              } catch (sentimentError) {
-                console.error("Emotion Analysis Failed:", sentimentError);
-              }
-
-              // ==========================================
-              // PHASE 2: ADVANCED AI ENGINE (v1.6.5)
-              // ==========================================
-              let advancedMetrics = null;
-              if (!leaseLost) {
-                const transcriptPath = path.join(tmpDir, `${recording_id}_transcript.txt`);
-                
-                try {
-                    console.log("Starting Phase 2 Advanced Analysis...");
-                    
-                    // 1. Save transcript to temp file
-                    fs.writeFileSync(transcriptPath, results.transcript || "");
-                    
-                    // 2. Spawn Advanced Python Engine
-                    const advancedArgs = [
-                        path.join(__dirname, '..', 'ai_engine', 'main.py'),
-                        '--video', localVideoPath,
-                        '--transcript-file', transcriptPath,
-                    ];
-                    if (toneScore != null) {
-                        advancedArgs.push('--sentiment', String(toneScore));
-                    }
-                    const advancedProcess = spawnPython(advancedArgs);
-                    activeChildProcess = advancedProcess;
-
-                    let advancedData = '';
-                    let advancedError = '';
-
-                    advancedProcess.stdout.on('data', (data) => { advancedData += data.toString(); });
-                    
-                    // Stream stderr to console for real-time feedback
-                    advancedProcess.stderr.on('data', (data) => { 
-                        const msg = data.toString();
-                        advancedError += msg;
-                        console.error(`[Advanced AI] ${msg.trim()}`); 
-                    });
-
-                    await new Promise((resolve) => {
-                        advancedProcess.on('close', (code) => {
-                            if (code === 0 && advancedData) {
-                                try {
-                                    advancedMetrics = JSON.parse(advancedData);
-                                    console.log("Advanced AI Analysis Complete.");
-                                } catch (e) {
-                                    console.error("Failed to parse Advanced AI output:", e);
-                                }
-                            } else {
-                                console.error("Advanced AI failed:", advancedError);
-                            }
-                            resolve();
-                        });
-                    });
-
-                } catch (advError) {
-                    console.error("Advanced AI Pipeline Error:", advError);
-                    // Non-blocking: we proceed with Phase 1 metrics if this fails
-                } finally {
-                    // Cleanup transcript file
-                    try { if (fs.existsSync(transcriptPath)) fs.unlinkSync(transcriptPath); } catch (e) {}
-                }
-              }
-
-              // Compute canonical 4-metric overall & sub-scores AFTER Phase 2 completes
-              const scored = computeScores(results, {
-                toneScore,
-                advancedMetrics,
-              });
-
-              const feedbackData = {
-                recording_id: recording_id,
-                overall_score: scored.overallScore,
-                clarity_score: scored.clarityScore,
-                pace_score: scored.pacingScore,
-                tone_score: scored.toneScore,
-                confidence_score: scored.confidenceScore,
-                energy_score: scored.energyScore,
-                structure_score: scored.structureScore,
-                advanced_metrics: advancedMetrics,
-                filler_words_count: results.filler_count || 0,
-                stutter_count: results.stutter_count || 0,
-                strengths: scored.strengths,
-                improvements: scored.improvements,
-                key_insights: {
-                  clarity: {
-                    score: scored.clarityScore,
-                    wpm: scored.wpm,
-                    filler_word_count: results.filler_count || 0,
-                    filler_words_detected: results.filler_words_detected || [],
-                  },
-                  pacing: {
-                    score: scored.pacingScore,
-                    available: scored.paceVarianceAvailable,
-                    reliable_bucket_count: results.reliable_wpm_bucket_count ?? null,
-                    wpm_std_dev: results.wpm_std_dev ?? null,
-                    feedback: !scored.paceVarianceAvailable
-                      ? "Insufficient observations"
-                      : scored.pacingScore == null
-                      ? "Unavailable"
-                      : (scored.wpm < 120 ? "Too slow" : (scored.wpm > 160 ? "Too fast" : "Perfect")),
-                    words_per_minute: scored.wpm,
-                    consistency_penalty: scored.consistencyPenalty != null ? Math.round(scored.consistencyPenalty) : null,
-                  },
-                  sentiment: {
-                    score: sentimentLabel,
-                    confidence_level: detectedEmotions[0] ? `${detectedEmotions[0].confidence}%` : "Unavailable",
-                    structure_score: scored.structureScore,
-                    experimental_coherence_score: scored.experimentalCoherenceScore ?? null,
-                    emotions: detectedEmotions,
-                  },
-                  posture: {
-                    score: scored.confidenceScore,
-                    available: scored.postureAvailable,
-                    issues_detected: [],
-                    details: scored.postureAvailable
-                      ? {
-                          alignment_score: scored.alignmentScore != null ? Math.round(scored.alignmentScore) : null,
-                          centering_score: scored.centeringScore != null ? Math.round(scored.centeringScore) : null,
-                          visibility_score: scored.visibilityRatio != null ? Math.round(scored.visibilityRatio * 100) : null,
-                          posture_ratio: results.average_posture_ratio ?? null,
-                        }
-                      : null,
-                  },
-                  scoring_model: {
-                    version: 'v2.1-4metric',
-                    weights: SCORE_WEIGHTS,
-                    phase2_integrated: scored.phase2Integrated,
-                    pace_variance_available: scored.paceVarianceAvailable,
-                    structure_validated: false,
-                  },
-                  transcript: results.transcript,
-                  word_timestamps: results.word_timestamps || [],
-                  timeline: results.timeline || [],
-                },
-              };
-
-              if (leaseLost) {
-                console.warn(`[${workerId}] Skipping write for ${recording_id}: lease lost.`);
-                try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
-                resolve();
-                return;
-              }
-
-              const writeRes = await completeRecordingWithOwnership(recording_id, feedbackData);
-              if (writeRes.completed) {
-                console.log('Processing completed successfully.');
-              }
-              
-              // SUCCESS CLEANUP
-              try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
-
-              resolve();
-
-
-            } catch (parseError) {
-              console.error('Error parsing/persisting results:', parseError);
-              await finalizeRecordingFailure(recording_id, 'Failed to parse or store analysis results.');
-              // ERROR CLEANUP 1
-              try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
-              reject(parseError);
+        if (code === 0) {
+          try {
+            const results = parseLastJsonObject(pythonData);
+            if (typeof results.extracted_wav_path === 'string' && isPathInsideDir(results.extracted_wav_path, tmpDir)) {
+              reportedWavPath = results.extracted_wav_path;
             }
-          } else {
-            console.error('Worker failed with code:', code);
-            await finalizeRecordingFailure(recording_id, `Analysis worker exited with code ${code}.`);
-            // ERROR CLEANUP 2
-            try { if (fs.existsSync(localVideoPath)) fs.unlinkSync(localVideoPath); } catch (e) {}
-            reject(new Error(`Worker failed with code ${code}: ${pythonError}`));
-          }
-        });
-    });
+            console.log(`Analysis results parsed successfully for ${recording_id}.`);
 
+            // Text Sentiment Analysis (explicitly labeled as text_sentiment, never vocal tone)
+            let toneScore = null;
+            let sentimentLabel = 'Unavailable';
+            let detectedEmotions = [];
+
+            try {
+              const sentiment = await analyzeTextSentiment(results.transcript);
+              toneScore = sentiment.toneScore;
+              sentimentLabel = sentiment.sentimentLabel;
+              detectedEmotions = sentiment.detectedEmotions;
+              if (detectedEmotions.length > 0) {
+                console.log(
+                  `Detected text_sentiment for ${recording_id}: ${detectedEmotions.map(e => `${e.label}(${e.confidence}%)`).join(', ')}`
+                );
+              }
+            } catch (sentimentError) {
+              console.error('Text Sentiment Analysis Failed:', sentimentError.message);
+            }
+
+            // ==========================================
+            // PHASE 2: ADVANCED AI ENGINE
+            // ==========================================
+            let advancedMetrics = null;
+            if (!leaseLost && hasAiEngine) {
+              transcriptPath = path.join(tmpDir, `${recording_id}_transcript.txt`);
+              try {
+                console.log(`Starting Phase 2 Advanced Analysis for ${recording_id}...`);
+                fs.writeFileSync(transcriptPath, results.transcript || '');
+
+                const advancedArgs = [
+                  aiEngineScript,
+                  '--video', localVideoPath,
+                  '--transcript-file', transcriptPath,
+                ];
+                if (toneScore != null) {
+                  advancedArgs.push('--sentiment', String(toneScore));
+                }
+
+                const wavCandidate = (reportedWavPath && fs.existsSync(reportedWavPath))
+                  ? reportedWavPath
+                  : (extractedWavPath && fs.existsSync(extractedWavPath) ? extractedWavPath : null);
+                if (wavCandidate) {
+                  advancedArgs.push('--audio-wav', wavCandidate);
+                }
+
+                const promptText = typeof options?.prompt === 'string' ? options.prompt.trim().slice(0, 500) : '';
+                if (promptText) {
+                  advancedArgs.push('--prompt', promptText);
+                }
+
+                const advancedProcess = spawnPython(advancedArgs);
+                activeChildProcess = advancedProcess;
+
+                const advStdoutDecoder = new StringDecoder('utf8');
+                const advStderrDecoder = new StringDecoder('utf8');
+                let advancedData = '';
+                let advBytes = 0;
+                let advOverflow = false;
+                let advancedError = '';
+
+                advancedProcess.stdout.on('data', (chunk) => {
+                  const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                  advBytes += buf.length;
+                  if (advBytes > MAX_STDOUT_BYTES) {
+                    advOverflow = true;
+                    try { advancedProcess.kill('SIGTERM'); } catch {}
+                    return;
+                  }
+                  advancedData += advStdoutDecoder.write(buf);
+                });
+
+                advancedProcess.stderr.on('data', (chunk) => {
+                  const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                  const msg = advStderrDecoder.write(buf);
+                  if (advancedError.length < 32 * 1024) {
+                    advancedError += msg;
+                  }
+                  console.error(`[Advanced AI ${recording_id}] ${msg.trim()}`);
+                });
+
+                await new Promise((resolveAdv) => {
+                  let advSettled = false;
+                  const finishAdv = () => {
+                    if (advSettled) return;
+                    advSettled = true;
+                    resolveAdv();
+                  };
+                  advancedProcess.on('error', (advSpawnErr) => {
+                    console.error(`Failed to start Advanced AI for ${recording_id}:`, advSpawnErr.message);
+                    finishAdv();
+                  });
+                  advancedProcess.on('close', (advCode) => {
+                    advancedData += advStdoutDecoder.end();
+                    advancedError += advStderrDecoder.end();
+                    if (advCode === 0 && !advOverflow && advancedData) {
+                      try {
+                        advancedMetrics = parseLastJsonObject(advancedData);
+                        console.log(`Advanced AI Analysis Complete for ${recording_id} (${advBytes} stdout bytes).`);
+                      } catch (e) {
+                        console.error('Failed to parse Advanced AI output:', e.message);
+                      }
+                    } else {
+                      console.error(`Advanced AI failed for ${recording_id} (code=${advCode}, overflow=${advOverflow}):`, advancedError.slice(0, 500));
+                    }
+                    finishAdv();
+                  });
+                });
+              } catch (advError) {
+                console.error('Advanced AI Pipeline Error:', advError.message);
+              } finally {
+                unlinkIfExists(transcriptPath);
+                transcriptPath = null;
+              }
+            }
+
+            // Compute canonical overall & sub-scores AFTER Phase 2 completes
+            const scored = computeScores(results, {
+              toneScore,
+              advancedMetrics,
+            });
+            const analysisVersion = scored.analysisVersion || '3.0';
+
+            const feedbackData = {
+              recording_id: recording_id,
+              overall_score: scored.overallScore,
+              clarity_score: scored.clarityScore,
+              pace_score: scored.pacingScore,
+              tone_score: scored.toneScore,
+              confidence_score: scored.confidenceScore,
+              energy_score: scored.energyScore,
+              structure_score: scored.structureScore,
+              advanced_metrics: advancedMetrics,
+              filler_words_count: results.filler_count || 0,
+              stutter_count: results.stutter_count || 0,
+              strengths: scored.strengths,
+              improvements: scored.improvements,
+              key_insights: {
+                clarity: {
+                  score: scored.clarityScore,
+                  wpm: scored.wpm,
+                  filler_word_count: results.filler_count || 0,
+                  filler_words_detected: results.filler_words_detected || [],
+                },
+                pacing: {
+                  score: scored.pacingScore,
+                  available: scored.paceVarianceAvailable,
+                  reliable_bucket_count: results.reliable_wpm_bucket_count ?? null,
+                  wpm_std_dev: results.wpm_std_dev ?? null,
+                  feedback: !scored.paceVarianceAvailable
+                    ? 'Insufficient observations'
+                    : scored.pacingScore == null
+                    ? 'Unavailable'
+                    : (scored.wpm < 120 ? 'Too slow' : (scored.wpm > 160 ? 'Too fast' : 'Perfect')),
+                  words_per_minute: scored.wpm,
+                  consistency_penalty: scored.consistencyPenalty != null ? Math.round(scored.consistencyPenalty) : null,
+                },
+                sentiment: {
+                  score: sentimentLabel,
+                  source: 'text_sentiment',
+                  modality: 'text',
+                  confidence_level: detectedEmotions[0] ? `${detectedEmotions[0].confidence}%` : 'Unavailable',
+                  structure_score: scored.structureScore,
+                  experimental_coherence_score: scored.experimentalCoherenceScore ?? null,
+                  emotions: detectedEmotions,
+                },
+                posture: {
+                  score: scored.confidenceScore,
+                  available: scored.postureAvailable,
+                  issues_detected: [],
+                  details: scored.postureAvailable
+                    ? {
+                        alignment_score: scored.alignmentScore != null ? Math.round(scored.alignmentScore) : null,
+                        centering_score: scored.centeringScore != null ? Math.round(scored.centeringScore) : null,
+                        visibility_score: scored.visibilityRatio != null ? Math.round(scored.visibilityRatio * 100) : null,
+                        posture_ratio: results.average_posture_ratio ?? null,
+                      }
+                    : null,
+                },
+                scoring_model: {
+                  version: analysisVersion,
+                  weights: SCORE_WEIGHTS,
+                  phase2_integrated: scored.phase2Integrated,
+                  pace_variance_available: scored.paceVarianceAvailable,
+                  structure_validated: false,
+                },
+                analysis_version: analysisVersion,
+                metrics: scored.metrics ?? null,
+                units: scored.units ?? null,
+                unavailable_reasons: scored.unavailableReasons ?? null,
+                audio: scored.audio ?? null,
+                speech: scored.speech ?? null,
+                video: scored.video ?? null,
+                language: scored.language ?? null,
+                fusion: scored.fusion ?? advancedMetrics?.fusion ?? null,
+                transcript: results.transcript,
+                word_timestamps: results.word_timestamps || [],
+                timeline: results.timeline || [],
+              },
+            };
+
+            if (leaseLost) {
+              console.warn(`[${workerId}] Skipping write for ${recording_id}: lease lost.`);
+              done(resolve);
+              return;
+            }
+
+            const writeRes = await completeRecordingWithOwnership(recording_id, feedbackData, analysisVersion);
+            if (writeRes.completed) {
+              console.log(`Processing completed successfully for ${recording_id}.`);
+            }
+            done(resolve);
+          } catch (parseError) {
+            console.error(`Error parsing/persisting results for ${recording_id}:`, parseError.message);
+            await finalizeRecordingFailure(recording_id, 'Failed to parse or store analysis results.', 'PROCESS_ERROR');
+            done(reject, parseError);
+          }
+        } else {
+          console.error(`Worker failed for ${recording_id} with code:`, code);
+          await finalizeRecordingFailure(recording_id, `Analysis worker exited with code ${code}.`, 'WORKER_EXITED');
+          done(reject, new Error(`Worker failed with code ${code}`));
+        }
+      });
+    });
   } catch (error) {
-    console.error('Processing error:', error);
-    await finalizeRecordingFailure(recording_id, 'Processing failed before analysis completed.');
+    console.error(`Processing error for ${recording_id}:`, error.message);
+    await finalizeRecordingFailure(recording_id, 'Processing failed before analysis completed.', 'PROCESS_ERROR');
   } finally {
     clearInterval(heartbeatTimer);
+    unlinkIfExists(transcriptPath);
+    unlinkIfExists(extractedWavPath);
+    if (reportedWavPath && reportedWavPath !== extractedWavPath) {
+      unlinkIfExists(reportedWavPath);
+    }
+    unlinkIfExists(localVideoPath);
   }
 }
 
@@ -691,39 +1011,131 @@ let lastRetentionSweepAt = 0;
 
 async function recoverExpiredLeases() {
   const nowIso = new Date().toISOString();
-  const { error } = await supabase
+  const { data: expiredRows, error } = await supabase
     .from('recordings')
-    .update({
-      status: 'uploaded',
-      processing_worker_id: null,
-      processing_started_at: null,
-      processing_lease_until: null,
-      updated_at: nowIso,
-    })
+    .select('id, processing_attempts, max_processing_attempts, metadata')
     .eq('status', 'processing')
     .lt('processing_lease_until', nowIso);
 
-  if (error && !String(error.message || '').includes('processing_lease_until')) {
-    console.error('Error recovering expired leases:', error);
+  if (error) {
+    const missingAttempts =
+      isMissingColumnError(error, 'processing_attempts') ||
+      isMissingColumnError(error, 'max_processing_attempts');
+    if (missingAttempts) {
+      const legacy = await supabase
+        .from('recordings')
+        .update({
+          status: 'uploaded',
+          processing_worker_id: null,
+          processing_started_at: null,
+          processing_lease_until: null,
+          updated_at: nowIso,
+        })
+        .eq('status', 'processing')
+        .lt('processing_lease_until', nowIso);
+      if (legacy?.error && !String(legacy.error.message || '').includes('processing_lease_until')) {
+        console.error('Error recovering expired leases:', legacy.error);
+      }
+      return;
+    }
+    if (!String(error.message || '').includes('processing_lease_until')) {
+      console.error('Error recovering expired leases:', error);
+    }
+    return;
+  }
+
+  if (!Array.isArray(expiredRows) || expiredRows.length === 0) {
+    return;
+  }
+
+  for (const row of expiredRows) {
+    const nextAttempts = Number(row.processing_attempts ?? 0) + 1;
+    const maxAttempts = Math.max(1, Number(row.max_processing_attempts ?? 3));
+    const existingMeta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+
+    let updatePayload;
+    if (nextAttempts >= maxAttempts) {
+      updatePayload = {
+        status: 'failed',
+        failure_code: 'MAX_RETRIES_EXCEEDED',
+        processing_attempts: nextAttempts,
+        processing_worker_id: null,
+        processing_started_at: null,
+        processing_lease_until: null,
+        updated_at: nowIso,
+        metadata: {
+          ...existingMeta,
+          failure_reason: 'Maximum processing attempts exceeded.',
+          failure_code: 'MAX_RETRIES_EXCEEDED',
+        },
+      };
+    } else {
+      updatePayload = {
+        status: 'uploaded',
+        processing_attempts: nextAttempts,
+        processing_worker_id: null,
+        processing_started_at: null,
+        processing_lease_until: null,
+        updated_at: nowIso,
+      };
+    }
+
+    let updateRes = await supabase
+      .from('recordings')
+      .update(updatePayload)
+      .eq('id', row.id)
+      .eq('status', 'processing')
+      .lt('processing_lease_until', nowIso);
+
+    if (
+      updateRes?.error &&
+      (isMissingColumnError(updateRes.error, 'failure_code') ||
+        isMissingColumnError(updateRes.error, 'processing_attempts'))
+    ) {
+      const fallbackPayload = { ...updatePayload };
+      if (isMissingColumnError(updateRes.error, 'failure_code')) delete fallbackPayload.failure_code;
+      if (isMissingColumnError(updateRes.error, 'processing_attempts')) delete fallbackPayload.processing_attempts;
+      updateRes = await supabase
+        .from('recordings')
+        .update(fallbackPayload)
+        .eq('id', row.id)
+        .eq('status', 'processing')
+        .lt('processing_lease_until', nowIso);
+    }
+
+    if (updateRes?.error) {
+      console.error(`Error updating expired lease for ${row.id}:`, updateRes.error.message);
+    }
   }
 }
 
 async function claimNextJob() {
   await recoverExpiredLeases();
 
-  const { data: candidates, error } = await supabase
+  // 'high' sorts before 'low' alphabetically in ascending order.
+  let fetchRes = await supabase
     .from('recordings')
-    .select('id, video_url')
+    .select('id, user_id, video_url, priority, metadata, created_at')
     .eq('status', 'uploaded')
+    .order('priority', { ascending: true })
     .order('created_at', { ascending: true })
     .limit(1);
 
-  if (error) {
-    console.error('Error fetching job:', error);
+  if (fetchRes?.error && isMissingColumnError(fetchRes.error, 'priority')) {
+    fetchRes = await supabase
+      .from('recordings')
+      .select('id, user_id, video_url, metadata, created_at')
+      .eq('status', 'uploaded')
+      .order('created_at', { ascending: true })
+      .limit(1);
+  }
+
+  if (fetchRes?.error) {
+    console.error('Error fetching job:', fetchRes.error);
     return { job: null, lostRace: false };
   }
 
-  const candidate = Array.isArray(candidates) ? candidates[0] : null;
+  const candidate = Array.isArray(fetchRes?.data) ? fetchRes.data[0] : null;
   if (!candidate) {
     return { job: null, lostRace: false };
   }
@@ -744,7 +1156,7 @@ async function claimNextJob() {
     })
     .eq('id', candidate.id)
     .eq('status', 'uploaded')
-    .select('id, video_url')
+    .select('id, user_id, video_url, priority, metadata')
     .maybeSingle();
 
   if (claimError) {
@@ -851,7 +1263,9 @@ async function processQueue() {
       console.log(`[${workerId}] Claimed job: ${job.id}`);
 
       try {
-        await processRecording(job.id, job.video_url);
+        await processRecording(job.id, job.video_url, job.user_id || null, {
+          prompt: job.metadata && typeof job.metadata === 'object' ? job.metadata.prompt || null : null,
+        });
       } finally {
         activeJobId = null;
         isProcessing = false;
@@ -949,17 +1363,21 @@ async function assembleUserContext(userId) {
     }
 
     const recentRecordings = recordingsRes?.data;
-    if (recentRecordings && recentRecordings.length > 0 && recentRecordings[0].feedback && recentRecordings[0].feedback.length > 0) {
-      const fb = recentRecordings[0].feedback[0];
-      context.recentScores = {
-        overall: fb.overall_score,
-        clarity: fb.clarity_score,
-        pace: fb.pace_score,
-        tone: fb.tone_score,
-        confidence: fb.confidence_score,
-        strengths: fb.strengths || [],
-        improvements: fb.improvements || []
-      };
+    if (recentRecordings && recentRecordings.length > 0) {
+      // PostgREST returns an object for 1:1 relationships (unique index) or an array for 1:many.
+      const rawFb = recentRecordings[0].feedback;
+      const fb = Array.isArray(rawFb) ? rawFb[0] || null : rawFb || null;
+      if (fb) {
+        context.recentScores = {
+          overall: fb.overall_score ?? null,
+          clarity: fb.clarity_score ?? null,
+          pace: fb.pace_score ?? null,
+          tone: fb.tone_score ?? null,
+          confidence: fb.confidence_score ?? null,
+          strengths: fb.strengths || [],
+          improvements: fb.improvements || [],
+        };
+      }
     }
 
     if (memoriesRes?.data) {
@@ -985,7 +1403,8 @@ function buildCompanionPrompt(context, task) {
 
   let speechSection = 'No recent video speech recordings analyzed yet.';
   if (context.recentScores) {
-    speechSection = `Latest Reflection Scores: Overall: ${context.recentScores.overall}/100, Clarity: ${context.recentScores.clarity}/100, Pace: ${context.recentScores.pace}/100, Confidence: ${context.recentScores.confidence}/100, Tone: ${context.recentScores.tone}/100.
+    const formatScore = (value) => (value == null ? 'not measured' : `${value}/100`);
+    speechSection = `Latest Reflection Scores: Overall: ${formatScore(context.recentScores.overall)}, Clarity: ${formatScore(context.recentScores.clarity)}, Pace: ${formatScore(context.recentScores.pace)}, Confidence: ${formatScore(context.recentScores.confidence)}, Tone: ${formatScore(context.recentScores.tone)}.
 Top Strengths: ${(context.recentScores.strengths || []).join(', ') || 'Consistent practice'}
 Areas for Growth: ${(context.recentScores.improvements || []).join(', ') || 'Pacing and conscious pauses'}`;
   }
@@ -1728,12 +2147,24 @@ app.get('/api/leaderboard/:levelId', async (req, res) => {
   }
 });
 
-// --- RECORDINGS UPLOAD & ANALYSIS SYNC API (Native Android & Authenticated Clients) ---
-const ALLOWED_AUDIO_VIDEO_EXTS = new Set(['.m4a', '.mp4', '.aac', '.wav', '.3gp', '.ogg', '.webm', '.mov']);
+// --- RECORDINGS UPLOAD & ANALYSIS SYNC API (Native Android, Web & Authenticated Clients) ---
+const maxUploadBytes = Number(process.env.MAX_UPLOAD_BYTES) || DEFAULT_MAX_UPLOAD_BYTES;
+const maxDurationSeconds = Number(process.env.MAX_DURATION_SECONDS) || DEFAULT_MAX_DURATION_SECONDS;
 const uploadMiddleware = multer({
   dest: uploadsDir,
-  limits: { fileSize: 100 * 1024 * 1024 },
+  limits: { fileSize: maxUploadBytes, files: 1 },
 });
+
+const RECORDINGS_SELECT_FULL = 'id, user_id, title, status, video_url, duration_seconds, file_size_bytes, source_deleted_at, client_recording_id, media_mime_type, processing_attempts, max_processing_attempts, failure_code, analysis_version, created_at, updated_at, metadata';
+const RECORDINGS_SELECT_LEGACY = 'id, user_id, title, status, video_url, duration_seconds, file_size_bytes, source_deleted_at, created_at, updated_at, metadata';
+
+function resolveClientPlatform(req) {
+  const raw = String(req.body?.source || req.body?.clientPlatform || req.headers['x-client-platform'] || '')
+    .trim()
+    .toLowerCase();
+  if (raw === 'android' || raw === 'web' || raw === 'ios' || raw === 'api') return raw;
+  return 'api';
+}
 
 function resolveRecordingError(recordingRow) {
   if (!recordingRow || recordingRow.status !== 'failed') return null;
@@ -1744,6 +2175,163 @@ function resolveRecordingError(recordingRow) {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   return trimmed ? trimmed.slice(0, 500) : null;
+}
+
+function formatRecordingSummary(row) {
+  const meta = row?.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+  const processingState = deriveProcessingState(row);
+  const errorCode = row?.status === 'failed'
+    ? (row.failure_code || meta.failure_code || null)
+    : null;
+  return {
+    id: row.id,
+    status: row.status,
+    title: row.title,
+    storagePath: row.video_url,
+    durationSeconds: row.duration_seconds ?? 0,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    clientRecordingId: row.client_recording_id ?? meta.client_recording_id ?? null,
+    processingState,
+    retryable: processingState === 'retryable_failure',
+    errorCode,
+    analysisVersion: row.analysis_version ?? null,
+    attempts: Number(row.processing_attempts ?? 0),
+    mimeType: row.media_mime_type ?? meta.mime_type ?? null,
+    fileSizeBytes: row.file_size_bytes ?? null,
+  };
+}
+
+function stripOptionalRecordingColumns(payload, error) {
+  const next = { ...payload };
+  let stripped = false;
+  for (const col of [
+    'client_recording_id',
+    'media_mime_type',
+    'processing_attempts',
+    'max_processing_attempts',
+    'failure_code',
+    'analysis_version',
+  ]) {
+    if (Object.prototype.hasOwnProperty.call(next, col) && isMissingColumnError(error, col)) {
+      delete next[col];
+      stripped = true;
+    }
+  }
+  return stripped ? next : null;
+}
+
+async function insertRecordingWithFallback(initialPayload) {
+  let payload = initialPayload;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const res = await supabase
+      .from('recordings')
+      .insert(payload)
+      .select('*')
+      .single();
+    if (!res.error) return res;
+    const stripped = stripOptionalRecordingColumns(payload, res.error);
+    if (!stripped) return res;
+    payload = stripped;
+  }
+  return supabase.from('recordings').insert(payload).select('*').single();
+}
+
+async function findExistingByClientRecordingId(userId, clientRecordingId) {
+  if (!clientRecordingId) return null;
+  const primary = await supabase
+    .from('recordings')
+    .select(RECORDINGS_SELECT_FULL)
+    .eq('user_id', userId)
+    .eq('client_recording_id', clientRecordingId)
+    .maybeSingle();
+
+  if (!primary.error) {
+    return primary.data || null;
+  }
+
+  if (!isMissingColumnError(primary.error, 'client_recording_id')) {
+    console.warn('[IDEMPOTENCY LOOKUP WARNING]:', primary.error.message);
+    return null;
+  }
+
+  // Fallback for databases where client_recording_id column is not yet migrated.
+  const fallback = await supabase
+    .from('recordings')
+    .select(RECORDINGS_SELECT_LEGACY)
+    .eq('user_id', userId)
+    .eq('metadata->>client_recording_id', clientRecordingId)
+    .maybeSingle();
+
+  if (!fallback.error) {
+    return fallback.data || null;
+  }
+  return null;
+}
+
+async function createPlaybackUrl(row) {
+  if (!row || row.source_deleted_at || !row.video_url) return null;
+  if (!verifyStorageOwnershipPath(row.video_url, row.user_id)) return null;
+  const storageBucket = supabase.storage?.from?.('recordings');
+  if (!storageBucket || typeof storageBucket.createSignedUrl !== 'function') return null;
+  try {
+    const { data, error } = await storageBucket.createSignedUrl(row.video_url, 3600);
+    if (error || !data?.signedUrl) return null;
+    return data.signedUrl;
+  } catch {
+    return null;
+  }
+}
+
+async function removeStorageObjectQuietly(storagePath) {
+  if (!storagePath) return;
+  try {
+    const bucket = supabase.storage?.from?.('recordings');
+    if (bucket && typeof bucket.remove === 'function') {
+      await bucket.remove([storagePath]);
+    }
+  } catch {}
+}
+
+function parseTotalBytesFromHeaders(headers) {
+  const contentRange = headers?.get?.('content-range') || '';
+  const rangeMatch = contentRange.match(/bytes\s+\d+-\d+\/(\d+)/i);
+  if (rangeMatch) {
+    return Number(rangeMatch[1]);
+  }
+  const contentLength = headers?.get?.('content-length');
+  if (contentLength != null && contentLength !== '') {
+    const parsed = Number(contentLength);
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  }
+  return null;
+}
+
+async function readPrefixBytes(response, maxBytes = 32) {
+  if (!response?.body || typeof response.body.getReader !== 'function') {
+    if (typeof response?.arrayBuffer === 'function') {
+      const buf = Buffer.from(await response.arrayBuffer());
+      return buf.subarray(0, maxBytes);
+    }
+    return Buffer.alloc(0);
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const remaining = maxBytes - total;
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      chunks.push(Buffer.from(slice));
+      total += slice.byteLength;
+      if (value.byteLength >= remaining) break;
+    }
+  } finally {
+    try { await reader.cancel(); } catch {}
+  }
+  return Buffer.concat(chunks, total);
 }
 
 function buildRecordingAnalysisPayload(recordingRow, feedbackRow) {
@@ -1776,114 +2364,548 @@ function buildRecordingAnalysisPayload(recordingRow, feedbackRow) {
     improvements: Array.isArray(feedbackRow.improvements) ? feedbackRow.improvements : [],
     unavailableMetrics,
     recordingId: recordingRow.id,
+    // Additive v3 analysis fields (safe null defaults when reading legacy feedback rows)
+    analysisVersion:
+      recordingRow?.analysis_version ??
+      insights?.analysis_version ??
+      insights?.scoring_model?.version ??
+      null,
+    wordTimestamps: Array.isArray(insights?.word_timestamps) ? insights.word_timestamps : [],
+    timeline: Array.isArray(insights?.timeline) ? insights.timeline : [],
+    sentimentLabel:
+      typeof insights?.sentiment?.score === 'string'
+        ? insights.sentiment.score
+        : (typeof insights?.sentiment_label === 'string' ? insights.sentiment_label : null),
+    metrics: insights?.metrics ?? null,
+    units: insights?.units ?? null,
+    unavailableReasons: insights?.unavailable_reasons ?? insights?.unavailableReasons ?? null,
+    audio: insights?.audio ?? null,
+    speech: insights?.speech ?? null,
+    video: insights?.video ?? null,
+    language: insights?.language ?? null,
+    fusion: insights?.fusion ?? feedbackRow?.advanced_metrics?.fusion ?? null,
   };
 }
 
 app.post(
   '/api/recordings/upload',
   (req, res, next) => {
-    uploadMiddleware.single('audio')(req, res, (err) => {
+    uploadMiddleware.fields([
+      { name: 'media', maxCount: 1 },
+      { name: 'video', maxCount: 1 },
+      { name: 'audio', maxCount: 1 },
+    ])(req, res, (err) => {
       if (err) {
-        return res.status(400).json({ error: err.message || 'Invalid multipart upload' });
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(413).json({
+            error: `File exceeds maximum allowed size of ${maxUploadBytes} bytes`,
+            code: 'FILE_TOO_LARGE',
+            maxBytes: maxUploadBytes,
+          });
+        }
+        return res.status(400).json({
+          error: err.message || 'Invalid multipart upload',
+          code: 'INVALID_MULTIPART_UPLOAD',
+        });
       }
       return next();
     });
   },
   async (req, res) => {
-    const uploadedFile = req.file;
+    const fileGroups = req.files && typeof req.files === 'object' ? Object.values(req.files) : [];
+    const allFiles = fileGroups.flat().filter(Boolean);
+    const uploadedFile =
+      req.files?.media?.[0] ||
+      req.files?.video?.[0] ||
+      req.files?.audio?.[0] ||
+      null;
+    let uploadedStoragePath = null;
+    let readStream = null;
     try {
       const userId = resolveUserId(req, res, req.body?.userId);
       if (!userId) return;
 
-      if (!uploadedFile) {
-        return res.status(400).json({ error: 'audio file field is required' });
+      if (allFiles.length > 1) {
+        return res.status(400).json({
+          error: 'Provide only one media file field (media, video, or audio)',
+          code: 'MULTIPLE_FILES',
+        });
       }
 
-      const rawExt = path.extname(uploadedFile.originalname || '').toLowerCase();
-      const ext = ALLOWED_AUDIO_VIDEO_EXTS.has(rawExt) ? rawExt : '.m4a';
-      const storagePath = `${userId}/${Date.now()}-${path.basename(uploadedFile.filename)}${ext}`;
-      const fileBuffer = fs.readFileSync(uploadedFile.path);
+      if (!uploadedFile) {
+        return res.status(400).json({
+          error: 'A media, video, or audio file field is required',
+          code: 'FILE_REQUIRED',
+        });
+      }
+
+      const metaCheck = validateUploadMetadata({
+        fileName: uploadedFile.originalname,
+        mimeType: uploadedFile.mimetype,
+        fileSizeBytes: uploadedFile.size,
+        durationSeconds: req.body?.durationSeconds,
+        clientRecordingId: req.body?.clientRecordingId,
+        maxUploadBytes,
+        maxDurationSeconds,
+      });
+      if (!metaCheck.ok) {
+        return res.status(metaCheck.status).json({
+          error: metaCheck.error,
+          code: metaCheck.code,
+          ...(metaCheck.maxBytes ? { maxBytes: metaCheck.maxBytes } : {}),
+        });
+      }
+
+      const headerCheck = await validateFileHeader(
+        uploadedFile.path,
+        metaCheck.normalizedMime,
+        metaCheck.normalizedExt
+      );
+      if (!headerCheck.ok) {
+        return res.status(headerCheck.status).json({
+          error: headerCheck.error,
+          code: headerCheck.code,
+        });
+      }
+
+      if (metaCheck.clientRecordingId) {
+        const existing = await findExistingByClientRecordingId(userId, metaCheck.clientRecordingId);
+        if (existing) {
+          return res.status(200).json({
+            recording: formatRecordingSummary(existing),
+            duplicate: true,
+            processingState: deriveProcessingState(existing),
+          });
+        }
+      }
+
+      const storagePath = `${userId}/${Date.now()}-${crypto.randomUUID()}${metaCheck.normalizedExt}`;
+      if (!verifyStorageOwnershipPath(storagePath, userId)) {
+        return res.status(400).json({
+          error: 'Invalid storage path',
+          code: 'INVALID_STORAGE_PATH',
+        });
+      }
+
+      readStream = fs.createReadStream(uploadedFile.path);
+      readStream.on('error', () => {});
 
       const { error: uploadError } = await supabase.storage
         .from('recordings')
-        .upload(storagePath, fileBuffer, {
-          contentType: uploadedFile.mimetype || 'audio/mp4',
+        .upload(storagePath, readStream, {
+          contentType: metaCheck.normalizedMime,
           upsert: false,
+          duplex: 'half',
         });
 
       if (uploadError) {
         console.error('[API/RECORDINGS UPLOAD STORAGE ERROR]:', uploadError.message);
-        return res.status(502).json({ error: `Storage upload failed: ${uploadError.message}` });
+        return res.status(502).json({
+          error: `Storage upload failed: ${uploadError.message}`,
+          code: 'STORAGE_UPLOAD_FAILED',
+        });
       }
+      uploadedStoragePath = storagePath;
 
-      const parsedDuration = Math.max(0, Math.round(Number(req.body?.durationSeconds) || 0));
+      const sourcePlatform = resolveClientPlatform(req);
       const cleanPrompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 500) : '';
       const cleanTitle = typeof req.body?.title === 'string' && req.body.title.trim()
         ? req.body.title.trim().slice(0, 120)
-        : (cleanPrompt ? cleanPrompt.slice(0, 80) : `Mobile Reflection ${new Date().toISOString().slice(0, 10)}`);
+        : (cleanPrompt ? cleanPrompt.slice(0, 80) : `Reflection ${new Date().toISOString().slice(0, 10)}`);
 
-      const { data: inserted, error: insertError } = await supabase
-        .from('recordings')
-        .insert({
-          user_id: userId,
-          title: cleanTitle,
-          video_url: storagePath,
-          duration_seconds: parsedDuration,
-          file_size_bytes: uploadedFile.size || fileBuffer.length,
-          status: 'uploaded',
-          metadata: {
-            source: 'android',
-            prompt: cleanPrompt || null,
-            prompt_category: typeof req.body?.promptCategory === 'string' ? req.body.promptCategory.trim() : 'general',
-            client_recording_id: typeof req.body?.clientRecordingId === 'string' ? req.body.clientRecordingId.trim() : null,
-            mime_type: uploadedFile.mimetype || 'audio/mp4',
-          },
-        })
-        .select('id, status, title, video_url, duration_seconds, created_at')
-        .single();
+      const { data: inserted, error: insertError } = await insertRecordingWithFallback({
+        user_id: userId,
+        title: cleanTitle,
+        video_url: storagePath,
+        duration_seconds: metaCheck.durationSeconds,
+        file_size_bytes: uploadedFile.size,
+        status: 'uploaded',
+        client_recording_id: metaCheck.clientRecordingId,
+        media_mime_type: metaCheck.normalizedMime,
+        processing_attempts: 0,
+        max_processing_attempts: 3,
+        metadata: {
+          source: sourcePlatform,
+          prompt: cleanPrompt || null,
+          prompt_category: typeof req.body?.promptCategory === 'string' ? req.body.promptCategory.trim() : 'general',
+          client_recording_id: metaCheck.clientRecordingId,
+          mime_type: metaCheck.normalizedMime,
+        },
+      });
 
       if (insertError) {
+        await removeStorageObjectQuietly(uploadedStoragePath);
+        uploadedStoragePath = null;
+
+        if (metaCheck.clientRecordingId && isUniqueViolationError(insertError)) {
+          const existing = await findExistingByClientRecordingId(userId, metaCheck.clientRecordingId);
+          if (existing) {
+            return res.status(200).json({
+              recording: formatRecordingSummary(existing),
+              duplicate: true,
+              processingState: deriveProcessingState(existing),
+            });
+          }
+          return res.status(409).json({
+            error: 'A recording with this clientRecordingId already exists',
+            code: 'DUPLICATE_CLIENT_RECORDING_ID',
+          });
+        }
+
         console.error('[API/RECORDINGS UPLOAD DB ERROR]:', insertError.message);
-        return res.status(500).json({ error: `Failed to create recording job: ${insertError.message}` });
+        return res.status(500).json({
+          error: `Failed to create recording job: ${insertError.message}`,
+          code: 'RECORDING_CREATE_FAILED',
+        });
       }
 
       return res.status(201).json({
-        recording: {
-          id: inserted.id,
-          status: inserted.status,
-          title: inserted.title,
-          storagePath: inserted.video_url,
-          durationSeconds: inserted.duration_seconds ?? parsedDuration,
-          createdAt: inserted.created_at,
-        },
+        recording: formatRecordingSummary(inserted),
+        duplicate: false,
+        processingState: deriveProcessingState(inserted),
       });
     } catch (error) {
+      if (uploadedStoragePath) {
+        await removeStorageObjectQuietly(uploadedStoragePath);
+      }
       console.error('[API/RECORDINGS UPLOAD ERROR]:', error);
       return res.status(500).json({ error: error.message || 'Internal Server Error' });
     } finally {
-      if (uploadedFile?.path && fs.existsSync(uploadedFile.path)) {
-        try { fs.unlinkSync(uploadedFile.path); } catch {}
+      if (readStream && !readStream.destroyed) {
+        try { readStream.destroy(); } catch {}
+      }
+      for (const f of allFiles) {
+        unlinkIfExists(f?.path);
       }
     }
   }
 );
+
+app.post('/api/recordings/upload/prepare', async (req, res) => {
+  try {
+    const userId = resolveUserId(req, res, req.body?.userId);
+    if (!userId) return;
+
+    const metaCheck = validateUploadMetadata({
+      fileName: req.body?.fileName,
+      mimeType: req.body?.mimeType,
+      fileSizeBytes: req.body?.fileSizeBytes,
+      durationSeconds: req.body?.durationSeconds,
+      clientRecordingId: req.body?.clientRecordingId,
+      maxUploadBytes,
+      maxDurationSeconds,
+    });
+    if (!metaCheck.ok) {
+      return res.status(metaCheck.status).json({
+        error: metaCheck.error,
+        code: metaCheck.code,
+        ...(metaCheck.maxBytes ? { maxBytes: metaCheck.maxBytes } : {}),
+      });
+    }
+
+    if (metaCheck.clientRecordingId) {
+      const existing = await findExistingByClientRecordingId(userId, metaCheck.clientRecordingId);
+      if (existing) {
+        if (existing.status === 'pending_upload' && verifyStorageOwnershipPath(existing.video_url, userId)) {
+          const { data: refreshed, error: refreshErr } = await supabase.storage
+            .from('recordings')
+            .createSignedUploadUrl(existing.video_url);
+          if (refreshErr || !refreshed?.signedUrl) {
+            return res.status(502).json({
+              error: 'Failed to issue signed upload URL',
+              code: 'SIGNED_UPLOAD_FAILED',
+            });
+          }
+          return res.status(200).json({
+            recording: formatRecordingSummary(existing),
+            duplicate: true,
+            processingState: 'awaiting_upload',
+            upload: {
+              signedUrl: refreshed.signedUrl,
+              token: refreshed.token,
+              path: refreshed.path || existing.video_url,
+              method: 'PUT',
+              contentType: existing.media_mime_type || metaCheck.normalizedMime,
+            },
+          });
+        }
+
+        return res.status(200).json({
+          recording: formatRecordingSummary(existing),
+          duplicate: true,
+          processingState: deriveProcessingState(existing),
+          upload: null,
+        });
+      }
+    }
+
+    const storagePath = `${userId}/${Date.now()}-${crypto.randomUUID()}${metaCheck.normalizedExt}`;
+    const sourcePlatform = resolveClientPlatform(req);
+    const cleanPrompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 500) : '';
+    const cleanTitle = typeof req.body?.title === 'string' && req.body.title.trim()
+      ? req.body.title.trim().slice(0, 120)
+      : (cleanPrompt ? cleanPrompt.slice(0, 80) : `Reflection ${new Date().toISOString().slice(0, 10)}`);
+
+    const { data: inserted, error: insertError } = await insertRecordingWithFallback({
+      user_id: userId,
+      title: cleanTitle,
+      video_url: storagePath,
+      duration_seconds: metaCheck.durationSeconds,
+      file_size_bytes: Math.round(Number(req.body.fileSizeBytes)),
+      status: 'pending_upload',
+      client_recording_id: metaCheck.clientRecordingId,
+      media_mime_type: metaCheck.normalizedMime,
+      processing_attempts: 0,
+      max_processing_attempts: 3,
+      metadata: {
+        source: sourcePlatform,
+        prompt: cleanPrompt || null,
+        prompt_category: typeof req.body?.promptCategory === 'string' ? req.body.promptCategory.trim() : 'general',
+        client_recording_id: metaCheck.clientRecordingId,
+        mime_type: metaCheck.normalizedMime,
+      },
+    });
+
+    if (insertError) {
+      if (metaCheck.clientRecordingId && isUniqueViolationError(insertError)) {
+        const existing = await findExistingByClientRecordingId(userId, metaCheck.clientRecordingId);
+        if (existing) {
+          return res.status(200).json({
+            recording: formatRecordingSummary(existing),
+            duplicate: true,
+            processingState: deriveProcessingState(existing),
+            upload: null,
+          });
+        }
+        return res.status(409).json({
+          error: 'A recording with this clientRecordingId already exists',
+          code: 'DUPLICATE_CLIENT_RECORDING_ID',
+        });
+      }
+      console.error('[API/RECORDINGS PREPARE DB ERROR]:', insertError.message);
+      return res.status(500).json({
+        error: `Failed to prepare recording upload: ${insertError.message}`,
+        code: 'RECORDING_CREATE_FAILED',
+      });
+    }
+
+    const { data: signedData, error: signedError } = await supabase.storage
+      .from('recordings')
+      .createSignedUploadUrl(storagePath);
+
+    if (signedError || !signedData?.signedUrl) {
+      await supabase.from('recordings').delete().eq('id', inserted.id).eq('user_id', userId);
+      console.error('[API/RECORDINGS PREPARE STORAGE ERROR]:', signedError?.message || 'missing URL');
+      return res.status(502).json({
+        error: 'Failed to create signed upload URL',
+        code: 'SIGNED_UPLOAD_FAILED',
+      });
+    }
+
+    return res.status(201).json({
+      recording: formatRecordingSummary(inserted),
+      duplicate: false,
+      processingState: 'awaiting_upload',
+      upload: {
+        signedUrl: signedData.signedUrl,
+        token: signedData.token,
+        path: signedData.path || storagePath,
+        method: 'PUT',
+        contentType: metaCheck.normalizedMime,
+      },
+    });
+  } catch (error) {
+    console.error('[API/RECORDINGS PREPARE ERROR]:', error);
+    return res.status(500).json({ error: error.message || 'Internal Server Error' });
+  }
+});
+
+app.post('/api/recordings/:id/complete', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!validateUuid(id)) {
+      return res.status(400).json({
+        error: 'Invalid recording ID',
+        code: 'INVALID_RECORDING_ID',
+      });
+    }
+
+    let recRes = await supabase
+      .from('recordings')
+      .select(RECORDINGS_SELECT_FULL)
+      .eq('id', id)
+      .eq('user_id', req.user.id)
+      .maybeSingle();
+
+    if (recRes.error && isMissingColumnError(recRes.error, 'client_recording_id')) {
+      recRes = await supabase
+        .from('recordings')
+        .select(RECORDINGS_SELECT_LEGACY)
+        .eq('id', id)
+        .eq('user_id', req.user.id)
+        .maybeSingle();
+    }
+
+    if (recRes.error) throw recRes.error;
+    const rec = recRes.data;
+    if (!rec) {
+      return res.status(404).json({ error: 'Recording not found', code: 'NOT_FOUND' });
+    }
+
+    if (rec.status !== 'pending_upload') {
+      return res.status(200).json({
+        recording: formatRecordingSummary(rec),
+        duplicate: true,
+        processingState: deriveProcessingState(rec),
+      });
+    }
+
+    if (!verifyStorageOwnershipPath(rec.video_url, req.user.id)) {
+      return res.status(403).json({
+        error: 'Invalid storage path',
+        code: 'INVALID_STORAGE_PATH',
+      });
+    }
+
+    const { data: signedUrlData, error: signedUrlError } = await supabase.storage
+      .from('recordings')
+      .createSignedUrl(rec.video_url, 60);
+
+    if (signedUrlError || !signedUrlData?.signedUrl) {
+      return res.status(400).json({
+        error: 'Uploaded media object not found in storage',
+        code: 'UPLOAD_OBJECT_MISSING',
+      });
+    }
+
+    const rangeRes = await fetch(signedUrlData.signedUrl, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-31' },
+    });
+
+    if (rangeRes.status === 404 || rangeRes.status === 400) {
+      return res.status(400).json({
+        error: 'Uploaded media object not found in storage',
+        code: 'UPLOAD_OBJECT_MISSING',
+      });
+    }
+    if (!rangeRes.ok) {
+      return res.status(502).json({
+        error: `Failed to verify uploaded object: ${rangeRes.statusText || rangeRes.status}`,
+        code: 'STORAGE_VERIFICATION_FAILED',
+      });
+    }
+
+    const headerBytes = await readPrefixBytes(rangeRes, 32);
+    const totalBytes = parseTotalBytesFromHeaders(rangeRes.headers);
+
+    if (totalBytes === null || !Number.isFinite(totalBytes)) {
+      return res.status(502).json({
+        error: 'Storage did not report object size for verification',
+        code: 'STORAGE_VERIFICATION_FAILED',
+      });
+    }
+    if (totalBytes <= 0 || headerBytes.length === 0) {
+      await removeStorageObjectQuietly(rec.video_url);
+      return res.status(400).json({
+        error: 'Uploaded media object is empty',
+        code: 'EMPTY_FILE',
+      });
+    }
+    if (totalBytes > maxUploadBytes) {
+      await removeStorageObjectQuietly(rec.video_url);
+      return res.status(413).json({
+        error: `File exceeds maximum allowed size of ${maxUploadBytes} bytes`,
+        code: 'FILE_TOO_LARGE',
+        maxBytes: maxUploadBytes,
+      });
+    }
+
+    const meta = rec.metadata && typeof rec.metadata === 'object' ? rec.metadata : {};
+    const declaredMime = rec.media_mime_type || meta.mime_type || '';
+    const ext = path.extname(String(rec.video_url || '').split('?')[0]).toLowerCase();
+    const headerCheck = validateHeaderBytes(headerBytes, declaredMime, ext);
+    if (!headerCheck.ok) {
+      await removeStorageObjectQuietly(rec.video_url);
+      return res.status(headerCheck.status).json({
+        error: headerCheck.error,
+        code: headerCheck.code,
+      });
+    }
+
+    const { data: updated, error: updateError } = await supabase
+      .from('recordings')
+      .update({
+        status: 'uploaded',
+        file_size_bytes: totalBytes,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', rec.id)
+      .eq('user_id', req.user.id)
+      .eq('status', 'pending_upload')
+      .select('*')
+      .maybeSingle();
+
+    if (updateError) throw updateError;
+    if (!updated) {
+      const { data: fresh } = await supabase
+        .from('recordings')
+        .select('*')
+        .eq('id', rec.id)
+        .eq('user_id', req.user.id)
+        .maybeSingle();
+      if (!fresh) {
+        return res.status(404).json({ error: 'Recording not found', code: 'NOT_FOUND' });
+      }
+      return res.status(200).json({
+        recording: formatRecordingSummary(fresh),
+        duplicate: true,
+        processingState: deriveProcessingState(fresh),
+      });
+    }
+
+    return res.status(200).json({
+      recording: formatRecordingSummary(updated),
+      duplicate: false,
+      processingState: deriveProcessingState(updated),
+    });
+  } catch (error) {
+    console.error('[API/RECORDINGS COMPLETE ERROR]:', error);
+    return res.status(500).json({ error: error.message || 'Internal Server Error' });
+  }
+});
 
 app.get('/api/recordings', async (req, res) => {
   try {
     const userId = resolveUserId(req, res, req.query.userId);
     if (!userId) return;
 
-    const { data, error } = await supabase
+    let queryRes = await supabase
       .from('recordings')
-      .select('id, title, status, duration_seconds, created_at, updated_at, metadata, feedback (*)')
+      .select(`${RECORDINGS_SELECT_FULL}, feedback (*)`)
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(30);
 
-    if (error) throw error;
+    if (
+      queryRes.error &&
+      (isMissingColumnError(queryRes.error, 'client_recording_id') ||
+        isMissingColumnError(queryRes.error, 'analysis_version'))
+    ) {
+      queryRes = await supabase
+        .from('recordings')
+        .select(`${RECORDINGS_SELECT_LEGACY}, feedback (*)`)
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(30);
+    }
 
-    const items = (data || []).map((row) => {
+    if (queryRes.error) throw queryRes.error;
+
+    const items = await Promise.all((queryRes.data || []).map(async (row) => {
       const fb = Array.isArray(row.feedback) ? row.feedback[0] || null : row.feedback || null;
+      const summary = formatRecordingSummary(row);
+      const playbackUrl = await createPlaybackUrl(row);
       return {
         id: row.id,
         title: row.title,
@@ -1893,8 +2915,17 @@ app.get('/api/recordings', async (req, res) => {
         updatedAt: row.updated_at,
         error: resolveRecordingError(row),
         analysis: buildRecordingAnalysisPayload(row, fb),
+        clientRecordingId: summary.clientRecordingId,
+        processingState: summary.processingState,
+        retryable: summary.retryable,
+        errorCode: summary.errorCode,
+        analysisVersion: summary.analysisVersion,
+        attempts: summary.attempts,
+        mimeType: summary.mimeType,
+        fileSizeBytes: summary.fileSizeBytes,
+        playbackUrl,
       };
-    });
+    }));
 
     return res.json({ recordings: items });
   } catch (error) {
@@ -1906,14 +2937,35 @@ app.get('/api/recordings', async (req, res) => {
 app.get('/api/recordings/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { data: rec, error: recError } = await supabase
+    if (!validateUuid(id)) {
+      return res.status(400).json({
+        error: 'Invalid recording ID',
+        code: 'INVALID_RECORDING_ID',
+      });
+    }
+
+    let recRes = await supabase
       .from('recordings')
-      .select('id, user_id, title, status, duration_seconds, created_at, updated_at, metadata')
+      .select(RECORDINGS_SELECT_FULL)
       .eq('id', id)
       .eq('user_id', req.user.id)
       .maybeSingle();
 
-    if (recError) throw recError;
+    if (
+      recRes.error &&
+      (isMissingColumnError(recRes.error, 'client_recording_id') ||
+        isMissingColumnError(recRes.error, 'analysis_version'))
+    ) {
+      recRes = await supabase
+        .from('recordings')
+        .select(RECORDINGS_SELECT_LEGACY)
+        .eq('id', id)
+        .eq('user_id', req.user.id)
+        .maybeSingle();
+    }
+
+    if (recRes.error) throw recRes.error;
+    const rec = recRes.data;
     if (!rec) {
       return res.status(404).json({ error: 'Recording not found' });
     }
@@ -1926,6 +2978,9 @@ app.get('/api/recordings/:id', async (req, res) => {
 
     if (fbError) throw fbError;
 
+    const summary = formatRecordingSummary(rec);
+    const playbackUrl = await createPlaybackUrl(rec);
+
     return res.json({
       id: rec.id,
       title: rec.title,
@@ -1935,6 +2990,15 @@ app.get('/api/recordings/:id', async (req, res) => {
       updatedAt: rec.updated_at,
       error: resolveRecordingError(rec),
       analysis: buildRecordingAnalysisPayload(rec, fb),
+      clientRecordingId: summary.clientRecordingId,
+      processingState: summary.processingState,
+      retryable: summary.retryable,
+      errorCode: summary.errorCode,
+      analysisVersion: summary.analysisVersion,
+      attempts: summary.attempts,
+      mimeType: summary.mimeType,
+      fileSizeBytes: summary.fileSizeBytes,
+      playbackUrl,
     });
   } catch (error) {
     console.error('[API/RECORDINGS GET ERROR]:', error);
@@ -2150,7 +3214,7 @@ app.get('/api/insights', async (req, res) => {
       speechScores: context.recentScores,
       goals: context.goals,
       anchors: context.anchors,
-      dailyNudge: context.recentScores
+      dailyNudge: context.recentScores?.clarity != null
         ? `In your last session, your vocal clarity was ${context.recentScores.clarity}/100. Practice a 60-second reflection video today!`
         : "Record a quick 60-second video reflection today to track your vocal presence and authenticity.",
       reflectionPrompt: "What is one key victory or lesson from today that aligns with your core goals?"
@@ -2383,6 +3447,11 @@ module.exports = {
   finalizeRecordingFailure,
   cleanupExpiredStorageVideos,
   normalizeStorageObjectPath,
+  parseLastJsonObject,
+  analyzeTextSentiment,
+  assembleUserContext,
+  buildCompanionPrompt,
+  buildRecordingAnalysisPayload,
   processRecording,
   shutdown,
   setActiveJobIdForTest: (id) => { activeJobId = id; },

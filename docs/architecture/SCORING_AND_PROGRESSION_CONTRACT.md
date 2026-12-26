@@ -117,3 +117,27 @@ Both `computeXpTrustBreakdown` in `playScoring.ts` and `PlayScoring.kt` preserve
 - **Production cutover:** The repository defines 23 canonical migrations, including `20261218000001..004`; this document does not assert externally verified production state. Apply production migrations only through the mandatory checklist in [docs/deployment/DEPLOYMENT.md](../deployment/DEPLOYMENT.md) (verified backup/PITR, read-only preflight, explicit owner approval, post-deploy checks, and recovery plan). Deploying the backend (`backend/local-processor`) and promoting the matching website (`frontend/`) build still require explicit operator approval.
 - **Legacy client compatibility:** Legacy web clients that do not send `sessionId` receive HTTP `400` from `/api/play/score`; promote the matching website build alongside the backend release.
 - **Local telemetry verification:** Independent audio/video telemetry verification is required before `score_verified` / `xp_verified` can transition from `false` to `true`.
+
+---
+
+## 7. Reflections AI Analysis v3.0 Measurement Definitions
+
+Schema version: **`3.0`** (`scoring_model.version = "v3.0-explainable"`). Every missing, unvoiced, occluded, or too-short observation returns `null` plus an entry in `unavailableReasons` — never `0` or `1.0`.
+
+| Metric | Unit | Source & Rules |
+|---|---|---|
+| Speaking speed (`wordsPerMinute`) | `WPM` | Filler-token-adjusted words / minutes; `null` when duration `< 1.0s` or transcript empty. Unified target band: **`120–160 WPM`**. |
+| Pacing consistency penalty | points (`0..20`) | Normalized CV penalty when `>= 2` reliable `>= 4s` buckets (`min(20, max(0, (cv - 0.15) * 40))`); no target-band bypass. |
+| Filler frequency (`fillerPerMinute`) | `occurrences/min` | Word-boundary phrase matching + punctuation-aware context checks (`like`/`actually`/`basically` default `false`). |
+| Stutter count (`stutterCount`) | count | Punctuation/space/hyphen word repetitions & partial-word stutters, excluding grammatical doubles (`that that`, `had had`). |
+| Pitch mean / median / std / range | `Hz` | Praat voiced frames only; `null` when unvoiced. Expressive pitch variation is **never** framed as confidence or penalized. |
+| Harmonics-to-Noise Ratio (`hnrDb`) | `dB` | Praat frames `> -20 dB` (excludes `-200` sentinel); acoustic periodicity/noise ratio, **not** confidence. |
+| Digital level (`rmsDbfs`, `speechRmsDbfs`) | `dBFS` | True RMS relative to full-scale PCM (`int16`); gain/AGC-dependent digital level, **never** physical `dB SPL`. |
+| Pause ratio / avg / max duration | `%`, `s` | Word-gap `>= 0.4s` (or adaptive `p90 - 20 dB` energy fallback clamped to `[-45, -25] dBFS`). |
+| Body / face visibility | `%` | `visible_frames / total_sampled_frames * 100` (distinct from posture score over visible frames). |
+| Posture / shoulder alignment / framing | `0–100` / ratio | Aspect-ratio-corrected pixel geometry, strict `visibility > 0.5` gating, time-based sampling (`0.2s`), wrist deadzone (`0.03` shoulder widths). |
+| Gesture activity | `shoulder_widths/s` | Normalized cumulative wrist displacement per second across visible frames. |
+| Text sentiment (`toneScore`) | `0–100` | Transcript emotion classifier (`text_sentiment`, `{ topk: null }`, `neutral = 0.5`, chunked `> 1500` chars) — **not** vocal tone. |
+| Semantic coherence (`flow_score`) | cosine `[-1, 1]` | Adjacent-sentence topical similarity (`null` for `< 2` sentences or empty/error) — **not** proven logical flow. |
+| Confidence (`confidenceScore`) | `0–100` | Strictly posture/alignment/centering-backed when video signals exist; `null` when unavailable. Experimental multimodal consistency never penalizes confidence (`"fake emotion"` / `authenticity_warning` removed). |
+| Overall score (`overallScore`) | `0–100` | Requires `clarityScore != null` OR at least `2` measured pillars (`energyScore`-only returns `null`). |

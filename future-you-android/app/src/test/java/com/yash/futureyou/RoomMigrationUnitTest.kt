@@ -11,8 +11,9 @@ import java.lang.reflect.Proxy
 
 /**
  * Local JVM Room SQLite migration verification executing the actual SQL emitted by
- * [FutureYouDatabase.MIGRATION_1_2], [FutureYouDatabase.MIGRATION_2_3], and
- * [FutureYouDatabase.MIGRATION_3_4] against a real SQLite 3.x database fixture.
+ * [FutureYouDatabase.MIGRATION_1_2], [FutureYouDatabase.MIGRATION_2_3],
+ * [FutureYouDatabase.MIGRATION_3_4], and [FutureYouDatabase.MIGRATION_4_5]
+ * against a real SQLite 3.x database fixture.
  */
 class RoomMigrationUnitTest {
 
@@ -44,13 +45,18 @@ class RoomMigrationUnitTest {
     }
 
     @Test
-    fun v3FixtureMigratesToV4InRealSqlitePreservingRowsAndBackfillingSynced() {
+    fun v1ThroughV5MigratesInRealSqlitePreservingRowsPromotingLegacyAndCreatingIndices() {
         val m12Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_1_2.migrate(it) }
         val m23Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_2_3.migrate(it) }
         val m34Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_3_4.migrate(it) }
+        val m45Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_4_5.migrate(it) }
 
         assertTrue(m34Sql.any { it.contains("ADD COLUMN `syncState` TEXT NOT NULL DEFAULT 'PENDING'") })
         assertTrue(m34Sql.any { it.contains("SET `syncState` = 'SYNCED' WHERE `synced` = 1") })
+        assertTrue(m45Sql.any { it.contains("ADD COLUMN `userScope` TEXT NOT NULL DEFAULT 'local'") })
+        assertTrue(m45Sql.any { it.contains("index_recordings_userScope_createdAt") })
+        assertTrue(m45Sql.any { it.contains("index_recordings_syncStatus_createdAt") })
+        assertTrue(m45Sql.any { it.contains("index_recordings_publicExportState") })
 
         val script = buildString {
             appendLine("import json, sqlite3")
@@ -60,12 +66,12 @@ class RoomMigrationUnitTest {
             appendLine("cur.execute('''CREATE TABLE recordings (id TEXT NOT NULL PRIMARY KEY, prompt TEXT NOT NULL, promptCategory TEXT NOT NULL, audioPath TEXT NOT NULL, durationSeconds INTEGER NOT NULL, transcript TEXT NOT NULL, confidenceScore INTEGER NOT NULL, clarityScore INTEGER NOT NULL, pacingScore INTEGER NOT NULL, fillerWordsScore INTEGER NOT NULL, overallScore INTEGER NOT NULL, fillerWordsCount INTEGER NOT NULL, wordsPerMinute REAL NOT NULL, feedback TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)''')")
             appendLine("cur.execute('''CREATE TABLE user_profiles (id TEXT NOT NULL PRIMARY KEY, email TEXT NOT NULL, displayName TEXT NOT NULL, photoUrl TEXT NOT NULL, role TEXT NOT NULL, primaryGoal TEXT NOT NULL, selectedTopics TEXT NOT NULL, speakingStyle TEXT NOT NULL, comfortLevel TEXT NOT NULL, preferredLengthMinutes INTEGER NOT NULL, languages TEXT NOT NULL, hasCompletedOnboarding INTEGER NOT NULL, totalRecordings INTEGER NOT NULL, totalDurationSeconds INTEGER NOT NULL, currentStreak INTEGER NOT NULL, longestStreak INTEGER NOT NULL, lastRecordingDate INTEGER, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)''')")
             appendLine("cur.execute(\"INSERT INTO recordings VALUES ('rec-v1','Tell me about yourself','general','/a.m4a',30,'hi',80,81,82,83,84,0,120.0,'good',1700000000000,1700000000000)\")")
+            appendLine("cur.execute(\"INSERT INTO recordings VALUES ('rec-unanalyzed','Draft take','general','/b.m4a',12,'',0,0,0,0,0,0,0.0,'pending',1700000001000,1700000001000)\")")
             appendLine("cur.execute(\"INSERT INTO user_profiles VALUES ('current_user','a@example.com','Alice','','','','[]','','',2,'[]',1,1,30,2,3,1700000000000,1700000000000,1700000000000)\")")
             appendLine("for stmt in m12_sql:")
             appendLine("    cur.execute(stmt)")
             appendLine("for stmt in m23_sql:")
             appendLine("    cur.execute(stmt)")
-            appendLine("# Seed v3 user data across Learn, Play, UserState, and PendingPlayScore (synced=0 & synced=1 across users)")
             appendLine("cur.execute(\"INSERT INTO learn_progress VALUES ('user-a','learn-1',1,3,25,0,'2026-12-18T10:00:00Z',1735689600000,0)\")")
             appendLine("cur.execute(\"INSERT INTO play_level_progress VALUES ('user-a','level-calm-grounded',85,3,1,'completed','2026-12-18T10:05:00Z',1735689601000,0)\")")
             appendLine("cur.execute(\"INSERT INTO play_user_state VALUES ('user-a',120,40,'{}','[]','{}',2,2,'2026-12-18','[]',1735689601000,0)\")")
@@ -74,16 +80,22 @@ class RoomMigrationUnitTest {
             appendLine("cur.execute(\"INSERT INTO pending_play_score_sync VALUES ('sess-pending-b','user-b','level-calm-grounded',1,75,2,40,'Bob',0,NULL,1735689602000,0)\")")
             appendLine("for stmt in m34_sql:")
             appendLine("    cur.execute(stmt)")
+            appendLine("for stmt in m45_sql:")
+            appendLine("    cur.execute(stmt)")
+            appendLine("rec_cols = [r[1] for r in cur.execute('PRAGMA table_info(recordings)').fetchall()]")
+            appendLine("rec_col_map = {r[1]: {'type': r[2], 'notnull': r[3], 'dflt': r[4]} for r in cur.execute('PRAGMA table_info(recordings)').fetchall()}")
+            appendLine("rec_indices = sorted([r[1] for r in cur.execute('PRAGMA index_list(recordings)').fetchall()])")
+            appendLine("cur.row_factory = sqlite3.Row")
+            appendLine("recs = {r['id']: dict(r) for r in cur.execute('SELECT * FROM recordings').fetchall()}")
             appendLine("cols = [r[1] for r in cur.execute('PRAGMA table_info(pending_play_score_sync)').fetchall()]")
             appendLine("rows = {r[0]: {'userScope': r[1], 'synced': r[11], 'syncState': r[12], 'attempts': r[8], 'score': r[4]} for r in cur.execute('SELECT * FROM pending_play_score_sync').fetchall()}")
-            appendLine("# Simulate quarantining user-a pending row after 409 conflict and test DAO SQL predicates")
             appendLine("cur.execute(\"UPDATE pending_play_score_sync SET syncState = 'CONFLICT_FAILED', lastError = 'Conflict (409)' WHERE sessionId = 'sess-pending-a'\")")
             appendLine("pending_a = [r[0] for r in cur.execute(\"SELECT sessionId FROM pending_play_score_sync WHERE userScope = 'user-a' AND synced = 0 AND syncState = 'PENDING'\").fetchall()]")
             appendLine("conflict_a = [r[0] for r in cur.execute(\"SELECT sessionId FROM pending_play_score_sync WHERE userScope = 'user-a' AND synced = 0 AND syncState = 'CONFLICT_FAILED'\").fetchall()]")
             appendLine("pending_b = [r[0] for r in cur.execute(\"SELECT sessionId FROM pending_play_score_sync WHERE userScope = 'user-b' AND synced = 0 AND syncState = 'PENDING'\").fetchall()]")
             appendLine("conflict_b = [r[0] for r in cur.execute(\"SELECT sessionId FROM pending_play_score_sync WHERE userScope = 'user-b' AND synced = 0 AND syncState = 'CONFLICT_FAILED'\").fetchall()]")
             appendLine("counts = {'rec': cur.execute('SELECT COUNT(*) FROM recordings').fetchone()[0], 'prof': cur.execute('SELECT COUNT(*) FROM user_profiles').fetchone()[0], 'learn': cur.execute('SELECT COUNT(*) FROM learn_progress').fetchone()[0], 'play': cur.execute('SELECT COUNT(*) FROM play_level_progress').fetchone()[0], 'state': cur.execute('SELECT COUNT(*) FROM play_user_state').fetchone()[0]}")
-            appendLine("print(json.dumps({'cols': cols, 'rows': rows, 'pending_a': pending_a, 'conflict_a': conflict_a, 'pending_b': pending_b, 'conflict_b': conflict_b, 'counts': counts}))")
+            appendLine("print(json.dumps({'rec_col_count': len(rec_cols), 'rec_col_map': rec_col_map, 'rec_indices': rec_indices, 'recs': {'rec-v1': {'syncStatus': recs['rec-v1']['syncStatus'], 'processingState': recs['rec-v1']['processingState'], 'userScope': recs['rec-v1']['userScope'], 'mimeType': recs['rec-v1']['mimeType'], 'hasAudioTrack': recs['rec-v1']['hasAudioTrack'], 'isVideo': recs['rec-v1']['isVideo'], 'publicExportState': recs['rec-v1']['publicExportState'], 'mediaValidationState': recs['rec-v1']['mediaValidationState']}, 'rec-unanalyzed': {'syncStatus': recs['rec-unanalyzed']['syncStatus'], 'processingState': recs['rec-unanalyzed']['processingState']}}, 'cols': cols, 'rows': rows, 'pending_a': pending_a, 'conflict_a': conflict_a, 'pending_b': pending_b, 'conflict_b': conflict_b, 'counts': counts}))")
         }
 
         val payloadJson = buildString {
@@ -95,6 +107,7 @@ class RoomMigrationUnitTest {
             appendLine("m12_sql = ${quoteList(m12Sql)}")
             appendLine("m23_sql = ${quoteList(m23Sql)}")
             appendLine("m34_sql = ${quoteList(m34Sql)}")
+            appendLine("m45_sql = ${quoteList(m45Sql)}")
             append(script)
         }
 
@@ -107,12 +120,31 @@ class RoomMigrationUnitTest {
             val out = proc.inputStream.bufferedReader().readText().trim()
             val exitCode = proc.waitFor()
             assertEquals("SQLite migration verification script failed: $out", 0, exitCode)
+            // 26 existing + 21 new = 47 columns
+            assertTrue("Expected 47 recordings columns in: $out", out.contains("\"rec_col_count\": 47"))
+            // Verify all 3 auto-named indices
+            assertTrue(out.contains("index_recordings_publicExportState"))
+            assertTrue(out.contains("index_recordings_syncStatus_createdAt"))
+            assertTrue(out.contains("index_recordings_userScope_createdAt"))
+            // Legacy analyzed row promoted to COMPLETED
+            assertTrue(
+                out.contains(
+                    "\"rec-v1\": {\"syncStatus\": \"COMPLETED\", \"processingState\": \"COMPLETED\", \"userScope\": \"local\", \"mimeType\": \"audio/mp4\", \"hasAudioTrack\": 1, \"isVideo\": 0, \"publicExportState\": \"NOT_APPLICABLE\", \"mediaValidationState\": \"SAVED_PRIVATE\"}"
+                )
+            )
+            // Unanalyzed row stays LOCAL_CAPTURED / NOT_SUBMITTED
+            assertTrue(
+                out.contains(
+                    "\"rec-unanalyzed\": {\"syncStatus\": \"LOCAL_CAPTURED\", \"processingState\": \"NOT_SUBMITTED\"}"
+                )
+            )
+            // Pending play score sync assertions preserved
             assertTrue(out.contains("\"syncState\""))
             assertTrue(out.contains("\"sess-pending-a\": {\"userScope\": \"user-a\", \"synced\": 0, \"syncState\": \"PENDING\", \"attempts\": 2, \"score\": 85}"))
             assertTrue(out.contains("\"sess-synced-a\": {\"userScope\": \"user-a\", \"synced\": 1, \"syncState\": \"SYNCED\", \"attempts\": 1, \"score\": 88}"))
             assertTrue(out.contains("\"sess-pending-b\": {\"userScope\": \"user-b\", \"synced\": 0, \"syncState\": \"PENDING\", \"attempts\": 0, \"score\": 75}"))
             assertTrue(out.contains("\"pending_a\": [], \"conflict_a\": [\"sess-pending-a\"], \"pending_b\": [\"sess-pending-b\"], \"conflict_b\": []"))
-            assertTrue(out.contains("\"counts\": {\"rec\": 1, \"prof\": 1, \"learn\": 1, \"play\": 1, \"state\": 1}"))
+            assertTrue(out.contains("\"counts\": {\"rec\": 2, \"prof\": 1, \"learn\": 1, \"play\": 1, \"state\": 1}"))
         } finally {
             tmpPy.delete()
         }
@@ -121,7 +153,7 @@ class RoomMigrationUnitTest {
     @Test
     fun productionBuilderRegistersCompleteMigrationChainAndDisablesDestructiveFallback() {
         assertEquals(
-            listOf(1 to 2, 2 to 3, 3 to 4),
+            listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5),
             FutureYouDatabase.ALL_MIGRATIONS.map { it.startVersion to it.endVersion }
         )
 
@@ -133,6 +165,7 @@ class RoomMigrationUnitTest {
             dbText.contains("fallbackToDestructiveMigration")
         )
         assertTrue(dbText.contains(".addMigrations(*ALL_MIGRATIONS)"))
+        assertTrue(dbText.contains("version = 5"))
 
         val moduleSource = File("src/main/java/com/yash/futureyou/di/DatabaseModule.kt")
         assertTrue("Expected DatabaseModule.kt at ${moduleSource.absolutePath}", moduleSource.exists())

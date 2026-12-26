@@ -46,6 +46,7 @@ enum class CompanionMood {
     THINKING,
     THOUGHTFUL,
     EMPATHETIC,
+    WAITING,
     SPEAKING,
     CELEBRATING,
     ENCOURAGING,
@@ -53,8 +54,23 @@ enum class CompanionMood {
     ERROR
 }
 
+fun CompanionMood.defaultContentDescription(): String = when (this) {
+    CompanionMood.IDLE -> "Saarthi, your communication coach"
+    CompanionMood.WELCOMING -> "Saarthi welcoming you"
+    CompanionMood.LISTENING -> "Saarthi listening calmly"
+    CompanionMood.THINKING -> "Saarthi analyzing your reflection"
+    CompanionMood.THOUGHTFUL -> "Saarthi reflecting thoughtfully"
+    CompanionMood.EMPATHETIC -> "Saarthi offering gentle support"
+    CompanionMood.WAITING -> "Saarthi waiting patiently while your reflection is processed"
+    CompanionMood.SPEAKING -> "Saarthi speaking"
+    CompanionMood.CELEBRATING -> "Saarthi celebrating your progress"
+    CompanionMood.ENCOURAGING -> "Saarthi encouraging you"
+    CompanionMood.PAUSED -> "Saarthi paused"
+    CompanionMood.ERROR -> "Saarthi alerting you to an issue"
+}
+
 /**
- * Original vector companion character for The Future You ("Echo").
+ * Original vector companion character for The Future You ("Saarthi").
  * Drawn with Compose Canvas so it scales crisply, adapts cleanly to both
  * light and dark themes, respects system reduced-motion settings, and reacts
  * to live app events without copying any third-party artwork.
@@ -81,7 +97,8 @@ fun CompanionCharacter(
                     durationMillis = when (mood) {
                         CompanionMood.CELEBRATING -> 900
                         CompanionMood.SPEAKING -> 1100
-                        CompanionMood.LISTENING -> 2000
+                        CompanionMood.LISTENING -> 3400
+                        CompanionMood.WAITING -> 3600
                         CompanionMood.THINKING, CompanionMood.THOUGHTFUL, CompanionMood.EMPATHETIC -> 3200
                         else -> MotionTokens.companionIdleLoopMs
                     },
@@ -126,6 +143,8 @@ fun CompanionCharacter(
     val bobDp = when (mood) {
         CompanionMood.CELEBRATING -> -sin(phaseRad).coerceAtLeast(0f) * 6f
         CompanionMood.SPEAKING -> sin(phaseRad * 2f) * 2.2f
+        CompanionMood.LISTENING -> sin(phaseRad) * 0.9f
+        CompanionMood.WAITING -> sin(phaseRad) * 1.4f
         CompanionMood.PAUSED -> 0f
         else -> sin(phaseRad) * 2.8f
     }
@@ -135,6 +154,8 @@ fun CompanionCharacter(
         CompanionMood.THINKING -> 4.5f + sin(phaseRad) * 1.5f
         CompanionMood.THOUGHTFUL -> sin(phaseRad) * 1.0f
         CompanionMood.EMPATHETIC -> -3.0f + sin(phaseRad) * 1.0f
+        CompanionMood.WAITING -> sin(phaseRad) * 0.6f
+        CompanionMood.LISTENING -> sin(phaseRad) * 0.5f
         CompanionMood.CELEBRATING -> sin(phaseRad * 2f) * 5f
         CompanionMood.ERROR -> -2.5f
         else -> sin(phaseRad) * 1.2f
@@ -146,7 +167,8 @@ fun CompanionCharacter(
     val haloColor = when (mood) {
         CompanionMood.ERROR -> palette.warning.copy(alpha = 0.34f)
         CompanionMood.CELEBRATING -> palette.brandPrimary.copy(alpha = 0.44f)
-        CompanionMood.LISTENING -> palette.brandPrimary.copy(alpha = 0.44f + smoothedAudio * 0.22f)
+        CompanionMood.LISTENING -> palette.brandPrimary.copy(alpha = 0.24f + smoothedAudio * 0.14f)
+        CompanionMood.WAITING -> palette.brandPrimary.copy(alpha = 0.22f)
         else -> palette.companionRing
     }
     val pulseAccentColor = when (mood) {
@@ -155,7 +177,7 @@ fun CompanionCharacter(
         else -> palette.brandPrimary
     }
 
-    val semModifier = if (contentDescription != null) {
+    val semModifier = if (!contentDescription.isNullOrBlank()) {
         modifier.semantics {
             this.contentDescription = contentDescription
             this.role = Role.Image
@@ -181,11 +203,16 @@ fun CompanionCharacter(
             // Noticeable layered emerald halo behind companion (reduced-motion keeps static disc visible)
             val breathWave = if (animationsEnabled) (0.5f + 0.5f * sin(phaseRad)) else 0.35f
             val haloScale = when (mood) {
-                CompanionMood.LISTENING -> 0.46f + smoothedAudio * 0.10f + breathWave * 0.04f
+                CompanionMood.LISTENING -> 0.43f + smoothedAudio * 0.05f + breathWave * 0.025f
+                CompanionMood.WAITING -> 0.44f + breathWave * 0.04f
                 CompanionMood.CELEBRATING -> 0.48f + breathWave * 0.06f
                 else -> 0.45f + breathWave * 0.065f
             }
-            val outerAlpha = (0.34f + breathWave * 0.24f).coerceIn(0f, 0.72f)
+            val outerAlpha = when (mood) {
+                CompanionMood.LISTENING -> (0.20f + breathWave * 0.10f).coerceIn(0f, 0.34f)
+                CompanionMood.WAITING -> (0.20f + breathWave * 0.14f).coerceIn(0f, 0.40f)
+                else -> (0.34f + breathWave * 0.24f).coerceIn(0f, 0.72f)
+            }
             // Outer breathing glow
             drawCircle(
                 brush = Brush.radialGradient(
@@ -200,27 +227,36 @@ fun CompanionCharacter(
                 radius = w * haloScale * 1.20f,
                 center = Offset(cx, cy)
             )
-            // Crisp green circular disc backing so Echo stands out cleanly on light surfaces
+            // Crisp green circular disc backing so Saarthi stands out cleanly on light surfaces
             drawCircle(
                 color = pulseAccentColor.copy(alpha = if (palette.isDark) 0.24f else 0.16f + breathWave * 0.08f),
-                radius = w * (0.42f + breathWave * 0.03f),
+                radius = w * (0.42f + breathWave * if (mood == CompanionMood.LISTENING || mood == CompanionMood.WAITING) 0.015f else 0.03f),
                 center = Offset(cx, cy)
             )
-            // Subtle expanding concentric ripple ring (only animated when motion is enabled)
-            if (animationsEnabled) {
-                val ringRadius = w * (0.40f + floatPhase * 0.17f)
-                val ringAlpha = ((1f - floatPhase) * (if (palette.isDark) 0.50f else 0.42f)).coerceIn(0f, 0.55f)
+            // Subtle expanding concentric ripple ring (softened during LISTENING and calm static halo when WAITING or reduced motion)
+            if (animationsEnabled && mood != CompanionMood.WAITING) {
+                val ringRadius = w * (0.40f + floatPhase * if (mood == CompanionMood.LISTENING) 0.09f else 0.17f)
+                val baseRingAlpha = when (mood) {
+                    CompanionMood.LISTENING -> if (palette.isDark) 0.24f else 0.18f
+                    else -> if (palette.isDark) 0.50f else 0.42f
+                }
+                val ringAlpha = ((1f - floatPhase) * baseRingAlpha).coerceIn(0f, 0.55f)
                 drawCircle(
                     color = pulseAccentColor.copy(alpha = ringAlpha),
                     radius = ringRadius,
                     center = Offset(cx, cy),
-                    style = Stroke(width = (w * 0.024f).coerceAtLeast(1.5f))
+                    style = Stroke(width = (w * 0.022f).coerceAtLeast(1.4f))
                 )
             } else {
-                // Static crisp emerald border ring when reduced motion is active
+                // Static crisp emerald border ring when waiting calmly or reduced motion is active
+                val staticAlpha = if (mood == CompanionMood.WAITING) {
+                    if (palette.isDark) 0.32f else 0.24f
+                } else {
+                    0.28f
+                }
                 drawCircle(
-                    color = pulseAccentColor.copy(alpha = 0.28f),
-                    radius = w * 0.44f,
+                    color = pulseAccentColor.copy(alpha = staticAlpha),
+                    radius = w * (if (mood == CompanionMood.WAITING) 0.43f + breathWave * 0.02f else 0.44f),
                     center = Offset(cx, cy),
                     style = Stroke(width = (w * 0.02f).coerceAtLeast(1.2f))
                 )
@@ -242,7 +278,7 @@ fun CompanionCharacter(
                 cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
             )
 
-            // Top crest spark (echo node)
+            // Top crest spark (Saarthi node)
             val crestStemTop = h * 0.14f
             drawLine(
                 color = bodyDeep,
@@ -352,7 +388,12 @@ fun CompanionCharacter(
                     )
                 }
                 else -> {
-                    val vScale = blinkScale.coerceAtLeast(0.08f) * if (mood == CompanionMood.LISTENING) 1.08f else 1f
+                    val baseEyeHeight = when (mood) {
+                        CompanionMood.LISTENING -> 1.04f
+                        CompanionMood.WAITING -> 0.94f
+                        else -> 1f
+                    }
+                    val vScale = blinkScale.coerceAtLeast(0.08f) * baseEyeHeight
                     for (center in listOf(leftEye, rightEye)) {
                         drawRoundRect(
                             color = eyeInk,

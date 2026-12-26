@@ -122,3 +122,29 @@ Owns:
 | **ADR-003** | Separate progress persistence (`play_level_progress`, `play_user_state`, `learn_progress`) from leaderboard history (`play_scores`) | Progress state requires monotonic union merges and `xp_events` deduplication; leaderboard tracks ranked score submissions mediated safely by backend/RLS. |
 | **ADR-004** | Retain legacy Website Learn URLs via alias mapping rather than changing URLs | Preserves bookmarks, analytics continuity, and existing route links in `App.tsx` while routing completion to canonical `learn_progress` IDs. |
 | **ADR-005** | Sync Android assets (`assets/shared-content/`) directly from `shared-content/` and enforce parity in CI & unit tests | Avoids fragile Gradle cross-directory asset sourceSets on Windows while guaranteeing exact byte/content parity via deterministic sync + CI drift check. |
+| **ADR-006** | Video-first Android Reflections with independent MediaStore export (`Movies/future-you/`) and WorkManager upload | Keeps user media safe locally across rotation, offline states, process death, and backend outages; neither public export nor backend upload blocks the other. |
+| **ADR-007** | WorkManager-backed local notifications with deep links (`futureyou://analysis/{id}`) until FCM deps/credentials are approved | Avoids adding unapproved Firebase dependencies (`firebase-messaging` / `firebase-admin` / `google-services` Gradle plugin) while delivering deduplicated completion and action-required notifications. |
+
+---
+
+## 5. Android Reflections Video Lifecycle & Notification Flow
+
+```mermaid
+flowchart LR
+    CAP["CAPTURED (CameraX 720p/1080p, 49 MB cap)"] --> VAL["VALIDATED (MediaValidator)"]
+    VAL --> PRIV["SAVED_PRIVATE (filesDir/recordings/userScope)"]
+    PRIV --> EXP["EXPORTING (MediaStore IS_PENDING=1)"]
+    EXP --> EXPD["EXPORTED (Movies/future-you/reflection_YYYYMMDD_HHmmss_id.mp4)"]
+    EXP -->|"retryable error; private kept"| EXPF["FAILED (Retry save to Gallery)"]
+
+    PRIV --> WM["WorkManager (CONNECTED, exp. backoff)"]
+    WM --> UP["UPLOADING (streaming ProgressRequestBody)"]
+    UP --> Q["QUEUED (uploaded, idempotent clientRecordingId)"]
+    Q --> PROC["PROCESSING (worker lease + single-pass AI v3.0)"]
+    PROC --> DONE["COMPLETED (complete_recording_analysis RPC)"]
+    DONE --> NOTIF["Notification (deduped) -> futureyou://analysis/id"]
+```
+
+- **Mascot identity:** **Saarthi** is canonical across Website and Android (`CompanionCharacter.kt`, including `WAITING` mood for queue states).
+- **Backup privacy:** `backup_rules.xml` and `data_extraction_rules.xml` exclude `future_you_auth.preferences_pb`, SQLite `-wal`/`-shm`, `recordings/`, and `play_takes/` from cloud backup.
+- **FCM status:** `firebase-messaging`, `com.google.gms.google-services`, and `firebase-admin` are not currently approved dependencies; WorkManager status recovery drives Android notifications until push credentials and dependency approvals are granted.

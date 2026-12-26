@@ -122,4 +122,119 @@
     <string name="error_network">No internet connection.</string>
     <string name="error_permission">Permission denied.</string>
     <string name="error_recording_failed">Recording failed. Please try again.</string>
+
+    <!-- Saarthi Companion Identity -->
+    <string name="saarthi_name">Saarthi</string>
+    <string name="saarthi_cd_welcoming">Saarthi welcoming you</string>
+    <string name="saarthi_cd_listening">Saarthi listening calmly</string>
+    <string name="saarthi_cd_waiting">Saarthi waiting patiently while your reflection is processed</string>
+    <string name="saarthi_cd_thinking">Saarthi analyzing your reflection</string>
+    <string name="saarthi_cd_speaking">Saarthi speaking</string>
+    <string name="saarthi_cd_celebrating">Saarthi celebrating your progress</string>
+    <string name="saarthi_cd_encouraging">Saarthi encouraging you</string>
+    <string name="saarthi_cd_paused">Saarthi paused</string>
+    <string name="saarthi_cd_error">Saarthi alerting you to an issue</string>
+
+    <!-- Reflections Video Recording -->
+    <string name="recording_video_start">Start recording</string>
+    <string name="recording_video_pause">Pause recording</string>
+    <string name="recording_video_resume">Resume recording</string>
+    <string name="recording_video_stop">Stop recording</string>
+    <string name="recording_video_cancel">Cancel</string>
+    <string name="recording_video_discard_title">Discard this reflection?</string>
+    <string name="recording_video_discard_message">Your uncommitted recording take will be permanently deleted.</string>
+    <string name="recording_video_discard_confirm">Discard</string>
+    <string name="recording_video_keep">Keep recording</string>
+    <string name="recording_video_flip_camera">Switch camera</string>
+    <string name="recording_video_camera_front">Front camera</string>
+    <string name="recording_video_camera_back">Back camera</string>
+    <string name="recording_video_quality_720p">720p HD</string>
+    <string name="recording_video_quality_1080p">1080p Full HD</string>
+    <string name="recording_video_quality_selector">Video quality</string>
+    <string name="recording_video_permission_title">Camera and microphone access</string>
+    <string name="recording_video_permission_body">Allow camera and microphone permissions so you can record video reflections and receive speaking feedback.</string>
+    <string name="recording_video_permission_grant">Allow access</string>
+    <string name="recording_video_permission_settings">Open settings</string>
+    <string name="recording_video_review_title">Review your reflection</string>
+    <string name="recording_video_save_and_analyze">Save &amp; analyze</string>
+    <string name="recording_video_saved_private">Saved privately on this device</string>
+    <string name="recording_video_limit_duration">Maximum recording length reached. Your video was saved safely.</string>
+    <string name="recording_video_limit_size">Maximum file size reached. Your video was saved safely.</string>
+    <string name="recording_video_error_camera">Camera recording was interrupted. Please try again.</string>
+    <string name="recording_video_error_mic">Microphone encountered an error while recording. Check microphone access and try again.</string>
+    <string name="recording_video_error_storage_low">At least 50 MB of free storage is required to record a video reflection.</string>
+    <string name="recording_video_error_storage_full">Your device ran out of storage space. Free up space and try again.</string>
+    <string name="recording_video_error_encoding">Video encoding failed. Try switching to 720p and recording again.</string>
+    <string name="recording_video_error_no_data">No video data was captured. Please try recording again.</string>
+    <string name="recording_video_error_not_ready">Camera is not ready yet. Please wait a moment and try again.</string>
+
+    <!-- MediaStore Export States -->
+    <string name="media_export_action">Save to Gallery</string>
+    <string name="media_export_in_progress">Saving video to Gallery…</string>
+    <string name="media_export_success">Saved a copy to your Gallery.</string>
+    <string name="media_export_failed">Couldn\'t save a copy to Gallery. Your private recording is still safe.</string>
+    <string name="media_export_permission_required">Storage permission is required to save a copy to Gallery on this Android version.</string>
+
+    <!-- Reflection Processing States (10 canonical states) -->
+    <string name="reflection_status_saved_locally_label">Saved on device</string>
+    <string name="reflection_status_saved_locally_desc">Your reflection is safely saved on this device and ready to upload when you\'re online.</string>
+    <string name="reflection_status_uploading_label">Uploading</string>
+    <string name="reflection_status_uploading_desc">Uploading your reflection securely for analysis.</string>
+    <string name="reflection_status_upload_paused_label">Upload paused</string>
+    <string name="reflection_status_upload_paused_desc">Upload paused and will resume automatically when your connection is ready.</string>
+    <string name="reflection_status_uploaded_label">Uploaded</string>
+    <string name="reflection_status_uploaded_desc">Your reflection arrived safely and is preparing to enter the analysis queue.</string>
+    <string name="reflection_status_queued_label">Waiting in queue</string>
+    <string name="reflection_status_queued_desc">Your reflection is safely saved and waiting for its analysis to begin. You can leave the app; we\'ll keep working on it.</string>
+    <string name="reflection_status_transcribing_label">Transcribing speech</string>
+    <string name="reflection_status_transcribing_desc">Turning your spoken words into an accurate transcript.</string>
+    <string name="reflection_status_analyzing_speech_label">Analyzing speech</string>
+    <string name="reflection_status_analyzing_speech_desc">Evaluating pacing, clarity, pauses, and vocal delivery.</string>
+    <string name="reflection_status_analyzing_visual_label">Analyzing delivery</string>
+    <string name="reflection_status_analyzing_visual_desc">Reviewing posture, framing, and eye contact from your video.</string>
+    <string name="reflection_status_generating_feedback_label">Generating feedback</string>
+    <string name="reflection_status_generating_feedback_desc">Saarthi is putting together your personalized coaching report.</string>
+    <string name="reflection_status_completed_label">Analysis ready</string>
+    <string name="reflection_status_completed_desc">Your reflection analysis is ready. Let\'s see how you did!</string>
+    <string name="reflection_status_failed_label">Needs attention</string>
+    <string name="reflection_status_failed_desc">We couldn\'t finish analyzing this reflection. Your video is still safely saved.</string>
+    <string name="reflection_status_auth_required_label">Sign in required</string>
+    <string name="reflection_status_auth_required_desc">Sign in to upload this reflection and unlock cloud analysis.</string>
+    <string name="reflection_status_retry">Retry</string>
+
+    <!-- Notifications & Channels -->
+    <string name="notif_channel_analysis_ready_name">Analysis ready</string>
+    <string name="notif_channel_analysis_ready_desc">Alerts when your reflection coaching report is finished.</string>
+    <string name="notif_channel_failures_name">Reflection alerts</string>
+    <string name="notif_channel_failures_desc">Alerts when an upload or analysis needs your attention.</string>
+    <string name="notif_channel_upload_status_name">Upload progress</string>
+    <string name="notif_channel_upload_status_desc">Optional updates while your reflection uploads in the background.</string>
+    <string name="notif_analysis_ready_title">Analysis ready</string>
+    <string name="notif_analysis_ready_body">Your reflection analysis is ready. Let\'s see how you did!</string>
+    <string name="notif_analysis_failed_title">Reflection needs attention</string>
+    <string name="notif_analysis_failed_body">We couldn\'t finish analyzing your reflection. Tap to retry — your video is safe.</string>
+    <string name="notif_upload_queued_title">Reflection saved</string>
+    <string name="notif_upload_queued_body">Your reflection is safely saved and waiting for its analysis to begin. You can leave the app; we\'ll keep working on it.</string>
+    <string name="notif_upload_in_progress_title">Uploading reflection…</string>
+    <string name="notif_upload_in_progress_body">Keeping your video safe while uploading for analysis.</string>
+    <string name="settings_notif_enable_title">Push notifications</string>
+    <string name="settings_notif_enable_subtitle">Allow updates from Saarthi about your reflections</string>
+    <string name="settings_notif_analysis_ready_title">Analysis ready</string>
+    <string name="settings_notif_analysis_ready_subtitle">Notify me when my coaching report is ready</string>
+    <string name="settings_notif_failures_title">Upload &amp; analysis issues</string>
+    <string name="settings_notif_failures_subtitle">Notify me if a reflection needs a retry</string>
+    <string name="settings_notif_upload_status_title">Background upload status</string>
+    <string name="settings_notif_upload_status_subtitle">Show updates while reflections are uploading</string>
+
+    <!-- Reflection Report -->
+    <string name="analysis_report_ready_banner">Your reflection analysis is ready. Let\'s see how you did!</string>
+    <string name="analysis_section_overview">Overview</string>
+    <string name="analysis_section_saarthi_takeaway">Saarthi\'s takeaway</string>
+    <string name="analysis_section_strengths">What went well</string>
+    <string name="analysis_section_improvements">Focus for next time</string>
+    <string name="analysis_section_delivery">Vocal &amp; visual delivery</string>
+    <string name="analysis_section_video_playback">Your recording</string>
+    <string name="analysis_section_transcript_empty">Transcript isn\'t available for this reflection yet.</string>
+    <string name="analysis_action_reanalyze">Re-analyze</string>
+    <string name="analysis_action_export_video">Save copy to Gallery</string>
 </resources>

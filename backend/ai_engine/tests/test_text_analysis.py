@@ -1,34 +1,49 @@
+import importlib.util
 import os
 import sys
 import unittest
 
+import pytest
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import text_analysis  # noqa: E402
 
+HAS_SENTENCE_TRANSFORMERS = importlib.util.find_spec("sentence_transformers") is not None
+
 
 class TestTextAnalysisCoherence(unittest.TestCase):
-    def test_empty_and_unpunctuated_transcripts_return_explicit_notes(self):
+    def test_empty_and_unpunctuated_transcripts_return_explicit_reasons(self):
         empty_res = text_analysis.calculate_coherence("   ")
-        self.assertEqual(empty_res["flow_score"], 0.0)
+        self.assertIsNone(empty_res["flow_score"])
         self.assertEqual(empty_res["sentence_count"], 0)
         self.assertEqual(empty_res["coherence_timeline"], [])
-        self.assertIn("note", empty_res)
+        self.assertIn("unavailable_reason", empty_res)
+        self.assertIn("coherence_metric_note", empty_res)
 
         unpunctuated = (
             "hello everyone today I want to share my thoughts about speaking "
             "clearly without stopping for punctuation at all"
         )
         single_res = text_analysis.calculate_coherence(unpunctuated)
+        self.assertIsNone(single_res["flow_score"])
         self.assertEqual(single_res["sentence_count"], 1)
         self.assertEqual(single_res["coherence_timeline"], [])
-        self.assertIn("note", single_res)
+        self.assertIn("unavailable_reason", single_res)
+        self.assertIn("coherence_metric_note", single_res)
 
-    def test_sentence_segmentation_filters_tiny_fragments(self):
-        # Short <=5 char fragments ("Hi.", "Ok!") are excluded by segmentation filter
-        res = text_analysis.calculate_coherence("Hi. Ok! Only one substantial sentence remains here.")
-        self.assertEqual(res["sentence_count"], 1)
-        self.assertIn("note", res)
+    def test_sentence_segmentation_keeps_short_valid_sentences(self):
+        # v3.0 preserves valid short sentences (e.g., "Hi.", "Ok!") rather than filtering <=5 chars
+        sentences = text_analysis.split_sentences("Hi. Ok! Only one substantial sentence remains here.")
+        self.assertEqual(
+            sentences,
+            ["Hi.", "Ok!", "Only one substantial sentence remains here."],
+        )
+        self.assertEqual(len(sentences), 3)
 
+    @pytest.mark.skipif(
+        not HAS_SENTENCE_TRANSFORMERS,
+        reason="sentence_transformers is not installed in this environment",
+    )
     def test_cohesive_repetitive_unrelated_and_progressive_archetypes(self):
         cohesive = (
             "Today I focused on project planning. "

@@ -322,7 +322,7 @@ internal fun SplashOnboardingStep() {
         CompanionCharacter(
             mood = CompanionMood.WELCOMING,
             size = 136.dp,
-            contentDescription = "Echo welcoming you"
+            contentDescription = "Saarthi welcoming you"
         )
         Surface(
             shape = AppShapes.Pill,
@@ -368,7 +368,7 @@ internal fun RealityCheckStep(
         CompanionCharacter(
             mood = CompanionMood.THOUGHTFUL,
             size = 130.dp,
-            contentDescription = "Echo thoughtful"
+            contentDescription = "Saarthi thoughtful"
         )
         Text(
             text = buildAnnotatedString {
@@ -601,7 +601,7 @@ internal fun ComfortingHopeStep(
         CompanionCharacter(
             mood = CompanionMood.WELCOMING,
             size = 132.dp,
-            contentDescription = "Echo smiling gently"
+            contentDescription = "Saarthi smiling gently"
         )
         Text(
             text = buildAnnotatedString {
@@ -716,7 +716,7 @@ internal fun ExcitedPathwayStep(
             CompanionCharacter(
                 mood = CompanionMood.CELEBRATING,
                 size = 112.dp,
-                contentDescription = "Echo celebrating"
+                contentDescription = "Saarthi celebrating"
             )
         }
 
@@ -912,7 +912,7 @@ internal fun MeetFutureYouStep(
         CompanionCharacter(
             mood = CompanionMood.WELCOMING,
             size = 120.dp,
-            contentDescription = "Echo smiling warmly"
+            contentDescription = "Saarthi smiling warmly"
         )
 
         Text(

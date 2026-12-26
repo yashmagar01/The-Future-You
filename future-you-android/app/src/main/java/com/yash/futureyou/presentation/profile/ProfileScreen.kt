@@ -1,6 +1,13 @@
 package com.yash.futureyou.presentation.profile
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +38,8 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
@@ -43,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -103,9 +113,22 @@ fun ProfileScreen(
     val endpointMode by viewModel.endpointMode.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val dailyGoalMinutes by viewModel.dailyGoalMinutes.collectAsStateWithLifecycle()
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
+    val notifyAnalysisReady by viewModel.notifyAnalysisReady.collectAsStateWithLifecycle()
+    val notifyFailures by viewModel.notifyFailures.collectAsStateWithLifecycle()
+    val notifyUploadStatus by viewModel.notifyUploadStatus.collectAsStateWithLifecycle()
     val authMessage by viewModel.authMessage.collectAsStateWithLifecycle()
     val isSigningIn by viewModel.isSigningIn.collectAsStateWithLifecycle()
     val isGoogleSigningIn by viewModel.isGoogleSigningIn.collectAsStateWithLifecycle()
+
+    var hasOsNotificationPermission by remember(context) {
+        mutableStateOf(checkNotificationsPermitted(context))
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasOsNotificationPermission = granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
 
     var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
@@ -321,6 +344,96 @@ fun ProfileScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // Notifications settings
+            item {
+                AnimatedCard {
+                    Column(
+                        modifier = Modifier.padding(AppSpacing.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                        ) {
+                            Icon(
+                                imageVector = if (hasOsNotificationPermission && notificationsEnabled) {
+                                    Icons.Rounded.NotificationsActive
+                                } else {
+                                    Icons.Rounded.NotificationsOff
+                                },
+                                contentDescription = null,
+                                tint = if (hasOsNotificationPermission && notificationsEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    palette.mutedText
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text("Notifications", style = MaterialTheme.typography.titleLarge)
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasOsNotificationPermission) {
+                            Surface(
+                                shape = AppShapes.OptionRow,
+                                color = palette.warningContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                                ) {
+                                    Text(
+                                        text = "Notifications are blocked on this device. Allow them so Saarthi can let you know when your reflection analysis is ready.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.onWarningContainer
+                                    )
+                                    FutureYouPrimaryButton(
+                                        text = "Allow notifications",
+                                        height = 48.dp,
+                                        onClick = {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        NotificationToggleRow(
+                            title = "Push notifications",
+                            subtitle = "Allow updates from Saarthi about your reflections",
+                            checked = notificationsEnabled,
+                            enabled = true,
+                            onCheckedChange = viewModel::setNotificationsEnabled
+                        )
+                        HorizontalDivider(color = palette.subtleDivider)
+                        NotificationToggleRow(
+                            title = "Analysis ready",
+                            subtitle = "Notify me when my coaching report is ready",
+                            checked = notifyAnalysisReady,
+                            enabled = notificationsEnabled,
+                            onCheckedChange = viewModel::setNotifyAnalysisReady
+                        )
+                        HorizontalDivider(color = palette.subtleDivider)
+                        NotificationToggleRow(
+                            title = "Action required & failures",
+                            subtitle = "Notify me if an upload needs sign-in or a retry",
+                            checked = notifyFailures,
+                            enabled = notificationsEnabled,
+                            onCheckedChange = viewModel::setNotifyFailures
+                        )
+                        HorizontalDivider(color = palette.subtleDivider)
+                        NotificationToggleRow(
+                            title = "Upload status updates",
+                            subtitle = "Show optional updates when background uploads complete",
+                            checked = notifyUploadStatus,
+                            enabled = notificationsEnabled,
+                            onCheckedChange = viewModel::setNotifyUploadStatus
+                        )
                     }
                 }
             }
@@ -758,4 +871,51 @@ private fun SettingsRow(title: String, value: String) {
             textAlign = TextAlign.End
         )
     }
+}
+
+@Composable
+private fun NotificationToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val palette = FutureYouThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else palette.mutedText
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.mutedText
+            )
+        }
+        Switch(
+            checked = checked && enabled,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+private fun checkNotificationsPermitted(context: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return false
+    }
+    return NotificationManagerCompat.from(context).areNotificationsEnabled()
 }

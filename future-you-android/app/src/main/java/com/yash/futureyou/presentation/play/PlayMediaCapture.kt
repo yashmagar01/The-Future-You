@@ -595,7 +595,9 @@ fun PlayLocalVideoPlayer(
 
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            val inflated = android.view.LayoutInflater.from(ctx)
+                .inflate(com.yash.futureyou.R.layout.view_texture_player, null, false) as PlayerView
+            inflated.apply {
                 useController = true
                 player = exoPlayer
             }

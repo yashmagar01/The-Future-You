@@ -776,7 +776,7 @@ class AnalysisViewModel private constructor(
             val current = _recording.value?.takeIf { it.id == recordingId }
                 ?: recordingRepository.getByIdOnce(recordingId)
             if (!isOwnedByActiveScope(current)) return@launch
-            recordingSyncRepository.enqueueUploadAndSync(recordingId)
+            recordingSyncRepository.enqueueUploadNow(recordingId)
             if (current?.syncStatus == SyncStatus.UPLOADED || current?.syncStatus == SyncStatus.PROCESSING) {
                 runCatching { recordingSyncRepository.refreshStatusOnce(recordingId) }
             }

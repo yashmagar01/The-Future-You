@@ -133,6 +133,20 @@ class RecordingSyncRepository private constructor(
         }
     }
 
+    /**
+     * Explicit user-initiated retry: replaces any pending backoff job so the upload/sync
+     * starts immediately instead of waiting out WorkManager exponential backoff.
+     */
+    fun enqueueUploadNow(recordingId: String) {
+        if (syncScheduler != null) {
+            syncScheduler.scheduleUploadNow(recordingId)
+        } else {
+            syncScope.launch {
+                uploadAndSync(recordingId)
+            }
+        }
+    }
+
     fun cancelSync(recordingId: String) {
         syncScheduler?.cancelSync(recordingId)
     }

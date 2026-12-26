@@ -25,6 +25,7 @@ import javax.inject.Singleton
 
 interface RecordingSyncScheduler {
     fun scheduleUpload(recordingId: String)
+    fun scheduleUploadNow(recordingId: String) = scheduleUpload(recordingId)
     fun cancelSync(recordingId: String) {}
 }
 
@@ -39,6 +40,16 @@ class WorkManagerRecordingSyncScheduler @Inject constructor(
         WorkManager.getInstance(context).enqueueUniqueWork(
             uniqueWorkName(recordingId),
             ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    override fun scheduleUploadNow(recordingId: String) {
+        if (recordingId.isBlank()) return
+        val request = buildUploadRequest(recordingId)
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            uniqueWorkName(recordingId),
+            ExistingWorkPolicy.REPLACE,
             request
         )
     }

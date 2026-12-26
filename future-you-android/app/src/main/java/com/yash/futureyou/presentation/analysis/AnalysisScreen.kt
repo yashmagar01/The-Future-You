@@ -1345,11 +1345,25 @@ private fun ReflectionStatusBannerCard(
                     )
                 }
                 ReflectionDisplayState.TEMPORARY_FAILURE -> {
-                    FutureYouPrimaryButton(
-                        text = "Retry upload",
-                        leadingIcon = Icons.Rounded.Refresh,
-                        onClick = onRetrySync
-                    )
+                    val alreadyUploaded = !recording.remoteId.isNullOrBlank()
+                    if (alreadyUploaded) {
+                        FutureYouSecondaryButton(
+                            text = "Check status",
+                            leadingIcon = Icons.Rounded.Refresh,
+                            onClick = onRefreshStatus
+                        )
+                        FutureYouPrimaryButton(
+                            text = "Record again",
+                            leadingIcon = Icons.Rounded.Mic,
+                            onClick = onRecordAgain
+                        )
+                    } else {
+                        FutureYouPrimaryButton(
+                            text = "Retry upload",
+                            leadingIcon = Icons.Rounded.Refresh,
+                            onClick = onRetrySync
+                        )
+                    }
                 }
                 ReflectionDisplayState.PERMANENT_FAILURE -> {
                     FutureYouPrimaryButton(
@@ -1833,7 +1847,9 @@ private fun ReflectionUriVideoPlayer(
 
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            val inflated = android.view.LayoutInflater.from(ctx)
+                .inflate(com.yash.futureyou.R.layout.view_texture_player, null, false) as PlayerView
+            inflated.apply {
                 useController = true
                 player = exoPlayer
             }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,11 +22,9 @@ import {
   Gamepad2,
   Crown,
   Sparkles,
-  ArrowRight,
-  Volume2
+  ArrowRight
 } from "lucide-react";
 import { MascotBot } from "@/components/companion/MascotBot";
-import { isVoiceSupported, onGuideSpeaking, speakGuideText, stopGuideVoice } from "@/lib/guideVoice";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/contexts/AuthContext";
 import { PLAY_LEVELS, hasBadge } from "@/data/playLevels";
@@ -134,19 +132,6 @@ const Dashboard = () => {
     const s = getStatus(l);
     return s.status === 'available';
   }) ?? PLAY_LEVELS[PLAY_LEVELS.length - 1];
-
-  // Saarthi introduces the current quest level using local browser speech.
-  const [guideSpeaking, setGuideSpeaking] = useState(false);
-  const lastExplainedLevelRef = useRef<string | null>(null);
-  const guideTaskText = `Level ${currentPlayLevel.level}: ${currentPlayLevel.title}. ${currentPlayLevel.task?.instruction ?? currentPlayLevel.prompt}`;
-
-  useEffect(() => onGuideSpeaking(setGuideSpeaking), []);
-  useEffect(() => () => stopGuideVoice(), []);
-  useEffect(() => {
-    if (!isVoiceSupported() || lastExplainedLevelRef.current === currentPlayLevel.id) return;
-    lastExplainedLevelRef.current = currentPlayLevel.id;
-    void speakGuideText(guideTaskText);
-  }, [currentPlayLevel.id, guideTaskText]);
 
   // Overall progress across Learn and Play
   const learnProgress = loadLearnProgress(user?.id ?? null);
@@ -273,15 +258,9 @@ const Dashboard = () => {
             </div>
 
             <div className="flex shrink-0 flex-col items-center gap-2">
-              <MascotBot size={160} state={guideSpeaking ? 'happy' : 'hello'} />
-              <button
-                type="button"
-                onClick={() => void speakGuideText(guideTaskText)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F7D63] hover:text-emerald-800"
-              >
-                <Volume2 className="h-3.5 w-3.5" />
-                {guideSpeaking ? 'Saarthi is speaking…' : 'Hear Saarthi'}
-              </button>
+              <div className="relative shrink-0 rounded-full bg-gradient-to-b from-emerald-50 to-teal-50 px-4 py-2 shadow-sm dark:from-emerald-950/40">
+                <MascotBot size={160} state="hello" />
+              </div>
             </div>
 
             <div className="flex min-w-[220px] flex-col gap-3 sm:flex-row lg:flex-col">

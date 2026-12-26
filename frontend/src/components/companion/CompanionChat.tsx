@@ -4,7 +4,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { streamCompanionResponse } from '@/lib/companion/geminiClient';
 import { ChatMessage, UserContext, CompanionTask } from '@/lib/companion/types';
 import { MascotBot } from '@/components/companion/MascotBot';
-import { isVoiceSupported, onGuideSpeaking, speakGuideText, stopGuideVoice } from '@/lib/guideVoice';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
@@ -19,8 +18,6 @@ import {
   User,
   Loader2,
   Lightbulb,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 
 interface CompanionChatProps {
@@ -35,8 +32,6 @@ const QUICK_PROMPTS = [
   { icon: Lightbulb, label: 'Speech pacing & filler words tip', prompt: 'How can I stay calm and eliminate filler words when presenting complex ideas under pressure?' },
 ];
 
-const TEST_VOICE_TEXT = "Hi, I'm Saarthi, your Future You guide. Let's practice and make your voice clear and confident.";
-
 export function CompanionChat({ context, onRefreshContext }: CompanionChatProps) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -45,27 +40,9 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
   const [isStreaming, setIsStreaming] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [savedIndex, setSavedIndex] = useState<number | null>(null);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [speakToken, setSpeakToken] = useState(0);
-  const [speakText, setSpeakText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const taskDeliveredKeyRef = useRef<string | null>(null);
-
-  const stripMarkdown = (text: string): string =>
-    text
-      .replace(/[*_`#]/g, '')
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-      .replace(/^\s*[-•]\s*/gm, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-  const queueSpeak = (text: string) => {
-    const clean = stripMarkdown(text);
-    if (!clean || !voiceEnabled) return;
-    setSpeakText(clean);
-    setSpeakToken((n) => n + 1);
-  };
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -79,20 +56,6 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isStreaming]);
-
-  const [guideSpeaking, setGuideSpeaking] = useState(false);
-  useEffect(() => onGuideSpeaking(setGuideSpeaking), []);
-
-  useEffect(() => () => stopGuideVoice(), []);
-
-  useEffect(() => {
-    if (!voiceEnabled) {
-      stopGuideVoice();
-    } else if (speakText && isVoiceSupported()) {
-      void speakGuideText(speakText);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [speakToken, voiceEnabled]);
 
   const loadChatHistory = async () => {
     if (!user) return;
@@ -142,7 +105,6 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
         return updated;
       });
     }
-    queueSpeak(accumulated);
   };
 
   const taskKey = context.task ? `${context.task.type}:${context.task.title}` : null;
@@ -187,8 +149,6 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
           return updated;
         });
       }
-
-      queueSpeak(accumulated);
       onRefreshContext?.();
     } catch (err) {
       console.error('Chat error:', err);
@@ -256,12 +216,6 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
     }
   };
 
-  const handleTestVoice = () => {
-    if (!voiceEnabled) return;
-    setSpeakText(TEST_VOICE_TEXT);
-    setSpeakToken((n) => n + 1);
-  };
-
   return (
     <div className="flex flex-col h-[700px] bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
       {/* Header */}
@@ -284,21 +238,6 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => { setVoiceEnabled((v) => !v); if (voiceEnabled) stopGuideVoice(); }}
-            className={`text-xs ${voiceEnabled ? 'text-emerald-700 border-emerald-300 bg-emerald-50' : 'text-gray-600 border-gray-200'}`}
-            title={voiceEnabled ? 'Mute guide voice' : 'Unmute guide voice'}
-          >
-            {voiceEnabled ? <Volume2 className="h-3.5 w-3.5 mr-1.5" /> : <VolumeX className="h-3.5 w-3.5 mr-1.5" />}
-            {voiceEnabled ? 'Voice on' : 'Voice off'}
-          </Button>
-          {voiceEnabled && (
-            <Button variant="outline" size="sm" onClick={handleTestVoice} className="text-xs text-gray-600 border-gray-200" title="Hear the guide voice">
-              Test voice
-            </Button>
-          )}
           <Button variant="outline" size="sm" onClick={clearChat} className="text-gray-600 hover:text-gray-900 border-gray-200 text-xs">
             <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
             New Session
@@ -328,7 +267,7 @@ export function CompanionChat({ context, onRefreshContext }: CompanionChatProps)
       <div className="border-b border-[#D7E7DF] bg-[#F3F8F6] px-6 py-4 flex justify-center">
         <MascotBot
           size={160}
-          state={guideSpeaking ? 'happy' : isStreaming && messages[messages.length - 1]?.role === 'assistant' ? 'thinking' : 'hello'}
+          state={isStreaming && messages[messages.length - 1]?.role === 'assistant' ? 'thinking' : 'hello'}
         />
       </div>
 

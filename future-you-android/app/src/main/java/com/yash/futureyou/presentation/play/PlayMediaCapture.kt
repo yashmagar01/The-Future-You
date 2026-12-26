@@ -25,13 +25,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.yash.futureyou.data.play.PlayScoring
@@ -356,7 +361,10 @@ class PlayAudioTakePlayer {
  */
 class PlayVideoRecorderController(private val context: Context) {
     var videoCapture: VideoCapture<Recorder>? = null
+    private val stateLock = Any()
     private var activeRecording: Recording? = null
+    private var isFinalizing: Boolean = false
+    private var deleteOnFinalize: Boolean = false
     private var lastFile: File? = null
 
     @SuppressLint("MissingPermission")
@@ -365,38 +373,110 @@ class PlayVideoRecorderController(private val context: Context) {
         onFinalized: (path: String?, error: String?) -> Unit
     ): Boolean {
         val capture = videoCapture ?: return false
-        stopRecording()
+        synchronized(stateLock) {
+            if (activeRecording != null || isFinalizing) {
+                return false
+            }
+            deleteOnFinalize = false
+            isFinalizing = false
+        }
+
         val dir = File(context.filesDir, "play_takes").apply { if (!exists()) mkdirs() }
         val file = File(dir, "play_video_${UUID.randomUUID()}.mp4")
-        lastFile = file
+        synchronized(stateLock) {
+            lastFile = file
+        }
 
         val outputOptions = FileOutputOptions.Builder(file).build()
-        var pending = capture.output.prepareRecording(context, outputOptions)
-        if (includeAudio) {
-            pending = pending.withAudioEnabled()
-        }
-        activeRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
-            if (event is VideoRecordEvent.Finalize) {
-                activeRecording = null
-                if (event.hasError()) {
-                    onFinalized(null, "Video recording error (${event.error}).")
-                } else {
-                    onFinalized(file.absolutePath, null)
+        return try {
+            var pending = capture.output.prepareRecording(context, outputOptions)
+            if (includeAudio) {
+                pending = pending.withAudioEnabled()
+            }
+            val recording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
+                if (event is VideoRecordEvent.Finalize) {
+                    val shouldDelete: Boolean
+                    synchronized(stateLock) {
+                        shouldDelete = deleteOnFinalize
+                        activeRecording = null
+                        isFinalizing = false
+                        deleteOnFinalize = false
+                    }
+                    val isLimitReached =
+                        event.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED ||
+                            event.error == VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED
+                    if (shouldDelete) {
+                        runCatching { if (file.exists()) file.delete() }
+                        synchronized(stateLock) {
+                            if (lastFile == file) lastFile = null
+                        }
+                        onFinalized(null, null)
+                    } else if (event.hasError() && !isLimitReached) {
+                        runCatching { if (file.exists()) file.delete() }
+                        synchronized(stateLock) {
+                            if (lastFile == file) lastFile = null
+                        }
+                        onFinalized(null, "Video recording error (${event.error}).")
+                    } else if (!file.exists() || file.length() <= 0L) {
+                        runCatching { if (file.exists()) file.delete() }
+                        synchronized(stateLock) {
+                            if (lastFile == file) lastFile = null
+                        }
+                        onFinalized(null, "No video data was captured.")
+                    } else {
+                        onFinalized(file.absolutePath, null)
+                    }
                 }
             }
+            synchronized(stateLock) {
+                activeRecording = recording
+            }
+            true
+        } catch (e: Exception) {
+            runCatching { if (file.exists()) file.delete() }
+            synchronized(stateLock) {
+                activeRecording = null
+                isFinalizing = false
+                if (lastFile == file) lastFile = null
+            }
+            onFinalized(null, e.message ?: "Unable to start video recording.")
+            false
         }
-        return true
     }
 
     fun stopRecording() {
-        runCatching { activeRecording?.stop() }
-        activeRecording = null
+        val recordingToStop = synchronized(stateLock) {
+            val current = activeRecording ?: return
+            if (isFinalizing) return
+            isFinalizing = true
+            current
+        }
+        runCatching { recordingToStop.stop() }.onFailure {
+            synchronized(stateLock) {
+                isFinalizing = false
+            }
+        }
     }
 
     fun deleteLastTake() {
-        stopRecording()
-        runCatching { lastFile?.delete() }
-        lastFile = null
+        val fileToDeleteNow: File?
+        val shouldStop: Boolean
+        synchronized(stateLock) {
+            if (activeRecording != null || isFinalizing) {
+                deleteOnFinalize = true
+                shouldStop = !isFinalizing
+                fileToDeleteNow = null
+            } else {
+                shouldStop = false
+                fileToDeleteNow = lastFile
+                lastFile = null
+            }
+        }
+        if (shouldStop) {
+            stopRecording()
+        } else {
+            runCatching { fileToDeleteNow?.delete() }
+        }
     }
 }
 
@@ -466,18 +546,48 @@ fun PlayCameraPreview(
 @Composable
 fun PlayLocalVideoPlayer(
     videoPath: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPlaybackError: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    // lifecycle-runtime-compose is pinned to 2.7.0 in app/build.gradle.kts, where
+    // androidx.lifecycle.compose.LocalLifecycleOwner does not yet exist (added in 2.8.0).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnPlaybackError by rememberUpdatedState(onPlaybackError)
     var exoPlayer by remember(videoPath) { mutableStateOf<ExoPlayer?>(null) }
 
-    DisposableEffect(videoPath) {
+    DisposableEffect(videoPath, lifecycleOwner) {
+        val file = File(videoPath)
+        if (!file.exists()) {
+            latestOnPlaybackError("Video file not found.")
+            return@DisposableEffect onDispose {
+                exoPlayer = null
+            }
+        }
+
+        val playerListener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                latestOnPlaybackError(error.message ?: "Unable to play video.")
+            }
+        }
+
         val player = ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(videoPath))))
+            addListener(playerListener)
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
             prepare()
         }
         exoPlayer = player
+
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                player.pause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            player.removeListener(playerListener)
             player.release()
             exoPlayer = null
         }
@@ -485,7 +595,9 @@ fun PlayLocalVideoPlayer(
 
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            val inflated = android.view.LayoutInflater.from(ctx)
+                .inflate(com.yash.futureyou.R.layout.view_texture_player, null, false) as PlayerView
+            inflated.apply {
                 useController = true
                 player = exoPlayer
             }

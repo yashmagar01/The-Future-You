@@ -5,13 +5,53 @@ import java.util.UUID
 
 object SyncStatus {
     const val LOCAL_CAPTURED = "LOCAL_CAPTURED"
+    const val WAITING_FOR_NETWORK = "WAITING_FOR_NETWORK"
     const val UPLOADING = "UPLOADING"
     const val UPLOADED = "UPLOADED"
     const val PROCESSING = "PROCESSING"
     const val COMPLETED = "COMPLETED"
     const val FAILED = "FAILED"
     const val UPLOAD_FAILED = "UPLOAD_FAILED"
+    const val PERMANENT_FAILURE = "PERMANENT_FAILURE"
     const val AUTH_REQUIRED = "AUTH_REQUIRED"
+}
+
+enum class MediaValidationState {
+    CAPTURED,
+    VALIDATED,
+    SAVED_PRIVATE,
+    INVALID
+}
+
+enum class PublicExportState {
+    NOT_STARTED,
+    EXPORTING,
+    EXPORTED,
+    FAILED,
+    NOT_APPLICABLE
+}
+
+enum class ProcessingState {
+    NOT_SUBMITTED,
+    AWAITING_UPLOAD,
+    QUEUED,
+    PROCESSING,
+    COMPLETED,
+    RETRYABLE_FAILURE,
+    PERMANENT_FAILURE
+}
+
+enum class ReflectionDisplayState {
+    SAVED_LOCAL,
+    WAITING_FOR_INTERNET,
+    UPLOADING,
+    UPLOAD_COMPLETED,
+    QUEUED,
+    ANALYZING,
+    RESULTS_READY,
+    TEMPORARY_FAILURE,
+    PERMANENT_FAILURE,
+    AUTH_REQUIRED
 }
 
 data class Recording(
@@ -40,8 +80,32 @@ data class Recording(
     val improvements: List<String> = emptyList(),
     val unavailableMetrics: List<String> = emptyList(),
     val createdAt: Date = Date(),
-    val updatedAt: Date = Date()
+    val updatedAt: Date = Date(),
+    val userScope: String = LOCAL_SCOPE,
+    val publicMediaUri: String? = null,
+    val publicExportFileName: String? = null,
+    val mimeType: String = DEFAULT_AUDIO_MIME_TYPE,
+    val fileSizeBytes: Long = 0L,
+    val mediaValidationState: String = MediaValidationState.SAVED_PRIVATE.name,
+    val publicExportState: String = PublicExportState.NOT_APPLICABLE.name,
+    val processingState: String = ProcessingState.NOT_SUBMITTED.name,
+    val uploadProgressPercent: Int? = null,
+    val stutterCount: Int = 0,
+    val analysisVersion: String? = null,
+    val analysisJson: String? = null,
+    val serverErrorCode: String? = null,
+    val notifiedAt: Long? = null,
+    val lastNotifiedEvent: String? = null,
+    val isVideo: Boolean = false,
+    val videoWidth: Int? = null,
+    val videoHeight: Int? = null,
+    val hasAudioTrack: Boolean = true,
+    val hasVideoTrack: Boolean = false,
+    val lastSyncAt: Long? = null
 ) {
+    /** Alias for the private app-storage local media file path (audio or video). */
+    val localMediaPath: String get() = audioPath
+
     fun toEntity() = com.yash.futureyou.data.local.entity.Recording(
         id = id,
         remoteId = remoteId,
@@ -68,10 +132,35 @@ data class Recording(
         improvements = improvements,
         unavailableMetrics = unavailableMetrics,
         createdAt = createdAt,
-        updatedAt = updatedAt
+        updatedAt = updatedAt,
+        userScope = userScope,
+        publicMediaUri = publicMediaUri,
+        publicExportFileName = publicExportFileName,
+        mimeType = mimeType,
+        fileSizeBytes = fileSizeBytes,
+        mediaValidationState = mediaValidationState,
+        publicExportState = publicExportState,
+        processingState = processingState,
+        uploadProgressPercent = uploadProgressPercent,
+        stutterCount = stutterCount,
+        analysisVersion = analysisVersion,
+        analysisJson = analysisJson,
+        serverErrorCode = serverErrorCode,
+        notifiedAt = notifiedAt,
+        lastNotifiedEvent = lastNotifiedEvent,
+        isVideo = isVideo,
+        videoWidth = videoWidth,
+        videoHeight = videoHeight,
+        hasAudioTrack = hasAudioTrack,
+        hasVideoTrack = hasVideoTrack,
+        lastSyncAt = lastSyncAt
     )
 
     companion object {
+        const val LOCAL_SCOPE = "local"
+        const val DEFAULT_AUDIO_MIME_TYPE = "audio/mp4"
+        const val DEFAULT_VIDEO_MIME_TYPE = "video/mp4"
+
         fun fromEntity(entity: com.yash.futureyou.data.local.entity.Recording): Recording {
             return Recording(
                 id = entity.id,
@@ -99,8 +188,56 @@ data class Recording(
                 improvements = entity.improvements,
                 unavailableMetrics = entity.unavailableMetrics,
                 createdAt = entity.createdAt,
-                updatedAt = entity.updatedAt
+                updatedAt = entity.updatedAt,
+                userScope = entity.userScope,
+                publicMediaUri = entity.publicMediaUri,
+                publicExportFileName = entity.publicExportFileName,
+                mimeType = entity.mimeType,
+                fileSizeBytes = entity.fileSizeBytes,
+                mediaValidationState = entity.mediaValidationState,
+                publicExportState = entity.publicExportState,
+                processingState = entity.processingState,
+                uploadProgressPercent = entity.uploadProgressPercent,
+                stutterCount = entity.stutterCount,
+                analysisVersion = entity.analysisVersion,
+                analysisJson = entity.analysisJson,
+                serverErrorCode = entity.serverErrorCode,
+                notifiedAt = entity.notifiedAt,
+                lastNotifiedEvent = entity.lastNotifiedEvent,
+                isVideo = entity.isVideo,
+                videoWidth = entity.videoWidth,
+                videoHeight = entity.videoHeight,
+                hasAudioTrack = entity.hasAudioTrack,
+                hasVideoTrack = entity.hasVideoTrack,
+                lastSyncAt = entity.lastSyncAt
             )
         }
+    }
+}
+
+fun Recording.toDisplayState(): ReflectionDisplayState {
+    return when {
+        syncStatus == SyncStatus.COMPLETED || processingState == ProcessingState.COMPLETED.name ->
+            ReflectionDisplayState.RESULTS_READY
+        syncStatus == SyncStatus.AUTH_REQUIRED ->
+            ReflectionDisplayState.AUTH_REQUIRED
+        syncStatus == SyncStatus.PERMANENT_FAILURE || processingState == ProcessingState.PERMANENT_FAILURE.name ->
+            ReflectionDisplayState.PERMANENT_FAILURE
+        syncStatus == SyncStatus.WAITING_FOR_NETWORK ->
+            ReflectionDisplayState.WAITING_FOR_INTERNET
+        syncStatus == SyncStatus.UPLOADING ->
+            ReflectionDisplayState.UPLOADING
+        syncStatus == SyncStatus.PROCESSING || processingState == ProcessingState.PROCESSING.name ->
+            ReflectionDisplayState.ANALYZING
+        syncStatus == SyncStatus.UPLOADED && processingState == ProcessingState.QUEUED.name ->
+            ReflectionDisplayState.QUEUED
+        syncStatus == SyncStatus.UPLOADED ->
+            ReflectionDisplayState.UPLOAD_COMPLETED
+        syncStatus == SyncStatus.FAILED ||
+            syncStatus == SyncStatus.UPLOAD_FAILED ||
+            processingState == ProcessingState.RETRYABLE_FAILURE.name ->
+            ReflectionDisplayState.TEMPORARY_FAILURE
+        else ->
+            ReflectionDisplayState.SAVED_LOCAL
     }
 }

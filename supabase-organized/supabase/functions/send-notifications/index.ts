@@ -13,7 +13,7 @@ const corsHeaders = {
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const APP_BASE_URL = Deno.env.get("APP_BASE_URL") ?? "https://the-future-you.vercel.app/";
+const APP_BASE_URL = (Deno.env.get("APP_BASE_URL") ?? "https://the-future-you.vercel.app").replace(/\/+$/, "");
 const MAX_NOTIFICATIONS_PER_RUN = 20;
 
 interface Recording {
@@ -24,10 +24,22 @@ interface Recording {
   notified: boolean;
   user_email?: string;
   user_name?: string;
-  overall_score?: number;
+  overall_score: number | null;
 }
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i++) {
+    diff |= ab[i] ^ bb[i];
+  }
+  return diff === 0;
+}
 
 /**
  * Fetch completed recordings that haven't been notified
@@ -59,9 +71,8 @@ async function fetchUnnotifiedRecordings(): Promise<Recording[]> {
     return [];
   }
 
-  // Fetch user details for each recording
   const recordingsWithUsers: Recording[] = [];
-  
+
   for (const recording of data) {
     const { data: userData, error: userError } = await supabase.auth.admin.getUserById(
       recording.user_id
@@ -72,6 +83,14 @@ async function fetchUnnotifiedRecordings(): Promise<Recording[]> {
       continue;
     }
 
+    // Handle both array (1:many) and object (1:1 unique index) PostgREST feedback shapes.
+    const rawFeedback = recording.feedback;
+    const feedbackRow = Array.isArray(rawFeedback) ? rawFeedback[0] ?? null : rawFeedback ?? null;
+    const overallScore =
+      typeof feedbackRow?.overall_score === "number" && Number.isFinite(feedbackRow.overall_score)
+        ? feedbackRow.overall_score
+        : null;
+
     recordingsWithUsers.push({
       id: recording.id,
       user_id: recording.user_id,
@@ -79,11 +98,11 @@ async function fetchUnnotifiedRecordings(): Promise<Recording[]> {
       status: recording.status,
       notified: recording.notified,
       user_email: userData.user.email,
-      user_name: 
-        userData.user.user_metadata?.full_name || 
+      user_name:
+        userData.user.user_metadata?.full_name ||
         userData.user.user_metadata?.name ||
         userData.user.email.split("@")[0],
-      overall_score: recording.feedback?.[0]?.overall_score || 0,
+      overall_score: overallScore,
     });
   }
 
@@ -95,9 +114,9 @@ async function fetchUnnotifiedRecordings(): Promise<Recording[]> {
  */
 async function sendCompletionEmail(recording: Recording): Promise<boolean> {
   try {
-    const videoUrl = `${APP_BASE_URL}/dashboard/recordings/${recording.id}`;
-    
-    const response = await fetch(`${SUPABASE_URL}/functions/v1/send-email`, {
+    const videoUrl = `${APP_BASE_URL}/dashboard/recordings/${encodeURIComponent(recording.id)}`;
+
+    const response = await fetch(`${SUPABASE_URL.replace(/\/+$/, "")}/functions/v1/send-email`, {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
@@ -108,7 +127,7 @@ async function sendCompletionEmail(recording: Recording): Promise<boolean> {
         to: recording.user_email,
         name: recording.user_name,
         videoTitle: recording.title,
-        videoUrl: videoUrl,
+        videoUrl,
         overallScore: recording.overall_score,
       }),
     });
@@ -119,9 +138,8 @@ async function sendCompletionEmail(recording: Recording): Promise<boolean> {
       return false;
     }
 
-    console.log(`✓ Email sent for recording ${recording.id} to ${recording.user_email}`);
+    console.log(`Email sent for recording ${recording.id}`);
     return true;
-    
   } catch (error) {
     console.error(`Error sending email for ${recording.id}:`, error);
     return false;
@@ -134,9 +152,9 @@ async function sendCompletionEmail(recording: Recording): Promise<boolean> {
 async function markAsNotified(recordingId: string): Promise<void> {
   const { error } = await supabase
     .from("recordings")
-    .update({ 
+    .update({
       notified: true,
-      updated_at: new Date().toISOString()
+      updated_at: new Date().toISOString(),
     })
     .eq("id", recordingId);
 
@@ -149,10 +167,7 @@ async function markAsNotified(recordingId: string): Promise<void> {
  * Main notification worker
  */
 async function runNotificationWorker(): Promise<{ sent: number; failed: number }> {
-  console.log("\n========================================");
-  console.log("Notification Worker Started");
-  console.log(`Time: ${new Date().toISOString()}`);
-  console.log("========================================\n");
+  console.log("Notification Worker Started:", new Date().toISOString());
 
   const recordings = await fetchUnnotifiedRecordings();
 
@@ -167,9 +182,8 @@ async function runNotificationWorker(): Promise<{ sent: number; failed: number }
   let failed = 0;
 
   for (const recording of recordings) {
-    console.log(`\nProcessing: ${recording.title} (${recording.id})`);
-    console.log(`User: ${recording.user_email}`);
-    console.log(`Score: ${recording.overall_score}/100`);
+    const scoreLabel = recording.overall_score == null ? "not measured" : `${recording.overall_score}/100`;
+    console.log(`Processing recording ${recording.id} (score: ${scoreLabel})`);
 
     const emailSent = await sendCompletionEmail(recording);
 
@@ -180,15 +194,10 @@ async function runNotificationWorker(): Promise<{ sent: number; failed: number }
       failed++;
     }
 
-    // Small delay to avoid rate limiting
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
 
-  console.log("\n========================================");
-  console.log("Notification Worker Completed");
-  console.log(`Sent: ${sent}, Failed: ${failed}`);
-  console.log("========================================\n");
-
+  console.log(`Notification Worker Completed: sent=${sent}, failed=${failed}`);
   return { sent, failed };
 }
 
@@ -196,24 +205,29 @@ async function runNotificationWorker(): Promise<{ sent: number; failed: number }
  * HTTP Handler
  */
 serve(async (req) => {
-  // Handle CORS preflight
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
 
   try {
-    // Verify authorization (optional: add a secret key check)
-    const authHeader = req.headers.get("Authorization");
-    const cronSecret = Deno.env.get("CRON_SECRET");
+    // Fail closed when CRON_SECRET is unset or does not match.
+    const cronSecret = Deno.env.get("CRON_SECRET")?.trim();
+    if (!cronSecret) {
+      return new Response(
+        JSON.stringify({ error: "CRON_SECRET is not configured" }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
-    if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const expectedHeader = `Bearer ${cronSecret}`;
+    if (!timingSafeEqual(authHeader, expectedHeader)) {
       return new Response(
         JSON.stringify({ error: "Unauthorized" }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    // Run the notification worker
     const result = await runNotificationWorker();
 
     return new Response(
@@ -229,10 +243,11 @@ serve(async (req) => {
     );
   } catch (error) {
     console.error("Notification worker error:", error);
+    const message = error instanceof Error ? error.message : String(error);
     return new Response(
       JSON.stringify({
         success: false,
-        error: error.message,
+        error: message,
         timestamp: new Date().toISOString(),
       }),
       {

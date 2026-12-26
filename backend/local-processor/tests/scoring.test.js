@@ -15,6 +15,7 @@ const {
   cleanupExpiredStorageVideos,
   getWorkerId,
   normalizeStorageObjectPath,
+  processRecording,
   shutdown,
   setActiveJobIdForTest,
   setSupabaseClient,
@@ -176,7 +177,7 @@ describe('AI scoring calibration & real-shaped Phase 2 contracts', () => {
     expect(genuineZeroStd.pacingScore).toBeGreaterThanOrEqual(90);
   });
 
-  it('integrates real fusion.py (incongruence_index), kinematic, and coherence outputs', () => {
+  it('does not penalize confidenceScore for legacy incongruence_index/authenticity_warning and leaves visibilityRatio null when unmeasured', () => {
     const baseResults = {
       duration: 60,
       transcript: 'Structured reflection builds clarity over time. Practicing daily creates momentum.',
@@ -195,7 +196,7 @@ describe('AI scoring calibration & real-shaped Phase 2 contracts', () => {
       advancedMetrics: null,
     });
 
-    // Real-shaped output contract from audio_analysis.py, video_analysis.py, text_analysis.py, and fusion.py
+    // Legacy fusion payload shape (incongruence_index/authenticity_warning) alongside kinematic and coherence outputs
     const realPhase2Output = {
       vocal: {
         pitch_var: 24.5,
@@ -240,7 +241,15 @@ describe('AI scoring calibration & real-shaped Phase 2 contracts', () => {
     expect(withPhase2.phase2Integrated).toBe(true);
     expect(withPhase2.experimentalCoherenceScore).toBe(84);
     expect(withPhase2.structureScore).toBeNull();
-    expect(withPhase2.confidenceScore).toBeLessThan(withoutPhase2.confidenceScore);
+    // v3.0 explainable contract: confidence derives strictly from visual posture/alignment/centering
+    // and is NOT penalized by experimental incongruence_index / authenticity_warning.
+    expect(withPhase2.confidenceScore).toBe(withoutPhase2.confidenceScore);
+    expect(withPhase2.confidenceScore).toBe(85);
+    expect(withPhase2.fusion.multimodalConsistency).toBeNull();
+    // body_visibility_ratio was not provided, so visibilityRatio must stay null (never derived from posture_score).
+    expect(withoutPhase2.visibilityRatio).toBeNull();
+    expect(withPhase2.visibilityRatio).toBeNull();
+    expect(withPhase2.metrics.bodyVisibilityPercent.status).toBe('unavailable');
   });
 
   it('returns null scores instead of zeros when transcript and audio energy are empty', () => {
@@ -673,5 +682,165 @@ describe('Worker queue atomic claiming, lease renewal, ownership guards & retent
     });
     expect(state.recordings[1].status).toBe('processing');
     expect(state.recordings[1].metadata).toEqual({ source: 'android' });
+  });
+
+  it('claims high-priority jobs before older low-priority jobs and dead-letters after max_processing_attempts', async () => {
+    const pastIso = new Date(Date.now() - 60_000).toISOString();
+    const state = {
+      recordings: [
+        {
+          id: 'rec-low-old',
+          user_id: 'user-a',
+          video_url: 'user-a/low.mp4',
+          status: 'uploaded',
+          priority: 'low',
+          processing_attempts: 0,
+          max_processing_attempts: 3,
+          created_at: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 'rec-high-new',
+          user_id: 'user-b',
+          video_url: 'user-b/high.mp4',
+          status: 'uploaded',
+          priority: 'high',
+          processing_attempts: 0,
+          max_processing_attempts: 3,
+          created_at: '2026-01-02T00:00:00Z',
+        },
+        {
+          id: 'rec-dead-letter',
+          user_id: 'user-c',
+          video_url: 'user-c/dead.mp4',
+          status: 'processing',
+          priority: 'low',
+          processing_worker_id: 'dead-worker',
+          processing_lease_until: pastIso,
+          processing_attempts: 2,
+          max_processing_attempts: 3,
+          metadata: { source: 'web' },
+          created_at: '2026-01-01T00:05:00Z',
+        },
+      ],
+    };
+
+    const fakeClient = {
+      from: (table) => {
+        const filters = [];
+        const orders = [];
+        let op = 'select';
+        let payload = null;
+        let lim = null;
+        const match = (row) =>
+          filters.every(([type, col, val]) => (type === 'eq' ? row[col] === val : String(row[col]) < String(val)));
+        const sortRows = (rows) =>
+          [...rows].sort((a, b) => {
+            for (const [col, asc] of orders) {
+              const cmp = String(a[col] ?? '').localeCompare(String(b[col] ?? ''));
+              if (cmp !== 0) return asc ? cmp : -cmp;
+            }
+            return 0;
+          });
+        const chain = {
+          select: () => chain,
+          update: (p) => { op = 'update'; payload = p; return chain; },
+          eq: (c, v) => { filters.push(['eq', c, v]); return chain; },
+          lt: (c, v) => { filters.push(['lt', c, v]); return chain; },
+          order: (c, opts) => { orders.push([c, opts?.ascending !== false]); return chain; },
+          limit: (n) => { lim = n; return chain; },
+          maybeSingle: async () => {
+            const matched = sortRows(state[table].filter(match));
+            const target = matched[0] || null;
+            if (op === 'update' && target) Object.assign(target, payload);
+            return { data: target, error: null };
+          },
+          then: (resolve) => {
+            let matched = sortRows(state[table].filter(match));
+            if (op === 'update') matched.forEach((r) => Object.assign(r, payload));
+            if (lim) matched = matched.slice(0, lim);
+            resolve({ data: matched, error: null });
+          },
+        };
+        return chain;
+      },
+    };
+    setSupabaseClient(fakeClient);
+
+    const claim = await claimNextJob();
+    expect(claim.job?.id).toBe('rec-high-new');
+    expect(state.recordings[2].status).toBe('failed');
+    expect(state.recordings[2].failure_code).toBe('MAX_RETRIES_EXCEEDED');
+    expect(state.recordings[2].processing_attempts).toBe(3);
+  });
+
+  it('prefers atomic complete_recording_analysis RPC and rejects invalid storage paths in processRecording', async () => {
+    const myWorkerId = getWorkerId();
+    const rpcCalls = [];
+    const signedUrlCalls = [];
+    const state = {
+      recordings: [
+        {
+          id: 'rec-invalid-path',
+          user_id: 'user-a',
+          status: 'processing',
+          processing_worker_id: myWorkerId,
+          processing_lease_until: '2099-01-01T00:00:00.000Z',
+          metadata: {},
+        },
+      ],
+    };
+
+    const fakeClient = {
+      rpc: async (fnName, params) => {
+        rpcCalls.push({ fnName, params });
+        if (fnName === 'complete_recording_analysis') {
+          return { data: params.p_recording_id === 'rec-rpc-ok', error: null };
+        }
+        return { data: null, error: { code: 'PGRST202', message: 'missing' } };
+      },
+      storage: {
+        from: () => ({
+          createSignedUrl: async (p) => {
+            signedUrlCalls.push(p);
+            return { data: { signedUrl: 'https://unused.test' }, error: null };
+          },
+        }),
+      },
+      from: (table) => {
+        const filters = [];
+        let op = 'select';
+        let payload = null;
+        const match = (row) => filters.every(([c, v]) => row[c] === v);
+        const chain = {
+          select: () => chain,
+          update: (p) => { op = 'update'; payload = p; return chain; },
+          eq: (c, v) => { filters.push([c, v]); return chain; },
+          maybeSingle: async () => ({ data: state[table].find(match) || null, error: null }),
+          then: (resolve) => {
+            const matched = state[table].filter(match);
+            if (op === 'update') matched.forEach((r) => Object.assign(r, payload));
+            resolve({ data: matched, error: null });
+          },
+        };
+        return chain;
+      },
+    };
+    setSupabaseClient(fakeClient);
+
+    expect(await completeRecordingWithOwnership('rec-rpc-ok', { overall_score: 90 }, '3.0')).toEqual({
+      completed: true,
+      stale: false,
+    });
+    expect(await completeRecordingWithOwnership('rec-rpc-stale', { overall_score: 90 }, '3.0')).toEqual({
+      completed: false,
+      stale: true,
+    });
+    expect(rpcCalls).toHaveLength(2);
+    expect(rpcCalls[0].params.p_analysis_version).toBe('3.0');
+
+    await processRecording('rec-invalid-path', 'user-b/../secret.mp4', 'user-a');
+    expect(signedUrlCalls).toHaveLength(0);
+    expect(state.recordings[0].status).toBe('failed');
+    expect(state.recordings[0].failure_code).toBe('INVALID_STORAGE_PATH');
   });
 });

@@ -1,7 +1,10 @@
 package com.yash.futureyou.presentation
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import com.yash.futureyou.data.notifications.ReflectionNotificationManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -96,12 +99,55 @@ private object Routes {
     const val PROFILE = "profile"
     const val AUTH = "auth"
     const val ANALYSIS = "analysis/{recordingId}"
+
+    fun analysis(recordingId: String): String = "analysis/$recordingId"
+}
+
+private val SAFE_DEEP_LINK_ID_REGEX = Regex("^[a-zA-Z0-9._-]{1,128}$")
+
+internal fun validateDeepLinkRecordingId(raw: String?): String? {
+    val trimmed = raw?.trim() ?: return null
+    if (trimmed.isEmpty() || trimmed == "." || trimmed == ".." || trimmed.contains("..")) {
+        return null
+    }
+    return trimmed.takeIf { SAFE_DEEP_LINK_ID_REGEX.matches(it) }
+}
+
+internal fun extractDeepLinkRecordingId(
+    uriScheme: String?,
+    uriHost: String?,
+    pathSegments: List<String>?,
+    extraRecordingId: String?
+): String? {
+    val fromUri = if (
+        uriScheme.equals("futureyou", ignoreCase = true) &&
+        uriHost.equals("analysis", ignoreCase = true) &&
+        pathSegments != null &&
+        pathSegments.size == 1
+    ) {
+        validateDeepLinkRecordingId(pathSegments.firstOrNull())
+    } else {
+        null
+    }
+    return fromUri ?: validateDeepLinkRecordingId(extraRecordingId)
+}
+
+internal fun extractDeepLinkRecordingId(intent: Intent?): String? {
+    if (intent == null) return null
+    val data = intent.data
+    return extractDeepLinkRecordingId(
+        uriScheme = data?.scheme,
+        uriHost = data?.host,
+        pathSegments = data?.pathSegments,
+        extraRecordingId = intent.getStringExtra(ReflectionNotificationManager.EXTRA_RECORDING_ID)
+    )
 }
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private val onboardingViewModel: OnboardingViewModel by viewModels()
+    private val pendingDeepLinkRecordingId = MutableStateFlow<String?>(null)
 
     @Inject
     lateinit var appPreferences: AppPreferences
@@ -109,6 +155,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) {
+            handleDeepLinkIntent(intent)
+        }
 
         setContent {
             val themeMode by appPreferences.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
@@ -165,6 +214,16 @@ class MainActivity : ComponentActivity() {
                         val navBackStackEntry by navController.currentBackStackEntryAsState()
                         val currentRoute = navBackStackEntry?.destination?.route
                         var pendingPlayLevelId by remember { mutableStateOf<String?>(null) }
+                        val pendingDeepLinkId by pendingDeepLinkRecordingId.collectAsStateWithLifecycle()
+
+                        LaunchedEffect(pendingDeepLinkId, navBackStackEntry != null) {
+                            val id = pendingDeepLinkId ?: return@LaunchedEffect
+                            if (navBackStackEntry == null) return@LaunchedEffect
+                            pendingDeepLinkRecordingId.value = null
+                            navController.navigate(Routes.analysis(id)) {
+                                launchSingleTop = true
+                            }
+                        }
 
                         val tabItems = listOf(
                             NavTabItem(Routes.HOME, "Home", Icons.Outlined.Home, Icons.Rounded.Home),
@@ -228,7 +287,7 @@ class MainActivity : ComponentActivity() {
                                 composable(Routes.HOME) {
                                     HomeScreen(
                                         onRecordClick = { navigateToTab(Routes.RECORDING) },
-                                        onRecordingClick = { id -> navController.navigate("analysis/$id") },
+                                        onRecordingClick = { id -> navController.navigate(Routes.analysis(id)) },
                                         onProfileClick = { navigateToTab(Routes.PROFILE) },
                                         onProgressClick = { navController.navigate(Routes.PROGRESS) },
                                         onLearnClick = { navigateToTab(Routes.LEARN) },
@@ -290,7 +349,7 @@ class MainActivity : ComponentActivity() {
 
                                 composable(Routes.PROGRESS) {
                                     ProgressScreen(
-                                        onRecordingClick = { id -> navController.navigate("analysis/$id") },
+                                        onRecordingClick = { id -> navController.navigate(Routes.analysis(id)) },
                                         onRecordClick = { navigateToTab(Routes.RECORDING) }
                                     )
                                 }
@@ -315,7 +374,7 @@ class MainActivity : ComponentActivity() {
                                     val recordingViewModel: RecordingViewModel = hiltViewModel()
                                     RecordingScreen(
                                         onComplete = { recordingId ->
-                                            navController.navigate("analysis/$recordingId") {
+                                            navController.navigate(Routes.analysis(recordingId)) {
                                                 popUpTo(Routes.RECORDING) { inclusive = true }
                                             }
                                         },
@@ -340,7 +399,7 @@ class MainActivity : ComponentActivity() {
                                         onBack = { navController.popBackStack() },
                                         onTryAgain = {
                                             navController.navigate(Routes.RECORDING) {
-                                                popUpTo("analysis/$recordingId") { inclusive = true }
+                                                popUpTo(Routes.analysis(recordingId)) { inclusive = true }
                                             }
                                         },
                                         onOpenProfile = { navigateToTab(Routes.PROFILE) },
@@ -381,6 +440,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val recordingId = extractDeepLinkRecordingId(intent) ?: return
+        pendingDeepLinkRecordingId.value = recordingId
+        // Clear URI/extra once captured so activity recreation does not replay navigation.
+        intent?.removeExtra(ReflectionNotificationManager.EXTRA_RECORDING_ID)
+        if (intent?.data?.scheme.equals("futureyou", ignoreCase = true) &&
+            intent?.data?.host.equals("analysis", ignoreCase = true)
+        ) {
+            intent?.data = null
         }
     }
 }

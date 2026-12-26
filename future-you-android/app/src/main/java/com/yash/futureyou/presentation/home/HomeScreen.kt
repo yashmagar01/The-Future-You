@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,11 +28,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,8 +55,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yash.futureyou.domain.model.PublicExportState
 import com.yash.futureyou.domain.model.Recording
-import com.yash.futureyou.domain.model.SyncStatus
+import com.yash.futureyou.domain.model.ReflectionDisplayState
+import com.yash.futureyou.domain.model.toDisplayState
 import com.yash.futureyou.domain.util.StreakCalculator
 import com.yash.futureyou.presentation.components.AnimatedBackground
 import com.yash.futureyou.presentation.components.AnimatedCard
@@ -103,10 +110,19 @@ fun HomeScreen(
     val todayProgress = (streakStats.todayDurationSeconds.toFloat() / dailyGoalSeconds.toFloat()).coerceIn(0f, 1f)
 
     val hasProcessing = recordings.any {
-        it.syncStatus in setOf(SyncStatus.UPLOADING, SyncStatus.UPLOADED, SyncStatus.PROCESSING)
+        it.toDisplayState() in setOf(
+            ReflectionDisplayState.UPLOADING,
+            ReflectionDisplayState.UPLOAD_COMPLETED,
+            ReflectionDisplayState.QUEUED,
+            ReflectionDisplayState.ANALYZING
+        )
     }
     val hasNeedsAttention = recordings.any {
-        it.syncStatus in setOf(SyncStatus.FAILED, SyncStatus.UPLOAD_FAILED, SyncStatus.AUTH_REQUIRED)
+        it.toDisplayState() in setOf(
+            ReflectionDisplayState.TEMPORARY_FAILURE,
+            ReflectionDisplayState.PERMANENT_FAILURE,
+            ReflectionDisplayState.AUTH_REQUIRED
+        )
     }
 
     val companionMood = when {
@@ -119,29 +135,36 @@ fun HomeScreen(
 
     val companionMessage = remember(recordings, latestAnalyzed, streakStats, hasProcessing, hasNeedsAttention, profile) {
         when {
-            hasProcessing -> "Analyzing your latest reflection. Check back in a moment for scores."
+            hasProcessing -> "Saarthi is working on your latest reflection. You can leave the app anytime."
             hasNeedsAttention -> {
                 val item = recordings.firstOrNull {
-                    it.syncStatus in setOf(SyncStatus.FAILED, SyncStatus.UPLOAD_FAILED, SyncStatus.AUTH_REQUIRED)
+                    it.toDisplayState() in setOf(
+                        ReflectionDisplayState.TEMPORARY_FAILURE,
+                        ReflectionDisplayState.PERMANENT_FAILURE,
+                        ReflectionDisplayState.AUTH_REQUIRED
+                    )
                 }
-                if (item?.syncStatus == SyncStatus.AUTH_REQUIRED) {
-                    "Your recording is saved safely. Sign in from Profile to run AI analysis."
-                } else {
-                    "One recording needs a retry to finish uploading. Your local audio is safe."
+                when (item?.toDisplayState()) {
+                    ReflectionDisplayState.AUTH_REQUIRED ->
+                        "Your reflection is saved safely. Sign in from Profile to run AI analysis."
+                    ReflectionDisplayState.PERMANENT_FAILURE ->
+                        "One reflection could not be analyzed. Open it for details or record a fresh take."
+                    else ->
+                        "One reflection needs a retry to finish uploading. Your local copy is safe."
                 }
             }
             latestAnalyzed?.improvements?.isNotEmpty() == true ->
                 "Next focus from your last score: ${latestAnalyzed!!.improvements.first()}"
             latestAnalyzed?.wordsPerMinute?.let { it > 0f } == true ->
-                "Last session pace was ${latestAnalyzed!!.wordsPerMinute.toInt()} WPM (target 130–160 WPM)."
+                "Last session pace was ${latestAnalyzed!!.wordsPerMinute.toInt()} WPM (target 120–160 WPM)."
             streakStats.practicedToday ->
                 "You practiced today (${StreakCalculator.formatDurationCompact(streakStats.todayDurationSeconds)}). Keep that momentum steady."
             recordings.isNotEmpty() ->
-                "Ready for a quick reflection today? Tap me to plan your next speaking drill."
+                "Ready for a quick drill? Tap Saarthi to jump into Play practice."
             profile?.primaryGoal?.isNotBlank() == true ->
                 "Working toward \"${profile!!.primaryGoal}\". Start with one calm 60-second reflection."
             else ->
-                "Hi, I'm your speaking coach. Record a short reflection to unlock real feedback."
+                "Hi, I'm Saarthi, your speaking coach. Record a short reflection to unlock real feedback."
         }
     }
 
@@ -325,9 +348,9 @@ fun HomeScreen(
             item(key = "primary_cta") {
                 FutureYouCapsuleCta(
                     title = "Record new reflection",
-                    subtitle = "Voice capture with live feedback",
+                    subtitle = "Video & voice capture with coaching",
                     onClick = onRecordClick,
-                    icon = Icons.Rounded.Mic
+                    icon = Icons.Rounded.Videocam
                 )
             }
 
@@ -358,7 +381,7 @@ fun HomeScreen(
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
-                                    text = "Guided practice",
+                                    text = "Saarthi · Guided practice",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -477,6 +500,7 @@ private fun CompactStatItem(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecordingSessionCard(
     recording: Recording,
@@ -485,19 +509,37 @@ fun RecordingSessionCard(
     modifier: Modifier = Modifier
 ) {
     val palette = FutureYouThemeTokens.colors
-    val hasScore = recording.overallScore != null && recording.overallScore > 0
+    val displayState = recording.toDisplayState()
+    val hasCompletedScore = displayState == ReflectionDisplayState.RESULTS_READY && recording.overallScore != null
 
-    val (chipLabel, chipBg, chipFg) = when {
-        hasScore -> Triple("Analyzed", palette.successContainer, palette.onSuccessContainer)
-        recording.syncStatus == SyncStatus.UPLOADING -> Triple("Uploading", palette.infoContainer, palette.onInfoContainer)
-        recording.syncStatus == SyncStatus.UPLOADED -> Triple("Queued", palette.infoContainer, palette.onInfoContainer)
-        recording.syncStatus == SyncStatus.PROCESSING -> Triple("Analyzing", palette.infoContainer, palette.onInfoContainer)
-        recording.syncStatus == SyncStatus.AUTH_REQUIRED -> Triple("Sign in", palette.warningContainer, palette.onWarningContainer)
-        recording.syncStatus == SyncStatus.UPLOAD_FAILED || recording.syncStatus == SyncStatus.FAILED ->
-            Triple("Retry", palette.destructiveContainer, palette.destructive)
-        recording.syncStatus == SyncStatus.COMPLETED -> Triple("Analyzed", palette.successContainer, palette.onSuccessContainer)
-        else -> Triple("Saved locally", MaterialTheme.colorScheme.surfaceContainer, palette.mutedText)
+    val (chipLabel, chipBg, chipFg) = when (displayState) {
+        ReflectionDisplayState.RESULTS_READY ->
+            Triple("Ready", palette.successContainer, palette.onSuccessContainer)
+        ReflectionDisplayState.UPLOADING ->
+            Triple(
+                recording.uploadProgressPercent?.let { "Uploading $it%" } ?: "Uploading",
+                palette.infoContainer,
+                palette.onInfoContainer
+            )
+        ReflectionDisplayState.UPLOAD_COMPLETED ->
+            Triple("Uploaded", palette.infoContainer, palette.onInfoContainer)
+        ReflectionDisplayState.QUEUED ->
+            Triple("Queued", palette.infoContainer, palette.onInfoContainer)
+        ReflectionDisplayState.ANALYZING ->
+            Triple("Analyzing", palette.infoContainer, palette.onInfoContainer)
+        ReflectionDisplayState.WAITING_FOR_INTERNET ->
+            Triple("Waiting for internet", palette.warningContainer, palette.onWarningContainer)
+        ReflectionDisplayState.AUTH_REQUIRED ->
+            Triple("Needs sign-in", palette.warningContainer, palette.onWarningContainer)
+        ReflectionDisplayState.TEMPORARY_FAILURE ->
+            Triple("Action required", palette.destructiveContainer, palette.destructive)
+        ReflectionDisplayState.PERMANENT_FAILURE ->
+            Triple("Could not finish", palette.destructiveContainer, palette.destructive)
+        ReflectionDisplayState.SAVED_LOCAL ->
+            Triple("Saved locally", MaterialTheme.colorScheme.surfaceContainer, palette.mutedText)
     }
+
+    val isSavedToGallery = recording.isVideo && recording.publicExportState == PublicExportState.EXPORTED.name
 
     AnimatedCard(
         modifier = modifier,
@@ -511,8 +553,38 @@ fun RecordingSessionCard(
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
         ) {
             when {
-                hasScore -> ScoreRingBadge(score = recording.overallScore, size = 48.dp, strokeWidth = 4.dp)
-                recording.syncStatus in setOf(SyncStatus.UPLOADING, SyncStatus.UPLOADED, SyncStatus.PROCESSING) -> {
+                hasCompletedScore -> ScoreRingBadge(score = recording.overallScore, size = 48.dp, strokeWidth = 4.dp)
+                displayState == ReflectionDisplayState.WAITING_FOR_INTERNET -> {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(palette.warningContainer, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WifiOff,
+                            contentDescription = "Waiting for internet",
+                            tint = palette.warning,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+                displayState == ReflectionDisplayState.QUEUED || displayState == ReflectionDisplayState.UPLOAD_COMPLETED -> {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(palette.infoContainer, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.HourglassTop,
+                            contentDescription = "Queued for analysis",
+                            tint = palette.info,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+                displayState == ReflectionDisplayState.UPLOADING || displayState == ReflectionDisplayState.ANALYZING -> {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -521,13 +593,13 @@ fun RecordingSessionCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CloudUpload,
-                            contentDescription = null,
+                            contentDescription = "Uploading or analyzing",
                             tint = palette.info,
                             modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-                recording.syncStatus == SyncStatus.AUTH_REQUIRED -> {
+                displayState == ReflectionDisplayState.AUTH_REQUIRED -> {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -536,13 +608,14 @@ fun RecordingSessionCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
+                            contentDescription = "Sign in required",
                             tint = palette.warning,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
-                recording.syncStatus in setOf(SyncStatus.FAILED, SyncStatus.UPLOAD_FAILED) -> {
+                displayState == ReflectionDisplayState.TEMPORARY_FAILURE ||
+                    displayState == ReflectionDisplayState.PERMANENT_FAILURE -> {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -551,7 +624,7 @@ fun RecordingSessionCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
+                            contentDescription = "Action required",
                             tint = palette.destructive,
                             modifier = Modifier.size(22.dp)
                         )
@@ -565,8 +638,8 @@ fun RecordingSessionCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Mic,
-                            contentDescription = null,
+                            imageVector = if (recording.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Mic,
+                            contentDescription = if (recording.isVideo) "Video reflection" else "Audio reflection",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
@@ -587,18 +660,39 @@ fun RecordingSessionCard(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "$dateLabel  •  ${StreakCalculator.formatDurationCompact(recording.durationSeconds.toLong())}",
-                        style = NumericTextStyles.Caption,
-                        color = palette.mutedText
+                    Icon(
+                        imageVector = if (recording.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Mic,
+                        contentDescription = if (recording.isVideo) "Video" else "Audio",
+                        tint = palette.mutedText,
+                        modifier = Modifier.size(14.dp)
                     )
+                    Text(
+                        text = "$dateLabel  •  ${StreakCalculator.formatDurationCompact(recording.durationSeconds.toLong())}" +
+                            if (!hasCompletedScore) "  •  —" else "",
+                        style = NumericTextStyles.Caption,
+                        color = palette.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     StatusChip(
                         label = chipLabel,
                         containerColor = chipBg,
                         contentColor = chipFg
                     )
+                    if (isSavedToGallery) {
+                        StatusChip(
+                            label = "Saved to Gallery",
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = palette.mutedText
+                        )
+                    }
                 }
             }
 

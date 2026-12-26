@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -41,7 +42,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.domain.util.StreakCalculator
 import com.yash.futureyou.presentation.components.AnimatedBackground
 import com.yash.futureyou.presentation.components.AnimatedCard
@@ -80,15 +80,7 @@ fun ProgressScreen(
     val monthFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
 
     val filtered = remember(allRecordings, activeFilter) {
-        when (activeFilter) {
-            ProgressFilter.ALL -> allRecordings
-            ProgressFilter.ANALYZED -> allRecordings.filter {
-                it.syncStatus == SyncStatus.COMPLETED || (it.overallScore != null && it.overallScore > 0)
-            }
-            ProgressFilter.PENDING -> allRecordings.filter {
-                it.syncStatus != SyncStatus.COMPLETED && (it.overallScore == null || it.overallScore <= 0)
-            }
-        }
+        allRecordings.filter { activeFilter.matches(it) }
     }
 
     val bottomNavClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 98.dp
@@ -269,11 +261,11 @@ fun ProgressScreen(
             }
 
             item {
-                Row(
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
-                    ProgressFilter.entries.forEach { filterOption ->
+                    items(ProgressFilter.entries) { filterOption ->
                         val selected = filterOption == activeFilter
                         Surface(
                             shape = AppShapes.Pill,
@@ -290,7 +282,7 @@ fun ProgressScreen(
                                 text = filterOption.label,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                             )
                         }
                     }

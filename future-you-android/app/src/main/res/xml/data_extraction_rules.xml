@@ -2,14 +2,20 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="database" path="futureyou.db" />
+        <exclude domain="database" path="futureyou.db-shm" />
+        <exclude domain="database" path="futureyou.db-wal" />
         <exclude domain="sharedpref" path="futureyou_preferences.xml" />
         <exclude domain="file" path="recordings/" />
+        <exclude domain="file" path="play_takes/" />
         <exclude domain="file" path="datastore/future_you_auth.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="futureyou.db" />
         <include domain="sharedpref" path="futureyou_preferences.xml" />
         <include domain="file" path="recordings/" />
+        <include domain="file" path="play_takes/" />
+        <exclude domain="database" path="futureyou.db-shm" />
+        <exclude domain="database" path="futureyou.db-wal" />
         <exclude domain="file" path="datastore/future_you_auth.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

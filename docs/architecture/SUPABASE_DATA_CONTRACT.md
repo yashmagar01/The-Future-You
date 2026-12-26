@@ -10,7 +10,7 @@
 
 ## 1. Canonical Migration Directory
 
-- **Canonical path (Supabase CLI `config.toml`):** `supabase-organized/supabase/migrations/` — **23 migrations** (`001_initial_schema.sql` through `20261218000004_tighten_grants_and_cross_level_rpc.sql`).
+- **Canonical path (Supabase CLI `config.toml`):** `supabase-organized/supabase/migrations/` — **24 migrations** (`001_initial_schema.sql` through `20261226000001_reflections_video_hardening.sql`).
 - **Legacy / DO NOT USE path:** `supabase-organized/migrations/` contains 5 obsolete files (`005_add_onboarding_data.sql`, `20251124_legal_updates.sql`, `20251201_add_missing_columns.sql`, `20251220_add_advanced_metrics.sql`, `20260405000001_add_companion_and_habits.sql`) referencing outdated/non-existent tables (`videos`, `insights`). Do not execute files from `supabase-organized/migrations/` against Supabase.
 - **No production migrations may run autonomously.** Every future migration must include:
   1. Reason and backward-compatibility impact on existing rows.
@@ -74,3 +74,21 @@ Do not rewrite already-applied historical migrations on production; track remedi
 ## 6. Local Verification Test Suite
 
 - `node --test supabase-organized/tests/stage3_real_postgres.test.mjs` — verifies migrations, RLS policies, grants, `submit_play_score` atomicity, cross-level `23505` conflict, rollback on failure, concurrent advisory lock safety, and Express/GoTrue/PostgREST E2E against local PostgreSQL `17.6`.
+
+---
+
+## 7. Reflections Video Hardening Migration (`20261226000001_reflections_video_hardening.sql`)
+
+Authored in repo (**not applied to production**; requires operator approval and backup/PITR per `DEPLOYMENT.md`):
+
+- **`public.recordings` additive columns:** `client_recording_id` (partial unique index `(user_id, client_recording_id) WHERE client_recording_id IS NOT NULL`), `media_mime_type`, `processing_attempts` (`>= 0`), `max_processing_attempts` (default `3`), `failure_code`, `analysis_version`.
+- **Status check:** allows `('pending_upload', 'uploaded', 'processing', 'completed', 'failed')`.
+- **RLS & trigger hardening:**
+  - `INSERT` policy keeps direct `frontend/src/pages/Record.tsx` uploads working while requiring `status IN ('uploaded', 'pending_upload')`, `video_url` prefixed by `auth.uid()::text || '/'`, and blocking `..`, `\`, `%2e`, `%5c`; `enforce_recordings_authenticated_insert()` forces server-managed columns to safe defaults/NULL for `authenticated`.
+  - `enforce_recordings_authenticated_update()` restricts `authenticated` updates to `title`, `description`, and `notified` (`service_role`, `postgres`, and `SECURITY DEFINER` RPCs bypass cleanly).
+- **`public.recordings_queue` view:** recreated with `WITH (security_invoker = true)`, priority-first ordering, `SELECT` restricted to `service_role`.
+- **`public.transcripts`:** client `INSERT`/`UPDATE`/`DELETE` revoked; only `service_role` writes verified AI transcripts.
+- **Atomic RPC `public.complete_recording_analysis(uuid, text, jsonb, text)`:** `SECURITY DEFINER`, `SET search_path = public, pg_temp`, `EXECUTE` granted strictly to `service_role`. Locks the recording row checking `status = 'processing' AND processing_worker_id = p_worker_id`, upserts `public.feedback`, marks `recordings` completed with `analysis_version`, and clears lease fields in one transaction.
+- **Storage bucket limits:** sets `recordings` bucket `file_size_limit = 52428800` (50 MiB) and allowed audio/video MIME types (guarded inside `DO $$`).
+
+Rollback plan: revert triggers/policies/RPC with a forward additive migration; never drop populated `recordings` or `feedback` columns.

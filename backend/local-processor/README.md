@@ -34,6 +34,8 @@ Relevant variables read by `server.js` (not an exhaustive statement about every 
 | `WORKER_LEASE_MS` | no | `900000` | Processing lease duration in ms (15 minutes) |
 | `VIDEO_RETENTION_HOURS` | no | `48` | Standard storage video retention before cleanup |
 | `BETA_VIDEO_RETENTION_HOURS` | no | `168` | Beta-consent storage retention in hours (7 days) |
+| `MAX_VIDEO_UPLOAD_BYTES` | no | `52428800` | Upload cap in bytes (50 MiB default matching Supabase bucket limit) |
+| `MAX_RECORDING_DURATION_SECONDS` | no | `600` | Max accepted recording duration in seconds (10 minutes) |
 | `PYTHON_BIN`, `PYTHON_TIMEOUT_MS` | no | platform default, `900000` | Used only by the queue |
 
 `.env.example` also contains `SUPABASE_PROJECT_ID`, `HUGGING_FACE_API_KEY`, `HUGGINGFACE_TOKEN`, and `APP_BASE_URL`, which are not currently read by `server.js` (`APP_BASE_URL` is used by Supabase Edge Functions). FFmpeg and Python are only required for the background queue/AI engine, not for the Express API itself.
@@ -49,8 +51,10 @@ All `/api/*` routes require `Authorization: Bearer <supabase-jwt>` and verify th
 | `POST /api/play/score` | Validate a Play attempt, recompute stars/reward XP, submit atomically through `public.submit_play_score` |
 | `GET /api/play/rewards/summary` | Server-derived reward summary for the authenticated user |
 | `GET /api/leaderboard/:levelId` | Authenticated level leaderboard |
-| `POST /api/recordings/upload` | Authenticated multipart (`audio`) upload; stores recording in Supabase Storage and creates `uploaded` job |
-| `GET /api/recordings`, `GET /api/recordings/:id` | Recording and analysis data |
+| `POST /api/recordings/upload` | Authenticated streaming multipart (`media`, `video`, or legacy `audio`) upload with magic-byte, MIME, size (`413`), duration (`422`), and `clientRecordingId` idempotency (`200 duplicate: true`) |
+| `POST /api/recordings/upload/prepare` | Prepares a direct signed Supabase Storage upload (`pending_upload` row + signed `PUT` URL), idempotent on `clientRecordingId` |
+| `POST /api/recordings/:id/complete` | Verifies object size & magic bytes (`Range: bytes=0-31`) and queues `pending_upload` -> `uploaded` |
+| `GET /api/recordings`, `GET /api/recordings/:id` | Recording status (`processingState`, `retryable`, `errorCode`, signed `playbackUrl`) and structured v3.0 analysis (`wordTimestamps`, `timeline`, `sentimentLabel`, `metrics`, `units`, `unavailableReasons`); invalid UUID returns `400` |
 | `GET/POST /api/habits`, `PUT /api/habits/:id`, `POST /api/habits/log` | Habit tracking |
 | `GET /api/insights` | Progress insights |
 | `GET/POST /api/profile/context` | Companion profile context |
@@ -60,7 +64,7 @@ Scoring and validation live in `scoring.js` and `playValidation.js`, which read 
 
 ## Background Queue and AI Engine
 
-When `ENABLE_QUEUE=true`, `server.js` polls Supabase for uploaded recordings, claims jobs with lease-based compare-and-swap updates, and spawns the Python pipeline in `backend/ai_engine/` (`main.py`, `audio_analysis.py`, `video_analysis.py`, `text_analysis.py`, `fusion.py`, `companion.py`). Keep `ENABLE_QUEUE=false` for local API work and multi-instance API deployments; run queue processing in a single dedicated worker unless you deliberately scale with distinct `WORKER_ID` values and verify lease recovery.
+When `ENABLE_QUEUE=true`, `server.js` polls Supabase for uploaded recordings (ordered by `priority` DESC, `created_at` ASC), claims jobs with lease-based compare-and-swap updates, dead-letters expired jobs at `max_processing_attempts` (`MAX_RETRIES_EXCEEDED`), and runs single-pass audio extraction (`worker_whisper.py --keep-wav` -> `ai_engine/main.py --audio-wav`). Completion commits atomically via `public.complete_recording_analysis` RPC when available (with ownership-guarded fallback). Keep `ENABLE_QUEUE=false` for local API work and multi-instance API deployments.
 
 ## Tests
 
@@ -69,7 +73,11 @@ cd backend/local-processor
 pnpm test
 ```
 
-Vitest covers `server.test.js`, `auth.test.js`, `scoring.test.js`, and `playValidation.test.js` (including canonical test-vector parity). `worker_test.py` exists for the Python worker side.
+Vitest covers `server.test.js`, `auth.test.js`, `scoring.test.js`, `scoring_v3.test.js`, `uploadValidation.test.js`, and `playValidation.test.js` (including canonical test-vector parity). Run Python AI/worker tests from the repo root with:
+
+```bash
+python -m pytest backend/local-processor/tests/worker_test.py backend/ai_engine/tests/ -v
+```
 
 ## Deployment
 

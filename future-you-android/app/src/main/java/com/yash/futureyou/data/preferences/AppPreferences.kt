@@ -3,6 +3,7 @@ package com.yash.futureyou.data.preferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -38,6 +39,10 @@ class AppPreferences @Inject constructor(
         val DAILY_GOAL_MINUTES = intPreferencesKey("daily_goal_minutes")
         val COMPANION_MESSAGES_JSON = stringPreferencesKey("companion_messages_json")
         val COACH_SESSION_ID = stringPreferencesKey("coach_session_id")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val NOTIFY_ANALYSIS_READY = booleanPreferencesKey("notify_analysis_ready")
+        val NOTIFY_FAILURES = booleanPreferencesKey("notify_failures")
+        val NOTIFY_UPLOAD_STATUS = booleanPreferencesKey("notify_upload_status")
     }
 
     val themeMode: Flow<ThemeMode> = context.appPrefsDataStore.data.map { prefs ->
@@ -64,6 +69,22 @@ class AppPreferences @Inject constructor(
         prefs[Keys.COACH_SESSION_ID] ?: "android-default"
     }
 
+    val notificationsEnabled: Flow<Boolean> = context.appPrefsDataStore.data.map { prefs ->
+        prefs[Keys.NOTIFICATIONS_ENABLED] ?: true
+    }
+
+    val notifyAnalysisReady: Flow<Boolean> = context.appPrefsDataStore.data.map { prefs ->
+        prefs[Keys.NOTIFY_ANALYSIS_READY] ?: true
+    }
+
+    val notifyFailures: Flow<Boolean> = context.appPrefsDataStore.data.map { prefs ->
+        prefs[Keys.NOTIFY_FAILURES] ?: true
+    }
+
+    val notifyUploadStatus: Flow<Boolean> = context.appPrefsDataStore.data.map { prefs ->
+        prefs[Keys.NOTIFY_UPLOAD_STATUS] ?: false
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         context.appPrefsDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
@@ -87,6 +108,30 @@ class AppPreferences @Inject constructor(
         context.appPrefsDataStore.edit { prefs ->
             prefs.remove(Keys.COMPANION_MESSAGES_JSON)
             prefs[Keys.COACH_SESSION_ID] = "android-${System.currentTimeMillis()}"
+        }
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        context.appPrefsDataStore.edit { prefs ->
+            prefs[Keys.NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setNotifyAnalysisReady(enabled: Boolean) {
+        context.appPrefsDataStore.edit { prefs ->
+            prefs[Keys.NOTIFY_ANALYSIS_READY] = enabled
+        }
+    }
+
+    suspend fun setNotifyFailures(enabled: Boolean) {
+        context.appPrefsDataStore.edit { prefs ->
+            prefs[Keys.NOTIFY_FAILURES] = enabled
+        }
+    }
+
+    suspend fun setNotifyUploadStatus(enabled: Boolean) {
+        context.appPrefsDataStore.edit { prefs ->
+            prefs[Keys.NOTIFY_UPLOAD_STATUS] = enabled
         }
     }
 }

@@ -71,6 +71,7 @@ import com.yash.futureyou.presentation.home.HomeScreen
 import com.yash.futureyou.presentation.learn.LearnScreen
 import com.yash.futureyou.presentation.learn.LessonPlayerScreen
 import com.yash.futureyou.presentation.onboarding.OnboardingScreen
+import com.yash.futureyou.presentation.permissions.PermissionOnboardingScreen
 import com.yash.futureyou.presentation.play.PlayScreen
 import com.yash.futureyou.presentation.play.PlaySessionScreen
 import com.yash.futureyou.presentation.profile.ProfileScreen
@@ -89,6 +90,7 @@ import javax.inject.Inject
 
 private object Routes {
     const val ONBOARDING = "onboarding"
+    const val PERMISSION_ONBOARDING = "permission_onboarding"
     const val HOME = "home"
     const val LEARN = "learn"
     const val LEARN_LESSON = "learn/lesson/{lessonId}"
@@ -277,8 +279,18 @@ class MainActivity : ComponentActivity() {
                                         viewModel = onboardingViewModel,
                                         onComplete = {
                                             onboardingViewModel.markOnboardingComplete()
-                                            navController.navigate(Routes.HOME) {
+                                            navController.navigate(Routes.PERMISSION_ONBOARDING) {
                                                 popUpTo(Routes.ONBOARDING) { inclusive = true }
+                                            }
+                                        }
+                                    )
+                                }
+
+                                composable(Routes.PERMISSION_ONBOARDING) {
+                                    PermissionOnboardingScreen(
+                                        onComplete = {
+                                            navController.navigate(Routes.HOME) {
+                                                popUpTo(Routes.PERMISSION_ONBOARDING) { inclusive = true }
                                             }
                                         }
                                     )

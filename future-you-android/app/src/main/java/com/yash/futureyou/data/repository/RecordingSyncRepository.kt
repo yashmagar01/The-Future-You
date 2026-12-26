@@ -9,6 +9,7 @@ import com.yash.futureyou.data.remote.FutureYouApiService
 import com.yash.futureyou.data.remote.ProgressRequestBody
 import com.yash.futureyou.data.remote.RemoteRecordingStatusResponse
 import com.yash.futureyou.data.remote.UploadRecordingResponse
+import com.yash.futureyou.domain.model.AudioSignalStatus
 import com.yash.futureyou.domain.model.ProcessingState
 import com.yash.futureyou.domain.model.Recording
 import com.yash.futureyou.domain.model.SyncStatus
@@ -656,6 +657,15 @@ class RecordingSyncRepository private constructor(
             }
 
             val serializedAnalysis = runCatching { gson.toJson(analysis) }.getOrNull()
+            val mappedAudioSignalStatus = when (analysis.audioSignalQuality?.lowercase()) {
+                "no_stream" -> AudioSignalStatus.NO_AUDIO_TRACK.name
+                "silent", "noise_floor" -> AudioSignalStatus.SILENT_OR_NOISE_FLOOR.name
+                "low_level" -> AudioSignalStatus.LOW_LEVEL.name
+                "usable_speech", "clipping" -> AudioSignalStatus.USABLE_AUDIO.name
+                else -> freshLocal.audioSignalStatus
+            }
+            val serverRmsDbfs = (analysis.audioSignalDiagnostics?.get("rms_dbfs") as? Number)?.toFloat()
+            val serverPeakDbfs = (analysis.audioSignalDiagnostics?.get("peak_dbfs") as? Number)?.toFloat()
 
             freshLocal.copy(
                 syncStatus = SyncStatus.COMPLETED,
@@ -672,11 +682,14 @@ class RecordingSyncRepository private constructor(
                 energyScore = analysis.energyScore,
                 toneScore = analysis.toneScore,
                 structureScore = analysis.structureScore,
-                fillerWordsCount = analysis.fillerWordsCount,
-                stutterCount = analysis.stutterCount,
-                wordsPerMinute = analysis.wordsPerMinute,
+                fillerWordsCount = analysis.fillerWordsCount ?: 0,
+                stutterCount = analysis.stutterCount ?: 0,
+                wordsPerMinute = analysis.wordsPerMinute ?: 0f,
                 analysisVersion = analysis.analysisVersion,
                 analysisJson = serializedAnalysis,
+                audioSignalStatus = mappedAudioSignalStatus,
+                audioRmsDbfs = serverRmsDbfs ?: freshLocal.audioRmsDbfs,
+                audioPeakDbfs = serverPeakDbfs ?: freshLocal.audioPeakDbfs,
                 feedback = summaryText,
                 strengths = analysis.strengths,
                 improvements = analysis.improvements,

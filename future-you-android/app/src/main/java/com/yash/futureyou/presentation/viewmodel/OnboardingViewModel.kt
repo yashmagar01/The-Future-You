@@ -11,6 +11,7 @@ import com.yash.futureyou.domain.repository.UserProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import java.util.Date
 import javax.inject.Inject
@@ -63,19 +64,20 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun markOnboardingComplete() {
-        val profile = UserProfile(
-            role = role,
-            primaryGoal = primaryGoal,
-            selectedTopics = selectedTopics.toList(),
-            speakingStyle = speakingStyle,
-            comfortLevel = comfortLevel,
-            preferredLengthMinutes = preferredLength,
-            languages = languages.toList(),
-            hasCompletedOnboarding = true,
-            createdAt = Date(),
-            updatedAt = Date()
-        )
         viewModelScope.launch {
+            val existing = userProfileRepository.getCurrent().firstOrNull()
+            val now = Date()
+            val profile = (existing ?: UserProfile(createdAt = now, updatedAt = now)).copy(
+                role = role.ifBlank { existing?.role.orEmpty() },
+                primaryGoal = primaryGoal.ifBlank { existing?.primaryGoal.orEmpty() },
+                selectedTopics = if (selectedTopics.isNotEmpty()) selectedTopics.toList() else existing?.selectedTopics.orEmpty(),
+                speakingStyle = speakingStyle.ifBlank { existing?.speakingStyle.orEmpty() },
+                comfortLevel = comfortLevel.ifBlank { existing?.comfortLevel.orEmpty() },
+                preferredLengthMinutes = preferredLength,
+                languages = if (languages.isNotEmpty()) languages.toList() else existing?.languages.orEmpty(),
+                hasCompletedOnboarding = true,
+                updatedAt = now
+            )
             userProfileRepository.save(profile)
             _hasCompletedOnboarding.value = true
         }

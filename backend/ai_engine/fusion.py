@@ -93,7 +93,7 @@ def analyze_consistency(normalized: Dict[str, float]) -> Dict[str, Any]:
         active_modality_count = sum(1 for present in available_modalities.values() if present)
         coverage_percent = round((active_modality_count / 3.0) * 100.0, 1)
 
-        if len(clean_normalized) < 2:
+        if active_modality_count < 2 or len(clean_normalized) < 2:
             return {
                 "multimodal_consistency": None,
                 "signal_spread": None,
@@ -104,7 +104,7 @@ def analyze_consistency(normalized: Dict[str, float]) -> Dict[str, Any]:
                 "modality_coverage_percent": coverage_percent,
                 "normalized_scores": clean_normalized,
                 "experimental": True,
-                "unavailable_reason": "At least 2 valid independent signals are required for multimodal consistency",
+                "unavailable_reason": "At least 2 distinct modalities with valid signals are required for multimodal consistency",
                 "observation_note": OBSERVATION_NOTE,
             }
 

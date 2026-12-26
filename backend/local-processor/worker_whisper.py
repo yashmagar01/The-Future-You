@@ -139,6 +139,44 @@ def probe_media_streams(media_path):
             s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic")
             for s in streams
         )
+        video_stream = next(
+            (s for s in streams if s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic")),
+            None,
+        )
+        audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+        fps = None
+        if video_stream:
+            rfr = video_stream.get("avg_frame_rate") or video_stream.get("r_frame_rate") or ""
+            if isinstance(rfr, str) and "/" in rfr:
+                num_s, den_s = rfr.split("/", 1)
+                try:
+                    num_v, den_v = float(num_s), float(den_s)
+                    if den_v > 0 and num_v > 0:
+                        fps = round(num_v / den_v, 2)
+                except ValueError:
+                    pass
+        bit_rate_raw = (info.get("format") or {}).get("bit_rate")
+        try:
+            bit_rate_bps = int(bit_rate_raw) if bit_rate_raw is not None else None
+        except (TypeError, ValueError):
+            bit_rate_bps = None
+        sample_rate_raw = audio_stream.get("sample_rate") if audio_stream else None
+        try:
+            audio_sample_rate_hz = int(sample_rate_raw) if sample_rate_raw is not None else None
+        except (TypeError, ValueError):
+            audio_sample_rate_hz = None
+        media_info = {
+            "has_video_stream": has_video,
+            "has_audio_stream": has_audio,
+            "video_codec": video_stream.get("codec_name") if video_stream else None,
+            "audio_codec": audio_stream.get("codec_name") if audio_stream else None,
+            "width": video_stream.get("width") if video_stream else None,
+            "height": video_stream.get("height") if video_stream else None,
+            "frame_rate": fps,
+            "audio_sample_rate_hz": audio_sample_rate_hz,
+            "audio_channel_count": audio_stream.get("channels") if audio_stream else None,
+            "bit_rate_bps": bit_rate_bps,
+        }
         duration = None
         fmt_dur = (info.get("format") or {}).get("duration")
         if fmt_dur is not None:
@@ -163,6 +201,7 @@ def probe_media_streams(media_path):
             "has_audio": has_audio,
             "has_video": has_video,
             "duration": duration,
+            "media_info": media_info,
             "probe_error": None,
         }
     except FileNotFoundError:
@@ -828,10 +867,24 @@ def analyze_video_posture(video_path, timeline=None, has_video_stream=None):
     return out
 
 
-def analyze_audio(audio_path, model_path_unused, video_path=None, has_video_stream=None):
+def _classify_audio_quality_worker(has_audio_stream, rms_dbfs, peak_dbfs, speech_rms_dbfs, clipping_ratio):
+    if not has_audio_stream:
+        return "no_stream"
+    if rms_dbfs is None or peak_dbfs is None or peak_dbfs <= -90.0:
+        return "silent"
+    if peak_dbfs < -50.0 or (rms_dbfs < -55.0 and speech_rms_dbfs is None):
+        return "noise_floor"
+    if speech_rms_dbfs is None:
+        return "low_level"
+    if clipping_ratio is not None and clipping_ratio >= 0.01:
+        return "clipping"
+    return "usable_speech"
+
+
+def analyze_audio(audio_path, model_path_unused, video_path=None, has_video_stream=None, media_info=None):
     """
     Transcribes audio using faster-whisper and computes speech, RMS (dBFS), pause,
-    filler/stutter, and optional video posture metrics.
+    filler/stutter, audio signal quality, and optional video posture metrics.
     """
     model_name = os.environ.get("WHISPER_MODEL", "tiny.en")
     try:
@@ -883,6 +936,9 @@ def analyze_audio(audio_path, model_path_unused, video_path=None, has_video_stre
         total_samples = 0
         speech_sum_sq = 0.0
         speech_samples = 0
+        peak_abs = 0
+        clipped_samples = 0
+        chunk_dbfs_values = []
 
         while True:
             data = wf.readframes(chunk_size)
@@ -893,8 +949,15 @@ def analyze_audio(audio_path, model_path_unused, video_path=None, has_video_stre
             samples = np.frombuffer(data, dtype=np.int16)
             if len(samples) > 0:
                 f_samples = samples.astype(np.float64)
+                abs_samples = np.abs(f_samples)
+                chunk_peak = float(np.max(abs_samples))
+                if chunk_peak > peak_abs:
+                    peak_abs = chunk_peak
+                clipped_samples += int(np.sum(abs_samples >= 32700.0))
                 chunk_sum_sq = float(np.sum(f_samples ** 2))
                 chunk_rms = math.sqrt(chunk_sum_sq / len(f_samples))
+                c_dbfs = rms_to_dbfs(chunk_rms)
+                chunk_dbfs_values.append(c_dbfs if c_dbfs is not None else -120.0)
                 total_sum_sq += chunk_sum_sq
                 total_samples += len(f_samples)
                 if chunk_rms >= SPEECH_ACTIVE_FLOOR_RMS:
@@ -910,7 +973,34 @@ def analyze_audio(audio_path, model_path_unused, video_path=None, has_video_stre
     true_rms = math.sqrt(total_sum_sq / total_samples) if total_samples > 0 else None
     speech_rms = math.sqrt(speech_sum_sq / speech_samples) if speech_samples > 0 else None
     rms_dbfs = rms_to_dbfs(true_rms)
+    peak_dbfs = rms_to_dbfs(peak_abs) if peak_abs > 0 else None
     speech_rms_dbfs = rms_to_dbfs(speech_rms)
+    noise_floor_dbfs = round(float(np.percentile(chunk_dbfs_values, 10)), 2) if chunk_dbfs_values else None
+    snr_db = (
+        round(float(speech_rms_dbfs - noise_floor_dbfs), 2)
+        if speech_rms_dbfs is not None and noise_floor_dbfs is not None
+        else None
+    )
+    clipping_ratio = round(float(clipped_samples) / float(total_samples), 5) if total_samples > 0 else None
+    audio_signal_quality = _classify_audio_quality_worker(
+        has_audio_stream=True,
+        rms_dbfs=rms_dbfs,
+        peak_dbfs=peak_dbfs,
+        speech_rms_dbfs=speech_rms_dbfs,
+        clipping_ratio=clipping_ratio,
+    )
+    audio_available = audio_signal_quality in ("usable_speech", "clipping", "low_level")
+    audio_signal_diagnostics = {
+        "has_audio_stream": True,
+        "rms_dbfs": rms_dbfs,
+        "peak_dbfs": peak_dbfs,
+        "noise_floor_dbfs": noise_floor_dbfs,
+        "speech_rms_dbfs": speech_rms_dbfs,
+        "snr_db": snr_db,
+        "clipping_ratio": clipping_ratio,
+        "speech_duration_sec": round((speech_samples / float(rate)), 3) if rate > 0 else 0.0,
+        "speech_ratio_percent": round(min(100.0, (speech_samples / float(total_samples)) * 100.0), 2) if total_samples > 0 else 0.0,
+    }
 
     all_words = sanitize_word_timestamps(raw_words, audio_duration)
     filler_count, filler_token_count, filler_words_detected = detect_fillers(transcript)
@@ -940,6 +1030,11 @@ def analyze_audio(audio_path, model_path_unused, video_path=None, has_video_stre
     )
 
     unavailable_reasons = {}
+    if not audio_available:
+        unavailable_reasons["audio"] = (
+            f"Audio track contains only {audio_signal_quality.replace('_', ' ')} "
+            f"({rms_dbfs} dBFS mean, {peak_dbfs} dBFS peak); no usable speech detected."
+        )
     if not transcript:
         unavailable_reasons["transcript"] = "No spoken words transcribed"
     if rms_dbfs is None:
@@ -954,8 +1049,11 @@ def analyze_audio(audio_path, model_path_unused, video_path=None, has_video_stre
         unavailable_reasons["posture"] = "No frames had nose and both shoulders visible with confidence > 0.5"
 
     return {
-        "schema_version": "3.0",
-        "audio_available": True,
+        "schema_version": "4.0",
+        "audio_available": audio_available,
+        "audio_signal_quality": audio_signal_quality,
+        "audio_signal_diagnostics": audio_signal_diagnostics,
+        "media_info": media_info,
         "transcript": transcript,
         "language": detected_language,
         "language_probability": language_probability,
@@ -984,6 +1082,9 @@ def analyze_audio(audio_path, model_path_unused, video_path=None, has_video_stre
         "video_error": video_metrics["video_error"],
         "average_rms": round(true_rms, 4) if true_rms is not None else None,
         "rms_dbfs": rms_dbfs,
+        "peak_dbfs": peak_dbfs,
+        "noise_floor_dbfs": noise_floor_dbfs,
+        "snr_db": snr_db,
         "speech_rms": round(speech_rms, 4) if speech_rms is not None else None,
         "speech_rms_dbfs": speech_rms_dbfs,
         "pause_count": pause_metrics["pause_count"],
@@ -1013,10 +1114,23 @@ def _build_no_audio_result(video_path, recording_id, probe_info, reason):
         unavailable_reasons["posture"] = "No frames had nose and both shoulders visible with confidence > 0.5"
 
     return {
-        "schema_version": "3.0",
+        "schema_version": "4.0",
         "recording_id": recording_id,
         "status": "completed",
         "audio_available": False,
+        "audio_signal_quality": "no_stream",
+        "audio_signal_diagnostics": {
+            "has_audio_stream": False,
+            "rms_dbfs": None,
+            "peak_dbfs": None,
+            "noise_floor_dbfs": None,
+            "speech_rms_dbfs": None,
+            "snr_db": None,
+            "clipping_ratio": None,
+            "speech_duration_sec": 0.0,
+            "speech_ratio_percent": 0.0,
+        },
+        "media_info": probe_info.get("media_info"),
         "transcript": "",
         "language": None,
         "language_probability": None,
@@ -1123,6 +1237,7 @@ def main(argv=None):
             None,
             video_path=video_path,
             has_video_stream=probe_info.get("has_video"),
+            media_info=probe_info.get("media_info"),
         )
         results["recording_id"] = recording_id
         results["status"] = "completed"

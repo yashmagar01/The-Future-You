@@ -120,6 +120,34 @@ Both `computeXpTrustBreakdown` in `playScoring.ts` and `PlayScoring.kt` preserve
 
 ---
 
+## 7. Reflections Video & Evidence-Backed Analysis Contract (v4.0)
+
+Reflections analysis uses schema `4.0` and scoring model `v4.0-evidence-backed` (`backend/local-processor/scoring.js`, `backend/ai_engine/main.py`).
+
+### 7.1 Audio Signal Quality Gate
+- Every audio track is classified via `rms_dbfs`, `peak_dbfs`, `noise_floor_dbfs`, and `snr_db` into: `usable`, `low_level`, `noise_floor`, `silent`, `no_stream`, or `missing_audio`.
+- When audio is `silent`, `noise_floor`, `no_stream`, or `missing_audio` (for example, the Vivo V2065 CameraX `CAMCORDER` `-80.3 dBFS` noise-floor bug):
+  - `audio_available` is `false`.
+  - Praat pitch and HNR extraction are **not** run on noise-floor frames (energy gate `>= -45 dBFS`; `HNR_MIN_VALID_DB = -5.0`).
+  - `energyScore` is `null` (never `0`).
+  - `wordsPerMinute`, `fillerPerMinute`, and `stutterCount` are never coerced from `null` to `0`.
+  - `overallScore` is `null` (withheld) rather than averaging posture alone.
+- Digital levels are always reported in **`dBFS`**, never calibrated **`dB SPL`**.
+
+### 7.2 Honest Pillar Labels & Evidence Coverage
+- Each analysis includes `evidenceCoverage` (`measuredPillarCount`, `totalPillarCount`, `measuredWeightRatio`, `coveragePercent`, `level`, `activePillars`, `missingPillars`, `note`) and `pillarContributions` (object keyed by pillar with `score`, `weight`, `effectiveWeight`, `status`, `source`, `reason`).
+- `visual_presence` / posture is labeled **Visual Presence** (not clinically validated psychological confidence).
+- `tone` is labeled **Text Sentiment (Transcript)** (not acoustic emotion).
+- `energy` is labeled **Digital Signal Level (dBFS)**.
+- Multimodal fusion (`backend/ai_engine/fusion.py`) requires **at least 2 distinct modalities** (`vocal`, `text`, `visual`).
+
+### 7.3 Benchmarks & Version Compatibility
+- Reproducible ground-truth evaluation lives under `backend/benchmarks/` (`schema/`, `RUBRIC.md`, `evaluate_benchmark.py`, `tests/`). Private media is strictly gitignored under `backend/benchmarks/private/`.
+- Android `PreviousReflectionComparison` only compares reflections whose major `analysisVersion` matches.
+
+
+---
+
 ## 7. Reflections AI Analysis v3.0 Measurement Definitions
 
 Schema version: **`3.0`** (`scoring_model.version = "v3.0-explainable"`). Every missing, unvoiced, occluded, or too-short observation returns `null` plus an entry in `unavailableReasons` — never `0` or `1.0`.

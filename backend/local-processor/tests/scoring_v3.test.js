@@ -12,8 +12,8 @@ const {
 
 describe('scoring.js v3.0 explainable measurement contract', () => {
   it('exposes v3 metadata, units map, and unified 120-160 WPM target band', () => {
-    expect(ANALYSIS_SCHEMA_VERSION).toBe('3.0');
-    expect(SCORING_MODEL_VERSION).toBe('v3.0-explainable');
+    expect(ANALYSIS_SCHEMA_VERSION).toBe('4.0');
+    expect(SCORING_MODEL_VERSION).toBe('v4.0-evidence-backed');
     expect(WPM_TARGET_MIN).toBe(120);
     expect(WPM_TARGET_MAX).toBe(160);
     expect(UNITS.rmsDbfs).toBe('dBFS');
@@ -172,7 +172,7 @@ describe('scoring.js v3.0 explainable measurement contract', () => {
     expect(withFusion.phase2Integrated).toBe(true);
     expect(withFusion.fusion.multimodalConsistency).toBe(0.25);
     expect(withFusion.fusion.experimental).toBe(true);
-    expect(withFusion.scoring_model.version).toBe('v3.0-explainable');
+    expect(withFusion.scoring_model.version).toBe('v4.0-evidence-backed');
     expect(withFusion.audio.gainNote).toMatch(/dBFS/i);
     expect(withFusion.audio.gainNote).toMatch(/not dB SPL/i);
   });

@@ -41,6 +41,20 @@ enum class ProcessingState {
     PERMANENT_FAILURE
 }
 
+enum class ImportSource {
+    CAPTURED,
+    IMPORTED_PICKER
+}
+
+enum class AudioSignalStatus {
+    UNKNOWN,
+    USABLE_AUDIO,
+    LOW_LEVEL,
+    SILENT_OR_NOISE_FLOOR,
+    NO_AUDIO_TRACK,
+    CAPTURE_ERROR
+}
+
 enum class ReflectionDisplayState {
     SAVED_LOCAL,
     WAITING_FOR_INTERNET,
@@ -101,7 +115,18 @@ data class Recording(
     val videoHeight: Int? = null,
     val hasAudioTrack: Boolean = true,
     val hasVideoTrack: Boolean = false,
-    val lastSyncAt: Long? = null
+    val lastSyncAt: Long? = null,
+    val importSource: String = ImportSource.CAPTURED.name,
+    val sourceUri: String? = null,
+    val videoCodec: String? = null,
+    val audioCodec: String? = null,
+    val frameRate: Float? = null,
+    val audioSampleRateHz: Int? = null,
+    val audioChannelCount: Int? = null,
+    val audioPeakDbfs: Float? = null,
+    val audioRmsDbfs: Float? = null,
+    val audioSignalStatus: String = AudioSignalStatus.UNKNOWN.name,
+    val mediaVerifiedAt: Long? = null
 ) {
     /** Alias for the private app-storage local media file path (audio or video). */
     val localMediaPath: String get() = audioPath
@@ -153,7 +178,18 @@ data class Recording(
         videoHeight = videoHeight,
         hasAudioTrack = hasAudioTrack,
         hasVideoTrack = hasVideoTrack,
-        lastSyncAt = lastSyncAt
+        lastSyncAt = lastSyncAt,
+        importSource = importSource,
+        sourceUri = sourceUri,
+        videoCodec = videoCodec,
+        audioCodec = audioCodec,
+        frameRate = frameRate,
+        audioSampleRateHz = audioSampleRateHz,
+        audioChannelCount = audioChannelCount,
+        audioPeakDbfs = audioPeakDbfs,
+        audioRmsDbfs = audioRmsDbfs,
+        audioSignalStatus = audioSignalStatus,
+        mediaVerifiedAt = mediaVerifiedAt
     )
 
     companion object {
@@ -209,7 +245,18 @@ data class Recording(
                 videoHeight = entity.videoHeight,
                 hasAudioTrack = entity.hasAudioTrack,
                 hasVideoTrack = entity.hasVideoTrack,
-                lastSyncAt = entity.lastSyncAt
+                lastSyncAt = entity.lastSyncAt,
+                importSource = entity.importSource,
+                sourceUri = entity.sourceUri,
+                videoCodec = entity.videoCodec,
+                audioCodec = entity.audioCodec,
+                frameRate = entity.frameRate,
+                audioSampleRateHz = entity.audioSampleRateHz,
+                audioChannelCount = entity.audioChannelCount,
+                audioPeakDbfs = entity.audioPeakDbfs,
+                audioRmsDbfs = entity.audioRmsDbfs,
+                audioSignalStatus = entity.audioSignalStatus,
+                mediaVerifiedAt = entity.mediaVerifiedAt
             )
         }
     }

@@ -33,7 +33,7 @@ from fusion import analyze_fusion
 from text_analysis import COHERENCE_METRIC_NOTE, calculate_coherence
 from video_analysis import analyze_video
 
-SCHEMA_VERSION = "3.0"
+SCHEMA_VERSION = "4.0"
 
 ANALYSIS_NOTES = [
     "Digital audio loudness is reported in dBFS, which depends on microphone gain and AGC (not dB SPL).",
@@ -195,8 +195,14 @@ def run_analysis(
             }
             unavailable_reasons["coherence"] = reason
 
-        # 5. Experimental Multimodal Consistency (only pass finite, non-bool measured signals)
-        vocal = result["vocal"] if isinstance(result.get("vocal"), dict) and "error" not in result["vocal"] else {}
+        # 5. Experimental Multimodal Consistency (strictly gate vocal signals on usable audio!)
+        vocal = result["vocal"] if isinstance(result.get("vocal"), dict) else {}
+        vocal_quality = vocal.get("audio_signal_quality")
+        vocal_usable = (
+            vocal.get("audio_available") is True
+            and vocal_quality not in ("no_stream", "silent", "noise_floor")
+            and "error" not in vocal
+        )
         kinematic = (
             result["kinematic"]
             if isinstance(result.get("kinematic"), dict) and "error" not in result["kinematic"]
@@ -204,13 +210,14 @@ def run_analysis(
         )
 
         fusion_input: Dict[str, float] = {}
-        pitch_std = vocal.get("pitch_std_hz", vocal.get("pitch_var"))
-        if _is_finite_number(pitch_std):
-            fusion_input["pitch_std_hz"] = float(pitch_std)
+        if vocal_usable:
+            pitch_std = vocal.get("pitch_std_hz", vocal.get("pitch_var"))
+            if _is_finite_number(pitch_std):
+                fusion_input["pitch_std_hz"] = float(pitch_std)
 
-        hnr_db = vocal.get("hnr_db", vocal.get("hnr_mean"))
-        if _is_finite_number(hnr_db):
-            fusion_input["hnr_db"] = float(hnr_db)
+            hnr_db = vocal.get("hnr_db", vocal.get("hnr_mean"))
+            if _is_finite_number(hnr_db):
+                fusion_input["hnr_db"] = float(hnr_db)
 
         if _is_finite_number(text_sentiment) and bool(clean_transcript):
             fusion_input["text_sentiment"] = float(text_sentiment)
@@ -223,6 +230,18 @@ def run_analysis(
             and _is_finite_number(posture_index)
         ):
             fusion_input["posture_index"] = float(posture_index)
+
+        result["extraction_diagnostics"] = {
+            "schema_version": SCHEMA_VERSION,
+            "audio_signal_quality": vocal_quality or ("unknown" if vocal else "no_stream"),
+            "audio_available": vocal_usable,
+            "sampled_frame_count": int(frames_processed) if _is_finite_number(frames_processed) else 0,
+            "models": {
+                "audio": "praat-parselmouth + librosa",
+                "video": "mediapipe_pose",
+                "coherence": "sentence-transformers/all-MiniLM-L6-v2",
+            },
+        }
 
         logging.info("Running experimental multimodal consistency summary...")
         result["fusion"] = analyze_fusion(fusion_input)

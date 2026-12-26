@@ -4,11 +4,14 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.MediaRecorder
 import android.os.StatFs
+import android.util.Log
 import android.view.Surface
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.DynamicRange
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -50,11 +53,20 @@ enum class CameraLensOption {
     BACK
 }
 
+enum class VideoAudioSourceMode(val androidSource: Int, val label: String) {
+    MIC(MediaRecorder.AudioSource.MIC, "MIC"),
+    CAMCORDER(MediaRecorder.AudioSource.CAMCORDER, "CAMCORDER")
+}
+
 data class CameraRecordingTelemetry(
     val durationMs: Long,
     val recordedBytes: Long,
     val audioAmplitude: Float,
-    val isPaused: Boolean
+    val isPaused: Boolean,
+    val audioState: Int = AudioStats.AUDIO_STATE_ACTIVE,
+    val peakAudioAmplitude: Float = 0f,
+    val hasAudibleSample: Boolean = false,
+    val audioIssueMessage: String? = null
 )
 
 data class CameraCaptureResult(
@@ -62,7 +74,13 @@ data class CameraCaptureResult(
     val durationMs: Long,
     val fileSizeBytes: Long,
     val errorCode: String?,
-    val errorMessage: String?
+    val errorMessage: String?,
+    val finalAudioState: Int = AudioStats.AUDIO_STATE_DISABLED,
+    val peakAudioAmplitude: Float = 0f,
+    val audibleSampleRatio: Float = 0f,
+    val audioErrorCause: String? = null,
+    val audioSourceUsed: String = "unknown",
+    val wasAudioRequested: Boolean = true
 ) {
     val isSuccess: Boolean
         get() = filePath != null && errorCode == null
@@ -116,6 +134,13 @@ class ReflectionVideoCaptureController(private val context: Context) {
     private var cancelRequested: Boolean = false
     private var pendingUnbindAfterFinalize: Boolean = false
     private var micErrorDetected: Boolean = false
+    private var lastAudioState: Int = AudioStats.AUDIO_STATE_DISABLED
+    private var lastAudioErrorCause: String? = null
+    private var peakAudioAmplitude: Float = 0f
+    private var totalAudioStatusTicks: Int = 0
+    private var audibleStatusTicks: Int = 0
+    private var activeAudioSourceUsed: String = VideoAudioSourceMode.MIC.label
+    private var lastCaptureRequestedAudio: Boolean = true
     private var lastDurationMs: Long = 0L
     private var lastRecordedBytes: Long = 0L
 
@@ -137,6 +162,9 @@ class ReflectionVideoCaptureController(private val context: Context) {
     var currentQuality: VideoCaptureQuality = VideoCaptureQuality.HD_720P
         private set
 
+    var audioSourceMode: VideoAudioSourceMode = VideoAudioSourceMode.MIC
+        private set
+
     val isRecording: Boolean
         get() = synchronized(stateLock) { activeRecording != null && !isFinalizingState }
 
@@ -154,6 +182,7 @@ class ReflectionVideoCaptureController(private val context: Context) {
         previewView: PreviewView,
         lens: CameraLensOption = CameraLensOption.FRONT,
         quality: VideoCaptureQuality = VideoCaptureQuality.HD_720P,
+        audioSource: VideoAudioSourceMode = VideoAudioSourceMode.MIC,
         onCapabilitiesChanged: (CameraCapabilities) -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
@@ -222,7 +251,7 @@ class ReflectionVideoCaptureController(private val context: Context) {
 
                 val cameraInfo: CameraInfo = provider.getCameraInfo(selector)
                 val supportedCameraQualities = runCatching {
-                    QualitySelector.getSupportedQualities(cameraInfo)
+                    Recorder.getVideoCapabilities(cameraInfo).getSupportedQualities(DynamicRange.SDR)
                 }.getOrDefault(emptyList())
 
                 val supportedAppQualities = buildList {
@@ -263,10 +292,11 @@ class ReflectionVideoCaptureController(private val context: Context) {
                     .build()
                     .also { it.setSurfaceProvider(previewView.surfaceProvider) }
 
-                val recorder = Recorder.Builder()
+                val recorderBuilder = Recorder.Builder()
                     .setQualitySelector(qualitySelector)
                     .setAspectRatio(AspectRatio.RATIO_16_9)
-                    .build()
+                val resolvedAudioSourceUsed = applyAudioSourceSafely(recorderBuilder, audioSource)
+                val recorder = recorderBuilder.build()
 
                 val videoCapture = VideoCapture.withOutput(recorder).apply {
                     targetRotation = rotation
@@ -282,8 +312,14 @@ class ReflectionVideoCaptureController(private val context: Context) {
                     boundUseCases = listOf(preview, videoCapture)
                     currentLens = resolvedLens
                     currentQuality = resolvedQuality
+                    audioSourceMode = audioSource
+                    activeAudioSourceUsed = resolvedAudioSourceUsed
                     pendingUnbindAfterFinalize = false
                 }
+                Log.i(
+                    TAG,
+                    "Bound CameraX lens=$resolvedLens quality=$resolvedQuality audioSource=$resolvedAudioSourceUsed"
+                )
 
                 val updatedCaps = CameraCapabilities(
                     hasFrontCamera = hasFront,
@@ -437,9 +473,21 @@ class ReflectionVideoCaptureController(private val context: Context) {
             isPausedState = false
             cancelRequested = false
             micErrorDetected = false
+            lastAudioState = if (includeAudio) AudioStats.AUDIO_STATE_ACTIVE else AudioStats.AUDIO_STATE_DISABLED
+            lastAudioErrorCause = null
+            peakAudioAmplitude = 0f
+            totalAudioStatusTicks = 0
+            audibleStatusTicks = 0
+            lastCaptureRequestedAudio = includeAudio
             lastDurationMs = 0L
             lastRecordedBytes = 0L
         }
+
+        Log.i(
+            TAG,
+            "Starting recording file=${outputFile.name} includeAudio=$includeAudio " +
+                "audioSource=$activeAudioSourceUsed maxBytes=$maxFileSizeBytes maxDurationMs=$maxDurationMs"
+        )
 
         return try {
             var pending = capture.output.prepareRecording(appContext, outputOptions)
@@ -636,30 +684,67 @@ class ReflectionVideoCaptureController(private val context: Context) {
                 val durationMs = TimeUnit.NANOSECONDS.toMillis(stats.recordedDurationNanos).coerceAtLeast(0L)
                 val bytes = stats.numBytesRecorded.coerceAtLeast(0L)
                 val audioStats = stats.audioStats
+                val currentAudioState = audioStats.audioState
+                val audioCause = audioStats.errorCause?.message ?: audioStats.errorCause?.javaClass?.simpleName
                 val isPausedSnapshot: Boolean
                 val shouldAutoStop: Boolean
+                val peakSnapshot: Float
+                val hasAudibleSnapshot: Boolean
+                val prevAudioState: Int
+                val amplitude: Float
                 synchronized(stateLock) {
                     lastDurationMs = maxOf(lastDurationMs, durationMs)
                     lastRecordedBytes = maxOf(lastRecordedBytes, bytes)
-                    if (audioStats.audioState == AudioStats.AUDIO_STATE_ENCODER_ERROR ||
-                        audioStats.audioState == AudioStats.AUDIO_STATE_SOURCE_ERROR
-                    ) {
-                        micErrorDetected = true
+                    prevAudioState = lastAudioState
+                    lastAudioState = currentAudioState
+                    if (audioCause != null) {
+                        lastAudioErrorCause = audioCause
                     }
                     isPausedSnapshot = isPausedState
+                    amplitude = if (isPausedSnapshot) {
+                        0f
+                    } else {
+                        normalizeAudioAmplitude(audioStats.audioAmplitude, currentAudioState)
+                    }
+                    if (!isPausedSnapshot && lastCaptureRequestedAudio) {
+                        totalAudioStatusTicks += 1
+                        if (amplitude > peakAudioAmplitude) {
+                            peakAudioAmplitude = amplitude
+                        }
+                        if (amplitude >= AUDIBLE_AMPLITUDE_THRESHOLD) {
+                            audibleStatusTicks += 1
+                        }
+                    }
+                    if (isErrorAudioState(currentAudioState)) {
+                        micErrorDetected = true
+                    }
+                    peakSnapshot = peakAudioAmplitude
+                    hasAudibleSnapshot = audibleStatusTicks > 0
                     shouldAutoStop = maxDurationMs > 0L && durationMs >= maxDurationMs && !isFinalizingState
                 }
-                val amplitude = if (isPausedSnapshot) {
-                    0f
+                if (prevAudioState != currentAudioState) {
+                    Log.w(
+                        TAG,
+                        "AudioState changed $prevAudioState -> $currentAudioState " +
+                            "(${audioStateName(currentAudioState)}) cause=${audioCause ?: "none"} " +
+                            "durationMs=$durationMs peak=$peakSnapshot"
+                    )
+                }
+                val audioIssue = if (lastCaptureRequestedAudio && isErrorAudioState(currentAudioState)) {
+                    audioIssueMessageForState(currentAudioState, audioCause)
                 } else {
-                    normalizeAudioAmplitude(audioStats.audioAmplitude, audioStats.audioState)
+                    null
                 }
                 onTelemetry(
                     CameraRecordingTelemetry(
                         durationMs = durationMs,
                         recordedBytes = bytes,
                         audioAmplitude = amplitude,
-                        isPaused = isPausedSnapshot
+                        isPaused = isPausedSnapshot,
+                        audioState = currentAudioState,
+                        peakAudioAmplitude = peakSnapshot,
+                        hasAudibleSample = hasAudibleSnapshot,
+                        audioIssueMessage = audioIssue
                     )
                 )
                 if (shouldAutoStop) {
@@ -673,15 +758,39 @@ class ReflectionVideoCaptureController(private val context: Context) {
                 val hadMicError: Boolean
                 val shouldUnbind: Boolean
                 val provider: ProcessCameraProvider?
+                val peakSnapshot: Float
+                val audibleRatioSnapshot: Float
+                val audioSourceSnapshot: String
+                val requestedAudioSnapshot: Boolean
+                val capturedAudioErrorCause: String?
+                val finalAudioStats = event.recordingStats.audioStats
+                val finalAudioState = finalAudioStats.audioState
+                val finalAudioCause = finalAudioStats.errorCause?.message
+                    ?: finalAudioStats.errorCause?.javaClass?.simpleName
+                    ?: event.cause?.message
                 synchronized(stateLock) {
                     val eventDurationMs = TimeUnit.NANOSECONDS
                         .toMillis(event.recordingStats.recordedDurationNanos)
                         .coerceAtLeast(0L)
                     durationMs = maxOf(eventDurationMs, lastDurationMs)
                     wasCancelled = cancelRequested
-                    hadMicError = micErrorDetected
+                    hadMicError = micErrorDetected || isErrorAudioState(finalAudioState)
                     shouldUnbind = pendingUnbindAfterFinalize
                     provider = providerRef
+                    peakSnapshot = peakAudioAmplitude
+                    audibleRatioSnapshot = if (totalAudioStatusTicks > 0) {
+                        (audibleStatusTicks.toFloat() / totalAudioStatusTicks.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    audioSourceSnapshot = activeAudioSourceUsed
+                    requestedAudioSnapshot = lastCaptureRequestedAudio
+                    capturedAudioErrorCause = finalAudioCause ?: lastAudioErrorCause
+                        ?: if (requestedAudioSnapshot && isErrorAudioState(finalAudioState)) {
+                            audioIssueMessageForState(finalAudioState, null)
+                        } else {
+                            null
+                        }
 
                     activeRecording = null
                     uncommittedFile = null
@@ -692,14 +801,32 @@ class ReflectionVideoCaptureController(private val context: Context) {
                     pendingUnbindAfterFinalize = false
                     lastDurationMs = 0L
                     lastRecordedBytes = 0L
+                    peakAudioAmplitude = 0f
+                    totalAudioStatusTicks = 0
+                    audibleStatusTicks = 0
+                    lastAudioErrorCause = null
                 }
+
+                Log.i(
+                    TAG,
+                    "Finalize error=${event.error} cause=${event.cause?.message ?: "none"} " +
+                        "audioState=${audioStateName(finalAudioState)} audioError=${capturedAudioErrorCause ?: "none"} " +
+                        "audioSource=$audioSourceSnapshot peak=$peakSnapshot audibleRatio=$audibleRatioSnapshot " +
+                        "durationMs=$durationMs bytes=${outputFile.takeIf { it.exists() }?.length() ?: 0L}"
+                )
 
                 val result = buildFinalizeResult(
                     event = event,
                     outputFile = outputFile,
                     durationMs = durationMs,
                     wasCancelled = wasCancelled,
-                    hadMicError = hadMicError
+                    hadMicError = hadMicError,
+                    finalAudioState = finalAudioState,
+                    peakAmplitude = peakSnapshot,
+                    audibleSampleRatio = audibleRatioSnapshot,
+                    audioErrorCause = capturedAudioErrorCause,
+                    audioSourceUsed = audioSourceSnapshot,
+                    wasAudioRequested = requestedAudioSnapshot
                 )
 
                 if (shouldUnbind && provider != null) {
@@ -716,7 +843,13 @@ class ReflectionVideoCaptureController(private val context: Context) {
         outputFile: File,
         durationMs: Long,
         wasCancelled: Boolean,
-        hadMicError: Boolean
+        hadMicError: Boolean,
+        finalAudioState: Int,
+        peakAmplitude: Float,
+        audibleSampleRatio: Float,
+        audioErrorCause: String?,
+        audioSourceUsed: String,
+        wasAudioRequested: Boolean
     ): CameraCaptureResult {
         if (wasCancelled) {
             deleteQuietly(outputFile)
@@ -725,7 +858,13 @@ class ReflectionVideoCaptureController(private val context: Context) {
                 durationMs = 0L,
                 fileSizeBytes = 0L,
                 errorCode = CameraCaptureErrorCodes.CANCELLED,
-                errorMessage = null
+                errorMessage = null,
+                finalAudioState = finalAudioState,
+                peakAudioAmplitude = peakAmplitude,
+                audibleSampleRatio = audibleSampleRatio,
+                audioErrorCause = audioErrorCause,
+                audioSourceUsed = audioSourceUsed,
+                wasAudioRequested = wasAudioRequested
             )
         }
 
@@ -740,7 +879,13 @@ class ReflectionVideoCaptureController(private val context: Context) {
                     durationMs = durationMs,
                     fileSizeBytes = sizeBytes,
                     errorCode = null,
-                    errorMessage = null
+                    errorMessage = null,
+                    finalAudioState = finalAudioState,
+                    peakAudioAmplitude = peakAmplitude,
+                    audibleSampleRatio = audibleSampleRatio,
+                    audioErrorCause = audioErrorCause,
+                    audioSourceUsed = audioSourceUsed,
+                    wasAudioRequested = wasAudioRequested
                 )
             } else {
                 deleteQuietly(outputFile)
@@ -749,7 +894,13 @@ class ReflectionVideoCaptureController(private val context: Context) {
                     durationMs = 0L,
                     fileSizeBytes = 0L,
                     errorCode = CameraCaptureErrorCodes.NO_VALID_DATA,
-                    errorMessage = "No video data was captured. Please try recording again."
+                    errorMessage = "No video data was captured. Please try recording again.",
+                    finalAudioState = finalAudioState,
+                    peakAudioAmplitude = peakAmplitude,
+                    audibleSampleRatio = audibleSampleRatio,
+                    audioErrorCause = audioErrorCause,
+                    audioSourceUsed = audioSourceUsed,
+                    wasAudioRequested = wasAudioRequested
                 )
             }
         }
@@ -761,7 +912,13 @@ class ReflectionVideoCaptureController(private val context: Context) {
             durationMs = durationMs,
             fileSizeBytes = 0L,
             errorCode = code,
-            errorMessage = message
+            errorMessage = message,
+            finalAudioState = finalAudioState,
+            peakAudioAmplitude = peakAmplitude,
+            audibleSampleRatio = audibleSampleRatio,
+            audioErrorCause = audioErrorCause,
+            audioSourceUsed = audioSourceUsed,
+            wasAudioRequested = wasAudioRequested
         )
     }
 
@@ -825,12 +982,68 @@ class ReflectionVideoCaptureController(private val context: Context) {
     }
 
     companion object {
+        private const val TAG = "ReflectionCapture"
+        const val AUDIBLE_AMPLITUDE_THRESHOLD: Float = 0.004f
         const val DEFAULT_MAX_DURATION_MS: Long = 5L * 60L * 1000L
         const val DEFAULT_MAX_FILE_SIZE_BYTES: Long = 49L * 1024L * 1024L
         const val MIN_REQUIRED_STORAGE_BYTES: Long = 50L * 1024L * 1024L
         const val RECORDINGS_ROOT_DIR: String = "recordings"
 
         private val directoryLock = Any()
+
+        /**
+         * Configures CameraX Recorder's AudioSource. CameraX 1.4.2 hardcodes
+         * MediaRecorder.AudioSource.CAMCORDER (5) for public callers, which captured
+         * -80.3 dBFS noise floor on Vivo V2065 / MediaTek HAL. Defaulting to MIC (1)
+         * avoids that defect while falling back cleanly if the restricted API fails.
+         */
+        @SuppressLint("RestrictedApi")
+        private fun applyAudioSourceSafely(
+            builder: Recorder.Builder,
+            preferred: VideoAudioSourceMode
+        ): String {
+            return runCatching {
+                builder.setAudioSource(preferred.androidSource)
+                preferred.label
+            }.getOrElse { err ->
+                Log.w(TAG, "Unable to set audioSource=${preferred.label}, falling back to default: ${err.message}")
+                "DEFAULT_CAMCORDER"
+            }
+        }
+
+        fun isErrorAudioState(audioState: Int): Boolean =
+            audioState == AudioStats.AUDIO_STATE_SOURCE_SILENCED ||
+                audioState == AudioStats.AUDIO_STATE_ENCODER_ERROR ||
+                audioState == AudioStats.AUDIO_STATE_SOURCE_ERROR ||
+                audioState == AudioStats.AUDIO_STATE_MUTED ||
+                audioState == AudioStats.AUDIO_STATE_DISABLED
+
+        fun audioStateName(audioState: Int): String = when (audioState) {
+            AudioStats.AUDIO_STATE_ACTIVE -> "ACTIVE"
+            AudioStats.AUDIO_STATE_DISABLED -> "DISABLED"
+            AudioStats.AUDIO_STATE_SOURCE_SILENCED -> "SOURCE_SILENCED"
+            AudioStats.AUDIO_STATE_ENCODER_ERROR -> "ENCODER_ERROR"
+            AudioStats.AUDIO_STATE_SOURCE_ERROR -> "SOURCE_ERROR"
+            AudioStats.AUDIO_STATE_MUTED -> "MUTED"
+            else -> "UNKNOWN($audioState)"
+        }
+
+        fun audioIssueMessageForState(audioState: Int, cause: String?): String {
+            val suffix = cause?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            return when (audioState) {
+                AudioStats.AUDIO_STATE_SOURCE_SILENCED ->
+                    "Microphone input is silenced by the system or another app$suffix."
+                AudioStats.AUDIO_STATE_MUTED ->
+                    "Microphone is muted$suffix."
+                AudioStats.AUDIO_STATE_SOURCE_ERROR ->
+                    "Microphone hardware error$suffix."
+                AudioStats.AUDIO_STATE_ENCODER_ERROR ->
+                    "Audio encoder error$suffix."
+                AudioStats.AUDIO_STATE_DISABLED ->
+                    "Audio capture is disabled$suffix."
+                else -> "Microphone issue detected$suffix."
+            }
+        }
 
         fun sanitizeUserScope(rawScope: String?): String {
             val cleaned = rawScope

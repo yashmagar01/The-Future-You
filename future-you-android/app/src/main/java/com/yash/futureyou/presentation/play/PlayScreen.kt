@@ -1,5 +1,11 @@
 package com.yash.futureyou.presentation.play
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -66,6 +72,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,6 +90,7 @@ import com.yash.futureyou.data.repository.ProgressSyncStatus
 import com.yash.futureyou.data.sharedcontent.SharedContentCatalog
 import com.yash.futureyou.presentation.components.AnimatedBackground
 import com.yash.futureyou.presentation.components.AnimatedCard
+import com.yash.futureyou.presentation.components.CompanionCharacter
 import com.yash.futureyou.presentation.components.CompanionMood
 import com.yash.futureyou.presentation.components.EmptyState
 import com.yash.futureyou.presentation.components.FutureYouPrimaryButton
@@ -90,6 +98,7 @@ import com.yash.futureyou.presentation.components.StatusChip
 import com.yash.futureyou.presentation.designsystem.AppShapes
 import com.yash.futureyou.presentation.designsystem.AppSpacing
 import com.yash.futureyou.presentation.designsystem.FutureYouThemeTokens
+import com.yash.futureyou.presentation.designsystem.rememberAnimationsEnabled
 import com.yash.futureyou.presentation.designsystem.NumericTextStyles
 import com.yash.futureyou.presentation.viewmodel.PlayViewModel
 import kotlinx.coroutines.launch
@@ -103,6 +112,12 @@ fun PlayScreen(
     viewModel: PlayViewModel = hiltViewModel()
 ) {
     val palette = FutureYouThemeTokens.colors
+    // Subtle sage-green card tint to match Learn mode without washing out the Play path.
+    val playCardSurface = lerp(
+        MaterialTheme.colorScheme.surface,
+        palette.brandPrimarySoft,
+        if (palette.isDark) 0.28f else 0.36f
+    )
     val progressMap by viewModel.progressMap.collectAsStateWithLifecycle()
     val userState by viewModel.userState.collectAsStateWithLifecycle()
     val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
@@ -237,6 +252,33 @@ fun PlayScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.mutedText
                         )
+                        AnimatedCard(containerColor = playCardSurface) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                            ) {
+                                CompanionCharacter(
+                                    mood = CompanionMood.WELCOMING,
+                                    size = 72.dp,
+                                    contentDescription = "Saarthi, your Future You guide"
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Saarthi · your guide",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Tap Play on any level and I'll read the mission aloud while we practice together.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.mutedText
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -337,7 +379,7 @@ fun PlayScreen(
                         PlayScoring.ServerSummaryStatus.ERROR -> "Sync error"
                         PlayScoring.ServerSummaryStatus.IDLE -> if (sessionState.isSignedIn) "Checking..." else "Sign in to view"
                     }
-                    AnimatedCard {
+                    AnimatedCard(containerColor = playCardSurface) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -411,7 +453,7 @@ fun PlayScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainer, AppShapes.OptionRow)
+                            .background(playCardSurface, AppShapes.OptionRow)
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -496,8 +538,8 @@ fun PlayScreen(
                                         singleLine = true,
                                         shape = AppShapes.Pill,
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                            focusedContainerColor = playCardSurface,
+                                            unfocusedContainerColor = playCardSurface,
                                             focusedBorderColor = MaterialTheme.colorScheme.primary,
                                             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                                             cursorColor = MaterialTheme.colorScheme.primary
@@ -580,24 +622,28 @@ fun PlayScreen(
                             }
                         }
 
-                        // Winding 18-level progression path (filtered cleanly without losing order or lock state)
-                        itemsIndexed(filteredLevels, key = { _, lvl -> lvl.id }) { index, level ->
-                            val levelProgress = viewModel.statusFor(level, progressMap)
-                            val prevCompleted = index > 0 && viewModel.statusFor(filteredLevels[index - 1], progressMap).status == LevelStatus.COMPLETED
-                            PlayPathRow(
-                                index = index,
-                                total = filteredLevels.size,
-                                level = level,
-                                progress = levelProgress,
-                                connectAboveCompleted = prevCompleted,
-                                connectBelowCompleted = levelProgress.status == LevelStatus.COMPLETED,
-                                onClick = { handleLevelClick(level, levelProgress) }
-                            )
+                        // Winding 18-level progression path: one continuous rail with no gaps between rows.
+                        item(key = "play_path") {
+                            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                                filteredLevels.forEachIndexed { index, level ->
+                                    val levelProgress = viewModel.statusFor(level, progressMap)
+                                    val prevCompleted = index > 0 && viewModel.statusFor(filteredLevels[index - 1], progressMap).status == LevelStatus.COMPLETED
+                                    PlayPathRow(
+                                        index = index,
+                                        total = filteredLevels.size,
+                                        level = level,
+                                        progress = levelProgress,
+                                        connectAboveCompleted = prevCompleted,
+                                        connectBelowCompleted = levelProgress.status == LevelStatus.COMPLETED,
+                                        onClick = { handleLevelClick(level, levelProgress) }
+                                    )
+                                }
+                            }
                         }
 
                         // Community Leaderboard (real backend only)
                         item(key = "leaderboard") {
-                            AnimatedCard(shape = AppShapes.CardHero) {
+                            AnimatedCard(shape = AppShapes.CardHero, containerColor = playCardSurface) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -776,7 +822,12 @@ private fun PlayStatCard(
     modifier: Modifier = Modifier
 ) {
     val palette = FutureYouThemeTokens.colors
-    AnimatedCard(modifier = modifier) {
+    val cardSurface = lerp(
+        MaterialTheme.colorScheme.surface,
+        palette.brandPrimarySoft,
+        if (palette.isDark) 0.28f else 0.36f
+    )
+    AnimatedCard(modifier = modifier, containerColor = cardSurface) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -822,6 +873,26 @@ private fun PlayPathRow(
     val isCurrent = progress.status == LevelStatus.AVAILABLE
     val currentLeft = index % 2 == 0
     val neighborLeft = !currentLeft
+    val animationsEnabled = rememberAnimationsEnabled()
+    val flowPhase by if (animationsEnabled) {
+        val flowTransition = rememberInfiniteTransition(label = "play_path_flow")
+        flowTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 32f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "play_path_flow_phase"
+        )
+    } else {
+        remember { mutableStateOf(0f) }
+    }
+    val cardSurface = lerp(
+        MaterialTheme.colorScheme.surface,
+        palette.brandPrimarySoft,
+        if (palette.isDark) 0.28f else 0.36f
+    )
 
     Row(
         modifier = Modifier
@@ -842,37 +913,55 @@ private fun PlayPathRow(
                 val neighborX = if (neighborLeft) leftX else rightX
                 val cy = size.height / 2f
                 val activeColor = palette.brandPrimary
-                val pendingColor = if (palette.isDark) Color(0xFF475569) else Color(0xFF9DBDD0)
-                val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 10f), 0f)
+                val pendingColor = if (palette.isDark) Color(0xFF3E6358) else Color(0xFFA8CFC0)
+                val flowColor = if (palette.isDark) Color(0xFF8BE4CB) else Color(0xFFDFF7EE)
 
-                if (index > 0) {
-                    val topPath = Path().apply {
-                        moveTo(neighborX, -14f)
-                        cubicTo(neighborX, cy * 0.45f, cx, cy * 0.55f, cx, cy)
-                    }
+                val drawFlowingSegment = { path: Path, highlighted: Boolean, flowing: Boolean ->
+                    // Solid continuous rail (no gaps) so levels read as one connected path.
                     drawPath(
-                        path = topPath,
-                        color = if (connectAboveCompleted) activeColor else pendingColor,
-                        style = Stroke(
-                            width = 5f,
-                            cap = StrokeCap.Round,
-                            pathEffect = if (connectAboveCompleted) null else dash
+                        path = path,
+                        color = pendingColor.copy(alpha = 0.85f),
+                        style = Stroke(width = 6f, cap = StrokeCap.Round)
+                    )
+                    if (highlighted) {
+                        drawPath(
+                            path = path,
+                            color = activeColor,
+                            style = Stroke(width = 6f, cap = StrokeCap.Round)
                         )
+                    }
+                    if (highlighted || flowing) {
+                        drawPath(
+                            path = path,
+                            color = flowColor.copy(alpha = 0.95f),
+                            style = Stroke(width = 2.4f, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+
+                val overlap = 28.dp.toPx()
+                if (index > 0) {
+                    // Smooth S-curve entering this node from the previous node's side.
+                    val topPath = Path().apply {
+                        moveTo(neighborX, -overlap)
+                        cubicTo(neighborX, cy * 0.35f, cx, cy * 0.65f, cx, cy)
+                    }
+                    drawFlowingSegment(
+                        topPath,
+                        connectAboveCompleted,
+                        isCurrent || isCompleted
                     )
                 }
                 if (index < total - 1) {
+                    // Smooth S-curve leaving this node toward the next node's side.
                     val bottomPath = Path().apply {
                         moveTo(cx, cy)
-                        cubicTo(cx, cy + (size.height - cy) * 0.45f, neighborX, size.height * 0.78f, neighborX, size.height + 14f)
+                        cubicTo(cx, cy + (size.height - cy) * 0.35f, neighborX, cy + (size.height - cy) * 0.65f, neighborX, size.height + overlap)
                     }
-                    drawPath(
-                        path = bottomPath,
-                        color = if (connectBelowCompleted) activeColor else pendingColor,
-                        style = Stroke(
-                            width = 5f,
-                            cap = StrokeCap.Round,
-                            pathEffect = if (connectBelowCompleted) null else dash
-                        )
+                    drawFlowingSegment(
+                        bottomPath,
+                        connectBelowCompleted,
+                        isCurrent || isCompleted
                     )
                 }
 
@@ -905,6 +994,7 @@ private fun PlayPathRow(
         // Level card
         AnimatedCard(
             onClick = onClick,
+            containerColor = cardSurface,
             borderColor = when {
                 isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                 isCompleted -> palette.success.copy(alpha = 0.30f)
@@ -1000,7 +1090,13 @@ private fun RankCard(
 ) {
     val palette = FutureYouThemeTokens.colors
     val unlocked = currentXp >= rank.minXp
+    val cardSurface = lerp(
+        MaterialTheme.colorScheme.surface,
+        palette.brandPrimarySoft,
+        if (palette.isDark) 0.28f else 0.36f
+    )
     AnimatedCard(
+        containerColor = cardSurface,
         borderColor = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         modifier = Modifier.alpha(if (unlocked) 1f else 0.7f)
     ) {
@@ -1064,7 +1160,13 @@ private fun BadgeCard(
     unlockedAt: String?
 ) {
     val palette = FutureYouThemeTokens.colors
+    val cardSurface = lerp(
+        MaterialTheme.colorScheme.surface,
+        palette.brandPrimarySoft,
+        if (palette.isDark) 0.28f else 0.36f
+    )
     AnimatedCard(
+        containerColor = cardSurface,
         borderColor = if (earned) palette.warning.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
         modifier = Modifier.alpha(if (earned) 1f else 0.68f)
     ) {

@@ -37,12 +37,12 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -182,14 +182,18 @@ private class ScriptableAuthSessionProvider(
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecordingUploadAndSyncTest {
 
-    @Before
-    fun setUpMainDispatcher() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-    }
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMainDispatcher() {
+            Dispatchers.setMain(UnconfinedTestDispatcher())
+        }
 
-    @After
-    fun tearDownMainDispatcher() {
-        Dispatchers.resetMain()
+        @JvmStatic
+        @AfterClass
+        fun tearDownMainDispatcher() {
+            Dispatchers.resetMain()
+        }
     }
 
     private fun buildTestApi(handler: (okhttp3.Request) -> Response): FutureYouApiService {

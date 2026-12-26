@@ -251,7 +251,7 @@ class TestMainOrchestratorV3(unittest.TestCase):
                 mock_extract.assert_not_called()
                 mock_coh.assert_called_once_with("First point. Second point.", prompt="Explain your goal.")
                 self.assertTrue(os.path.exists(fake_wav))
-                self.assertEqual(res["schema_version"], "3.0")
+                self.assertEqual(res["schema_version"], "4.0")
                 self.assertFalse(res["fusion"]["available_modalities"]["text"])
                 self.assertIsNotNone(res["fusion"]["multimodal_consistency"])
 

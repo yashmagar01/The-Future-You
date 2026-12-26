@@ -3,6 +3,8 @@ package com.yash.futureyou.data.local.entity
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.yash.futureyou.domain.model.AudioSignalStatus
+import com.yash.futureyou.domain.model.ImportSource
 import com.yash.futureyou.domain.model.MediaValidationState
 import com.yash.futureyou.domain.model.ProcessingState
 import com.yash.futureyou.domain.model.PublicExportState
@@ -67,5 +69,16 @@ data class Recording(
     val videoHeight: Int? = null,
     val hasAudioTrack: Boolean = true,
     val hasVideoTrack: Boolean = false,
-    val lastSyncAt: Long? = null
+    val lastSyncAt: Long? = null,
+    val importSource: String = ImportSource.CAPTURED.name,
+    val sourceUri: String? = null,
+    val videoCodec: String? = null,
+    val audioCodec: String? = null,
+    val frameRate: Float? = null,
+    val audioSampleRateHz: Int? = null,
+    val audioChannelCount: Int? = null,
+    val audioPeakDbfs: Float? = null,
+    val audioRmsDbfs: Float? = null,
+    val audioSignalStatus: String = AudioSignalStatus.UNKNOWN.name,
+    val mediaVerifiedAt: Long? = null
 )

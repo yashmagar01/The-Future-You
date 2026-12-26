@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.view.Surface
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.AlertDialog
@@ -118,6 +120,8 @@ import com.yash.futureyou.data.media.CameraCaptureErrorCodes
 import com.yash.futureyou.data.media.CameraLensOption
 import com.yash.futureyou.data.media.ReflectionCameraPreview
 import com.yash.futureyou.data.media.VideoCaptureQuality
+import com.yash.futureyou.domain.model.AudioSignalStatus
+import com.yash.futureyou.domain.model.ImportSource
 import com.yash.futureyou.presentation.components.AnimatedCard
 import com.yash.futureyou.presentation.components.CompanionCharacter
 import com.yash.futureyou.presentation.components.CompanionMood
@@ -212,6 +216,14 @@ fun RecordingScreen(
     ) {
         requestedPermissionsOnce = true
         refreshPermissions(true)
+    }
+
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importVideoFromUri(uri)
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -514,6 +526,11 @@ fun RecordingScreen(
                 },
                 onSwitchToAudio = {
                     viewModel.setCaptureMode(CaptureMode.AUDIO_FALLBACK)
+                },
+                onImportVideo = {
+                    videoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                    )
                 }
             )
         }
@@ -1059,6 +1076,15 @@ private fun LiveRecordingStatusStrip(
                 }
             }
 
+            if (!uiState.audioIssueMessage.isNullOrBlank()) {
+                Text(
+                    text = uiState.audioIssueMessage,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = if (darkOverlay) Color(0xFFFFB4AB) else palette.destructive,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+
             if (!uiState.limitReachedNote.isNullOrBlank()) {
                 Text(
                     text = uiState.limitReachedNote,
@@ -1112,10 +1138,14 @@ private fun MicEqualizerBar(
             val barW = 3.5.dp.toPx()
             val gap = (size.width - count * barW) / (count - 1).coerceAtLeast(1)
             samples.forEachIndexed { idx, raw ->
-                val level = if (isRecording) raw.coerceIn(0.14f, 1f) else 0.16f
-                val barH = (size.height * level).coerceAtLeast(3.dp.toPx())
+                val level = if (isRecording) raw.coerceIn(0f, 1f) else 0f
+                val barH = if (level <= 0.01f) {
+                    2.dp.toPx()
+                } else {
+                    (size.height * level).coerceAtLeast(3.dp.toPx())
+                }
                 drawRoundRect(
-                    color = activeColor,
+                    color = if (level <= 0.01f) activeColor.copy(alpha = 0.35f) else activeColor,
                     topLeft = Offset(idx * (barW + gap), (size.height - barH) / 2f),
                     size = Size(barW, barH),
                     cornerRadius = CornerRadius(barW, barW)
@@ -1567,19 +1597,59 @@ private fun PreviewReviewStage(
                     contentColor = MaterialTheme.colorScheme.onSurface
                 )
             }
+            val audioStatus = validation?.audioSignalStatus ?: AudioSignalStatus.UNKNOWN
+            val audioBadgeColor = when (audioStatus) {
+                AudioSignalStatus.USABLE_AUDIO -> palette.successContainer
+                AudioSignalStatus.SILENT_OR_NOISE_FLOOR,
+                AudioSignalStatus.NO_AUDIO_TRACK,
+                AudioSignalStatus.CAPTURE_ERROR -> palette.warningContainer
+                else -> MaterialTheme.colorScheme.surfaceContainer
+            }
+            val audioBadgeContent = when (audioStatus) {
+                AudioSignalStatus.USABLE_AUDIO -> palette.onSuccessContainer
+                AudioSignalStatus.SILENT_OR_NOISE_FLOOR,
+                AudioSignalStatus.NO_AUDIO_TRACK,
+                AudioSignalStatus.CAPTURE_ERROR -> palette.onWarningContainer
+                else -> palette.mutedText
+            }
             StatusChip(
                 label = when {
+                    audioStatus == AudioSignalStatus.SILENT_OR_NOISE_FLOOR -> "Silent / no speech"
+                    audioStatus == AudioSignalStatus.LOW_LEVEL -> "Quiet audio"
+                    audioStatus == AudioSignalStatus.NO_AUDIO_TRACK -> "No audio track"
                     isVideo && validation?.hasAudioTrack == true -> "Video + Audio"
                     isVideo -> "Video track"
                     else -> "Audio track"
                 },
-                containerColor = palette.successContainer,
-                contentColor = palette.onSuccessContainer,
-                dotColor = palette.success
+                containerColor = audioBadgeColor,
+                contentColor = audioBadgeContent,
+                dotColor = if (audioStatus == AudioSignalStatus.USABLE_AUDIO) palette.success else palette.warning
             )
+            if (uiState.importSource == ImportSource.IMPORTED_PICKER) {
+                StatusChip(
+                    label = "Imported",
+                    containerColor = palette.brandPrimarySoft,
+                    contentColor = MaterialTheme.colorScheme.primary
+                )
+            }
         }
 
-        if (isVideo) {
+        if (!uiState.audioIssueMessage.isNullOrBlank()) {
+            Surface(
+                shape = AppShapes.OptionRow,
+                color = palette.warningContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = uiState.audioIssueMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.onWarningContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        if (isVideo && uiState.importSource == ImportSource.CAPTURED) {
             Text(
                 text = "A copy will also be saved to Movies/future-you/",
                 style = MaterialTheme.typography.bodySmall,
@@ -1697,7 +1767,8 @@ private fun RecordingControlsBar(
     onRetake: () -> Unit,
     onDiscard: () -> Unit,
     onSave: () -> Unit,
-    onSwitchToAudio: () -> Unit
+    onSwitchToAudio: () -> Unit,
+    onImportVideo: () -> Unit
 ) {
     val palette = FutureYouThemeTokens.colors
     val readyPermissionsGranted = if (uiState.captureMode == CaptureMode.VIDEO) {
@@ -1721,7 +1792,12 @@ private fun RecordingControlsBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        Spacer(modifier = Modifier.size(AppSpacing.minTouchTarget))
+                        FutureYouIconButton(
+                            icon = Icons.Rounded.UploadFile,
+                            contentDescription = "Upload existing video from gallery",
+                            onClick = onImportVideo,
+                            size = AppSpacing.minTouchTarget
+                        )
 
                         // Big tactile circular Record trigger
                         Surface(
@@ -1767,6 +1843,12 @@ private fun RecordingControlsBar(
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.mutedText,
                         textAlign = TextAlign.Center
+                    )
+                } else {
+                    FutureYouSecondaryButton(
+                        text = "Upload existing video",
+                        leadingIcon = Icons.Rounded.UploadFile,
+                        onClick = onImportVideo
                     )
                 }
             }

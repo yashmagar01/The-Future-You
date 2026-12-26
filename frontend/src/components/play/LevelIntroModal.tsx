@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Play } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Play, Volume2, VolumeX } from 'lucide-react';
 import {
   getGameCameraLabel,
   getGameKindLabel,
@@ -10,7 +9,6 @@ import {
   type PlayLevel,
 } from '@/data/playLevels';
 import { MascotBot } from '@/components/companion/MascotBot';
-import { isVoiceSupported, onGuideSpeaking, speakGuideText, stopGuideVoice } from '@/lib/guideVoice';
 
 interface LevelIntroModalProps {
   level: PlayLevel | null;
@@ -20,25 +18,8 @@ interface LevelIntroModalProps {
 }
 
 export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroModalProps) {
-  const [isBotSpeaking, setIsBotSpeaking] = useState(false);
-  const [replayToken, setReplayToken] = useState(0);
-  const guideSpeech = level?.task
-    ? `${level.game.label}. ${level.task.instruction} ${level.game.summary ?? ''}`.trim()
-    : '';
-
-  useEffect(() => onGuideSpeaking(setIsBotSpeaking), []);
-
-  useEffect(() => {
-    if (!open || !guideSpeech || !isVoiceSupported()) {
-      stopGuideVoice();
-      return;
-    }
-    void speakGuideText(guideSpeech);
-    return () => stopGuideVoice();
-  }, [open, level?.id, replayToken, guideSpeech]);
-
   return (
-    <Dialog open={open && !!level} onOpenChange={(o) => { if (!o) { stopGuideVoice(); onClose(); } }}>
+    <Dialog open={open && !!level} onOpenChange={(o) => { if (!o) { onClose(); } }}>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         {level && (
           <>
@@ -55,7 +36,7 @@ export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroMod
                 <div className="rounded-2xl bg-emerald-500/5 border border-emerald-500/30 p-4">
                   <div className="flex flex-col items-center gap-2">
                     <div className="flex items-end gap-2">
-                      <MascotBot size={72} state={isBotSpeaking ? 'happy' : 'hello'} />
+                      <MascotBot size={72} state="hello" />
                       <div className="mb-3 max-w-[190px] rounded-2xl rounded-bl-sm bg-white border border-emerald-500/30 px-3 py-2 text-left shadow-sm">
                         <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-600">Saarthi</p>
                         <p className="text-xs text-foreground/80 leading-snug">{level.game.summary}</p>
@@ -71,21 +52,6 @@ export function LevelIntroModal({ level, open, onClose, onStart }: LevelIntroMod
                       <Badge variant="outline">~{formatTaskDuration(level.game.speakSeconds)} voice</Badge>
                     )}
                   </div>
-                  <div className="flex items-center justify-center gap-2 mt-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setReplayToken((n) => n + 1)}
-                      className="text-xs"
-                    >
-                      {isBotSpeaking ? <Volume2 className="h-3.5 w-3.5 mr-1.5" /> : <VolumeX className="h-3.5 w-3.5 mr-1.5" />}
-                      {isBotSpeaking ? 'Saarthi is speaking...' : 'Hear Saarthi again'}
-                    </Button>
-                  </div>
-                  <p className="text-center text-[11px] text-muted-foreground mt-1">
-                    {isBotSpeaking ? 'Saarthi is speaking...' : 'Tap Start to play the mini-game.'}
-                  </p>
                 </div>
               )}
 

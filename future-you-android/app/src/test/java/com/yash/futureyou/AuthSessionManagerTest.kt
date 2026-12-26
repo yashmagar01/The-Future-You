@@ -29,12 +29,12 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -96,14 +96,18 @@ private class StubSupabaseAuthApi : SupabaseAuthApi {
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthSessionManagerTest {
 
-    @Before
-    fun setUpMainDispatcher() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-    }
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUpMainDispatcher() {
+            Dispatchers.setMain(UnconfinedTestDispatcher())
+        }
 
-    @After
-    fun tearDownMainDispatcher() {
-        Dispatchers.resetMain()
+        @JvmStatic
+        @AfterClass
+        fun tearDownMainDispatcher() {
+            Dispatchers.resetMain()
+        }
     }
 
     @get:Rule

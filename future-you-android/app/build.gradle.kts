@@ -132,6 +132,14 @@ android {
             resources.srcDir("src/main/assets")
         }
     }
+
+    testOptions {
+        unitTests {
+            // Avoid "Method getMainLooper in android.os.Looper not mocked" when
+            // kotlinx-coroutines initializes Dispatchers.Main in JVM unit tests.
+            isReturnDefaultValues = true
+        }
+    }
 }
 
 dependencies {

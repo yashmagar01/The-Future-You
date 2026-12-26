@@ -46,11 +46,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -192,17 +192,21 @@ private class EmptySupabaseProgressApi : SupabaseProgressApi {
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayScoreSyncTest {
 
-    private lateinit var mainTestDispatcher: kotlinx.coroutines.test.TestDispatcher
+    companion object {
+        private lateinit var mainTestDispatcher: kotlinx.coroutines.test.TestDispatcher
 
-    @Before
-    fun setUpMainDispatcher() {
-        mainTestDispatcher = UnconfinedTestDispatcher()
-        Dispatchers.setMain(mainTestDispatcher)
-    }
+        @JvmStatic
+        @BeforeClass
+        fun setUpMainDispatcher() {
+            mainTestDispatcher = UnconfinedTestDispatcher()
+            Dispatchers.setMain(mainTestDispatcher)
+        }
 
-    @After
-    fun tearDownMainDispatcher() {
-        Dispatchers.resetMain()
+        @JvmStatic
+        @AfterClass
+        fun tearDownMainDispatcher() {
+            Dispatchers.resetMain()
+        }
     }
 
     private fun buildTestApi(handler: (okhttp3.Request) -> Response): FutureYouApiService {

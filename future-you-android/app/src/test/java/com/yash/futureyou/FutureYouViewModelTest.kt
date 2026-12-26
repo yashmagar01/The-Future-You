@@ -27,12 +27,12 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -100,16 +100,18 @@ private class FakeAuthSessionProvider : AuthSessionProvider {
 @OptIn(ExperimentalCoroutinesApi::class)
 class FutureYouViewModelTest {
 
-    private val testDispatcher = StandardTestDispatcher()
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setUp() {
+            Dispatchers.setMain(StandardTestDispatcher())
+        }
 
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(testDispatcher)
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
+        @JvmStatic
+        @AfterClass
+        fun tearDown() {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

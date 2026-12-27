@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F9FDFB"/><stop offset="0.55" stop-color="#E6F5EE"/><stop offset="1" stop-color="#D5EFE4"/></linearGradient>
+ <radialGradient id="halo"><stop offset="0" stop-color="#6CE0C5" stop-opacity="0.42"/><stop offset="0.55" stop-color="#0F7A62" stop-opacity="0.10"/><stop offset="1" stop-color="#0F7A62" stop-opacity="0"/></radialGradient>
+ <linearGradient id="btn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0F7A62"/><stop offset="1" stop-color="#0A5C4A"/></linearGradient>
+</defs>
+<rect width="390" height="844" fill="url(#bg)"/>
+<circle cx="195" cy="260" r="245" fill="url(#halo)"/>
+<circle cx="36" cy="140" r="8" fill="#6CE0C5" opacity="0.28"/>
+<circle cx="352" cy="330" r="12" fill="#6CE0C5" opacity="0.22"/>
+<circle cx="60" cy="640" r="6" fill="#0F7A62" opacity="0.14"/>
+<g transform="translate(100.0,195.0) scale(0.9500)">
+<circle cx="100" cy="108" r="92" fill="#0F7A62" opacity="0.07"/><circle cx="100" cy="108" r="82" fill="#6CE0C5" opacity="0.14"/>
+<circle cx="100" cy="108" r="88" fill="none" stroke="#0F7A62" stroke-opacity="0.24" stroke-width="2"/>
+<rect x="19" y="92" width="15" height="32" rx="7.5" fill="#0A5C4A"/><rect x="166" y="92" width="15" height="32" rx="7.5" fill="#0A5C4A"/>
+<line x1="100" y1="50" x2="100" y2="34" stroke="#0A5C4A" stroke-width="6.4" stroke-linecap="round"/>
+<circle cx="100" cy="28" r="9.6" fill="#B8670A"/><circle cx="97.6" cy="25.6" r="3.4" fill="#FFFFFF" opacity="0.72"/>
+<path d="M42 138 Q22 150 28 164" fill="none" stroke="#0A5C4A" stroke-width="10" stroke-linecap="round"/><circle cx="27" cy="166" r="9" fill="#149479"/>
+<path d="M158 138 Q178 150 172 164" fill="none" stroke="#0A5C4A" stroke-width="10" stroke-linecap="round"/><circle cx="173" cy="166" r="9" fill="#149479"/>
+<rect x="30" y="44" width="140" height="124" rx="60" ry="56" fill="#149479"/><rect x="30" y="104" width="140" height="64" rx="44" fill="#0A5C4A" opacity="0.48"/>
+<rect x="52" y="49" width="96" height="16" rx="40" ry="24" fill="#6CE0C5" opacity="0.34"/>
+<rect x="44" y="68" width="112" height="72" rx="44" ry="36" fill="#F7FCFA"/>
+<ellipse cx="63.5" cy="116" rx="9.5" ry="4.8" fill="#F28B9C" opacity="0.42"/><ellipse cx="136.5" cy="116" rx="9.5" ry="4.8" fill="#F28B9C" opacity="0.42"/>
+<path d="M68 100 Q78 86 88 100" fill="none" stroke="#15201E" stroke-width="5.2" stroke-linecap="round"/><path d="M112 100 Q122 86 132 100" fill="none" stroke="#15201E" stroke-width="5.2" stroke-linecap="round"/><path d="M85 116 Q100 134 115 116" fill="none" stroke="#15201E" stroke-width="4.8" stroke-linecap="round"/>
+</g><text x="195" y="430" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="32" font-weight="800" fill="#15201D" text-anchor="middle">You&#x27;re all set.</text><text x="195" y="464" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="500" fill="#4C5B56" text-anchor="start">Your space is ready. Echo will meet you on</text><text x="195" y="485" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="500" fill="#4C5B56" text-anchor="start">the dashboard for your first 2-minute</text><text x="195" y="506" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="500" fill="#4C5B56" text-anchor="start">practice.</text><rect x="52" y="520" width="286" height="120" rx="22" fill="#FDFEFE" stroke="#D6EFE7" stroke-width="1.2" /><text x="74" y="554" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="12" font-weight="800" fill="#0F7A62" text-anchor="start">Today&#x27;s first step</text><text x="74" y="582" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="#15201D" text-anchor="start">A 2-minute warm-up on Daily story</text><text x="74" y="606" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="12" font-weight="500" fill="#4C5B56" text-anchor="start">Voice: Warm &amp; friendly · English</text><rect x="34" y="676" width="322" height="58" rx="29" fill="url(#btn)" stroke="none" stroke-width="1" /><text x="195" y="712" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="16" font-weight="800" fill="#FFFFFF" text-anchor="middle">Go to dashboard</text>
+</svg>

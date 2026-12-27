@@ -54,6 +54,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.yash.futureyou.data.permissions.AppPermissionId
+import com.yash.futureyou.data.permissions.PermissionRegistry
 import com.yash.futureyou.data.preferences.AppPreferences
 import com.yash.futureyou.presentation.analysis.AnalysisScreen
 import com.yash.futureyou.presentation.auth.AuthScreen
@@ -218,12 +220,38 @@ class MainActivity : ComponentActivity() {
                         var pendingPlayLevelId by remember { mutableStateOf<String?>(null) }
                         val pendingDeepLinkId by pendingDeepLinkRecordingId.collectAsStateWithLifecycle()
 
+                        val permissionOnboardingVersion by appPreferences.permissionOnboardingVersion.collectAsStateWithLifecycle(initialValue = PermissionRegistry.CURRENT_PERMISSION_ONBOARDING_VERSION)
+                        val needsPermOnboarding = remember(resolvedOnboarding, permissionOnboardingVersion) {
+                            if (!resolvedOnboarding) {
+                                false
+                            } else {
+                                val snapshot = PermissionRegistry.buildSnapshot(
+                                    sdkInt = android.os.Build.VERSION.SDK_INT,
+                                    grantedMap = AppPermissionId.entries.associateWith {
+                                        PermissionRegistry.isGranted(this@MainActivity, it)
+                                    }
+                                )
+                                PermissionRegistry.needsOnboarding(
+                                    snapshot = snapshot,
+                                    completedVersion = permissionOnboardingVersion
+                                )
+                            }
+                        }
+
                         LaunchedEffect(pendingDeepLinkId, navBackStackEntry != null) {
                             val id = pendingDeepLinkId ?: return@LaunchedEffect
                             if (navBackStackEntry == null) return@LaunchedEffect
                             pendingDeepLinkRecordingId.value = null
                             navController.navigate(Routes.analysis(id)) {
                                 launchSingleTop = true
+                            }
+                        }
+
+                        LaunchedEffect(needsPermOnboarding, currentRoute) {
+                            if (needsPermOnboarding && currentRoute == Routes.HOME && pendingDeepLinkId == null) {
+                                navController.navigate(Routes.PERMISSION_ONBOARDING) {
+                                    launchSingleTop = true
+                                }
                             }
                         }
 

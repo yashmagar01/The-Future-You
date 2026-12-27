@@ -204,7 +204,7 @@ fun PermissionOnboardingScreen(
                     AnimatedCard {
                         Column(
                             modifier = Modifier.padding(AppSpacing.cardPadding),
-                            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                         ) {
                             Text(
                                 text = "Turned off in Android Settings",
@@ -215,11 +215,6 @@ fun PermissionOnboardingScreen(
                                 text = "You can re-enable declined permissions anytime in App info → Permissions. We'll refresh automatically when you come back.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.mutedText
-                            )
-                            FutureYouSecondaryButton(
-                                text = "Open Android Settings",
-                                leadingIcon = Icons.Rounded.Settings,
-                                onClick = { context.startActivity(viewModel.permissionManager.openAppSettingsIntent()) }
                             )
                         }
                     }
@@ -247,7 +242,7 @@ fun PermissionOnboardingScreen(
                         }
                         if (snapshot.hasPermanentDenial) {
                             FutureYouSecondaryButton(
-                                text = "Open Settings",
+                                text = "Open Android Settings",
                                 leadingIcon = Icons.Rounded.Settings,
                                 onClick = {
                                     context.startActivity(viewModel.permissionManager.openAppSettingsIntent())

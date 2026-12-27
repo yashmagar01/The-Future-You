@@ -1334,13 +1334,7 @@ class RecordingViewModel private constructor(
                     if (mime.isNotBlank() && !mime.startsWith("video/")) {
                         throw IllegalArgumentException("Please select a video file (MP4 recommended).")
                     }
-                    val scopeDirName = cachedUserScope.ifBlank { Recording.LOCAL_SCOPE }
-                        .replace(Regex("[^a-zA-Z0-9_-]"), "_")
-                    val dir = File(
-                        File(ctx.filesDir, ReflectionVideoCaptureController.RECORDINGS_ROOT_DIR),
-                        scopeDirName
-                    )
-                    if (!dir.exists()) dir.mkdirs()
+                    val dir = ReflectionVideoCaptureController.recordingsDirectory(ctx, cachedUserScope)
                     val destFile = File(dir, "import_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.mp4")
                     val input = ctx.contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("Could not open the selected video.")

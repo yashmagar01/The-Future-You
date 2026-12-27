@@ -57,6 +57,9 @@ node_modules
 # Runtime data (real member scores must never be committed)
 backend/local-processor/data/
 
+# Private human-labelled AI benchmark recordings (never commit user media)
+backend/benchmarks/private/
+
 # Python Virtual Environment
 venv/
 backend/local-processor/venv/

@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thefutureyou.app/schemas/benchmark-example.schema.json",
+  "title": "Future You Reflections Benchmark Example",
+  "type": "object",
+  "required": [
+    "id",
+    "prompt",
+    "category",
+    "environment",
+    "annotations",
+    "ratings"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "video_path": { "type": ["string", "null"], "description": "Relative path under backend/benchmarks/private/ (never committed)." },
+    "audio_path": { "type": ["string", "null"], "description": "Optional separate audio reference under backend/benchmarks/private/." },
+    "prompt": { "type": "string" },
+    "category": { "type": "string" },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "device_model": { "type": "string" },
+        "os_version": { "type": "string" },
+        "mic_source": { "type": "string" },
+        "lighting": { "type": "string", "enum": ["good", "low_light", "overexposed", "mixed", "unknown"] },
+        "background_noise": { "type": "string", "enum": ["quiet", "moderate", "noisy", "silent_bug", "unknown"] },
+        "framing": { "type": "string", "enum": ["centered", "off_center", "cropped", "occluded", "unknown"] }
+      }
+    },
+    "annotations": {
+      "type": "object",
+      "properties": {
+        "expect_audio_usable": { "type": "boolean" },
+        "transcript": { "type": "string" },
+        "word_timestamps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["word", "start", "end"],
+            "properties": {
+              "word": { "type": "string" },
+              "start": { "type": "number", "minimum": 0 },
+              "end": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        "fillers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["token", "time_sec"],
+            "properties": {
+              "token": { "type": "string" },
+              "time_sec": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        "stutters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["token", "time_sec"],
+            "properties": {
+              "token": { "type": "string" },
+              "time_sec": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        "pauses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["start", "end"],
+            "properties": {
+              "start": { "type": "number", "minimum": 0 },
+              "end": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        "pitch_mean_hz": { "type": ["number", "null"] },
+        "hnr_db": { "type": ["number", "null"] },
+        "wpm": { "type": ["number", "null"] },
+        "frame_labels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["timestamp_sec", "face_visible", "body_visible"],
+            "properties": {
+              "timestamp_sec": { "type": "number", "minimum": 0 },
+              "face_visible": { "type": "boolean" },
+              "body_visible": { "type": "boolean" },
+              "posture_rating": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+              "landmarks_norm": {
+                "type": ["object", "null"],
+                "description": "Optional normalized (x,y) coordinates for shoulder/nose reference."
+              }
+            }
+          }
+        }
+      }
+    },
+    "ratings": {
+      "type": "array",
+      "description": "Independent human evaluator ratings using RUBRIC.md. Empty if clip is a technical/silent regression clip.",
+      "items": {
+        "type": "object",
+        "required": ["rater_id", "overall"],
+        "properties": {
+          "rater_id": { "type": "string" },
+          "overall": { "type": "number", "minimum": 0, "maximum": 100 },
+          "clarity": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "pacing": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "visual_presence": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "tone": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+        }
+      }
+    }
+  }
+}

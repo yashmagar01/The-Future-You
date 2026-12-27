@@ -45,11 +45,12 @@ class RoomMigrationUnitTest {
     }
 
     @Test
-    fun v1ThroughV5MigratesInRealSqlitePreservingRowsPromotingLegacyAndCreatingIndices() {
+    fun v1ThroughV6MigratesInRealSqlitePreservingRowsPromotingLegacyAndCreatingIndices() {
         val m12Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_1_2.migrate(it) }
         val m23Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_2_3.migrate(it) }
         val m34Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_3_4.migrate(it) }
         val m45Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_4_5.migrate(it) }
+        val m56Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_5_6.migrate(it) }
 
         assertTrue(m34Sql.any { it.contains("ADD COLUMN `syncState` TEXT NOT NULL DEFAULT 'PENDING'") })
         assertTrue(m34Sql.any { it.contains("SET `syncState` = 'SYNCED' WHERE `synced` = 1") })
@@ -57,6 +58,8 @@ class RoomMigrationUnitTest {
         assertTrue(m45Sql.any { it.contains("index_recordings_userScope_createdAt") })
         assertTrue(m45Sql.any { it.contains("index_recordings_syncStatus_createdAt") })
         assertTrue(m45Sql.any { it.contains("index_recordings_publicExportState") })
+        assertTrue(m56Sql.any { it.contains("ADD COLUMN `importSource`") })
+        assertTrue(m56Sql.any { it.contains("ADD COLUMN `audioSignalStatus`") })
 
         val script = buildString {
             appendLine("import json, sqlite3")
@@ -81,6 +84,8 @@ class RoomMigrationUnitTest {
             appendLine("for stmt in m34_sql:")
             appendLine("    cur.execute(stmt)")
             appendLine("for stmt in m45_sql:")
+            appendLine("    cur.execute(stmt)")
+            appendLine("for stmt in m56_sql:")
             appendLine("    cur.execute(stmt)")
             appendLine("rec_cols = [r[1] for r in cur.execute('PRAGMA table_info(recordings)').fetchall()]")
             appendLine("rec_col_map = {r[1]: {'type': r[2], 'notnull': r[3], 'dflt': r[4]} for r in cur.execute('PRAGMA table_info(recordings)').fetchall()}")
@@ -108,6 +113,7 @@ class RoomMigrationUnitTest {
             appendLine("m23_sql = ${quoteList(m23Sql)}")
             appendLine("m34_sql = ${quoteList(m34Sql)}")
             appendLine("m45_sql = ${quoteList(m45Sql)}")
+            appendLine("m56_sql = ${quoteList(m56Sql)}")
             append(script)
         }
 
@@ -120,8 +126,8 @@ class RoomMigrationUnitTest {
             val out = proc.inputStream.bufferedReader().readText().trim()
             val exitCode = proc.waitFor()
             assertEquals("SQLite migration verification script failed: $out", 0, exitCode)
-            // 26 existing + 21 new = 47 columns
-            assertTrue("Expected 47 recordings columns in: $out", out.contains("\"rec_col_count\": 47"))
+            // 26 existing + 21 v4->v5 + 11 v5->v6 = 58 columns
+            assertTrue("Expected 58 recordings columns in: $out", out.contains("\"rec_col_count\": 58"))
             // Verify all 3 auto-named indices
             assertTrue(out.contains("index_recordings_publicExportState"))
             assertTrue(out.contains("index_recordings_syncStatus_createdAt"))
@@ -153,7 +159,7 @@ class RoomMigrationUnitTest {
     @Test
     fun productionBuilderRegistersCompleteMigrationChainAndDisablesDestructiveFallback() {
         assertEquals(
-            listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5),
+            listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6),
             FutureYouDatabase.ALL_MIGRATIONS.map { it.startVersion to it.endVersion }
         )
 
@@ -165,7 +171,7 @@ class RoomMigrationUnitTest {
             dbText.contains("fallbackToDestructiveMigration")
         )
         assertTrue(dbText.contains(".addMigrations(*ALL_MIGRATIONS)"))
-        assertTrue(dbText.contains("version = 5"))
+        assertTrue(dbText.contains("version = 6"))
 
         val moduleSource = File("src/main/java/com/yash/futureyou/di/DatabaseModule.kt")
         assertTrue("Expected DatabaseModule.kt at ${moduleSource.absolutePath}", moduleSource.exists())

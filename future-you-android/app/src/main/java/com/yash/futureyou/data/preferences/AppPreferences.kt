@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.yash.futureyou.data.permissions.AppPermissionId
+import com.yash.futureyou.data.permissions.PermissionRegistry
 import com.yash.futureyou.presentation.designsystem.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +45,9 @@ class AppPreferences @Inject constructor(
         val NOTIFY_ANALYSIS_READY = booleanPreferencesKey("notify_analysis_ready")
         val NOTIFY_FAILURES = booleanPreferencesKey("notify_failures")
         val NOTIFY_UPLOAD_STATUS = booleanPreferencesKey("notify_upload_status")
+        val PERMISSION_ONBOARDING_COMPLETED = booleanPreferencesKey("permission_onboarding_completed")
+        val PERMISSION_ONBOARDING_VERSION = intPreferencesKey("permission_onboarding_version")
+        val REQUESTED_PERMISSIONS_CSV = stringPreferencesKey("requested_permissions_csv")
     }
 
     val themeMode: Flow<ThemeMode> = context.appPrefsDataStore.data.map { prefs ->
@@ -83,6 +88,25 @@ class AppPreferences @Inject constructor(
 
     val notifyUploadStatus: Flow<Boolean> = context.appPrefsDataStore.data.map { prefs ->
         prefs[Keys.NOTIFY_UPLOAD_STATUS] ?: false
+    }
+
+    val permissionOnboardingCompleted: Flow<Boolean> = context.appPrefsDataStore.data.map { prefs ->
+        prefs[Keys.PERMISSION_ONBOARDING_COMPLETED] ?: false
+    }
+
+    val permissionOnboardingVersion: Flow<Int> = context.appPrefsDataStore.data.map { prefs ->
+        prefs[Keys.PERMISSION_ONBOARDING_VERSION] ?: 0
+    }
+
+    val requestedPermissions: Flow<Set<AppPermissionId>> = context.appPrefsDataStore.data.map { prefs ->
+        val raw = prefs[Keys.REQUESTED_PERMISSIONS_CSV].orEmpty()
+        if (raw.isBlank()) {
+            emptySet()
+        } else {
+            raw.split(",")
+                .mapNotNull { token -> runCatching { AppPermissionId.valueOf(token.trim()) }.getOrNull() }
+                .toSet()
+        }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -132,6 +156,36 @@ class AppPreferences @Inject constructor(
     suspend fun setNotifyUploadStatus(enabled: Boolean) {
         context.appPrefsDataStore.edit { prefs ->
             prefs[Keys.NOTIFY_UPLOAD_STATUS] = enabled
+        }
+    }
+
+    suspend fun markPermissionOnboardingCompleted(
+        version: Int = PermissionRegistry.CURRENT_PERMISSION_ONBOARDING_VERSION
+    ) {
+        context.appPrefsDataStore.edit { prefs ->
+            prefs[Keys.PERMISSION_ONBOARDING_COMPLETED] = true
+            prefs[Keys.PERMISSION_ONBOARDING_VERSION] = version
+        }
+    }
+
+    suspend fun recordPermissionsRequested(ids: Set<AppPermissionId>) {
+        if (ids.isEmpty()) return
+        context.appPrefsDataStore.edit { prefs ->
+            val existing = prefs[Keys.REQUESTED_PERMISSIONS_CSV]
+                .orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            ids.forEach { existing.add(it.name) }
+            prefs[Keys.REQUESTED_PERMISSIONS_CSV] = existing.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun resetPermissionOnboarding() {
+        context.appPrefsDataStore.edit { prefs ->
+            prefs[Keys.PERMISSION_ONBOARDING_COMPLETED] = false
+            prefs[Keys.PERMISSION_ONBOARDING_VERSION] = 0
         }
     }
 }

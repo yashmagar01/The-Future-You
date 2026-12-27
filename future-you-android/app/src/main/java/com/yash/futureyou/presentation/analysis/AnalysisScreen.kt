@@ -467,6 +467,81 @@ fun AnalysisScreen(
                                                 )
                                             }
                                         }
+                                    } else if (isResultsReady && parsed.isAudioNonUsable) {
+                                        Surface(
+                                            shape = AppShapes.OptionRow,
+                                            color = palette.warningContainer,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(AppSpacing.md),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Score withheld — no usable audio",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = palette.onWarningContainer
+                                                )
+                                                Text(
+                                                    text = "We only detected silence or mic noise floor (${parsed.rmsDbfs?.let { "${formatOneDecimal(it)} dBFS" } ?: parsed.audioSignalQuality}). Record again with a working mic to receive a complete coaching score.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = palette.onWarningContainer
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Evidence coverage badge + contributing pillars (v4.0)
+                                    val coverage = parsed.evidenceCoverage
+                                    if (isResultsReady && coverage != null) {
+                                        val coverageLabel = buildString {
+                                            append("Evidence: ")
+                                            append(coverage.level?.replaceFirstChar { it.uppercase() } ?: "Partial")
+                                            if (coverage.availablePillars != null && coverage.totalPillars != null) {
+                                                append(" (${coverage.availablePillars}/${coverage.totalPillars} pillars)")
+                                            }
+                                        }
+                                        StatusChip(
+                                            label = coverageLabel,
+                                            containerColor = when (coverage.level?.lowercase()) {
+                                                "full", "high" -> palette.successContainer
+                                                "limited", "low", "insufficient" -> palette.warningContainer
+                                                else -> palette.infoContainer
+                                            },
+                                            contentColor = when (coverage.level?.lowercase()) {
+                                                "full", "high" -> palette.onSuccessContainer
+                                                "limited", "low", "insufficient" -> palette.onWarningContainer
+                                                else -> palette.onInfoContainer
+                                            }
+                                        )
+                                        if (!coverage.summary.isNullOrBlank()) {
+                                            Text(
+                                                text = coverage.summary,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.mutedText,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+
+                                    if (isResultsReady && parsed.pillarContributions.isNotEmpty()) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            parsed.pillarContributions.forEach { pc ->
+                                                SignalRow(
+                                                    label = pc.label,
+                                                    value = if (pc.included && pc.score != null) {
+                                                        val pct = pc.normalizedWeight?.let { " (${(it * 100f).toInt()}%)" } ?: ""
+                                                        "${pc.score.toInt()}/100$pct"
+                                                    } else {
+                                                        "Excluded" + (pc.reason?.let { " — $it" } ?: "")
+                                                    },
+                                                    muted = !pc.included
+                                                )
+                                            }
+                                        }
                                     }
 
                                     // Metadata chips
@@ -601,12 +676,12 @@ fun AnalysisScreen(
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                                         MetricCard(
-                                            label = "Confidence",
+                                            label = "Visual presence",
                                             value = rec.confidenceScore?.toString() ?: "—",
                                             subtitle = if (rec.confidenceScore == null) {
                                                 "Not measured"
                                             } else {
-                                                "Posture-backed only"
+                                                "Posture & framing"
                                             },
                                             progress = rec.confidenceScore?.div(100f),
                                             modifier = Modifier.weight(1f)
@@ -617,7 +692,7 @@ fun AnalysisScreen(
                                             subtitle = if (rec.toneScore == null) {
                                                 "Not measured"
                                             } else {
-                                                "text sentiment"
+                                                "Text sentiment"
                                             },
                                             progress = rec.toneScore?.div(100f),
                                             accentColor = palette.info,
@@ -688,14 +763,18 @@ fun AnalysisScreen(
                                             ) {
                                                 Text("Filler words", style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
                                                 Text(
-                                                    text = rec.fillerWordsCount.toString(),
+                                                    text = if (parsed.isAudioNonUsable) "—" else rec.fillerWordsCount.toString(),
                                                     style = NumericTextStyles.StatMedium,
-                                                    color = if (rec.fillerWordsCount > 5) palette.warning else palette.success
+                                                    color = if (!parsed.isAudioNonUsable && rec.fillerWordsCount > 5) palette.warning else palette.success
                                                 )
                                                 Text(
-                                                    text = parsed.fillerPerMinute?.let {
-                                                        "${formatOneDecimal(it)} / min"
-                                                    } ?: "detected",
+                                                    text = if (parsed.isAudioNonUsable) {
+                                                        "no speech"
+                                                    } else {
+                                                        parsed.fillerPerMinute?.let {
+                                                            "${formatOneDecimal(it)} / min"
+                                                        } ?: "detected"
+                                                    },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = palette.mutedText
                                                 )
@@ -706,11 +785,15 @@ fun AnalysisScreen(
                                             ) {
                                                 Text("Stutters", style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
                                                 Text(
-                                                    text = rec.stutterCount.toString(),
+                                                    text = if (parsed.isAudioNonUsable) "—" else rec.stutterCount.toString(),
                                                     style = NumericTextStyles.StatMedium,
-                                                    color = if (rec.stutterCount > 3) palette.warning else MaterialTheme.colorScheme.onSurface
+                                                    color = if (!parsed.isAudioNonUsable && rec.stutterCount > 3) palette.warning else MaterialTheme.colorScheme.onSurface
                                                 )
-                                                Text("repetitions", style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
+                                                Text(
+                                                    text = if (parsed.isAudioNonUsable) "no speech" else "repetitions",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = palette.mutedText
+                                                )
                                             }
                                         }
                                     }
@@ -1571,6 +1654,29 @@ private fun DetailedSignalsCard(
                             SignalRow(
                                 label = metric.replace('_', ' ').replaceFirstChar { it.uppercase() },
                                 value = "Not measured — $reason",
+                                muted = true
+                            )
+                        }
+                    }
+
+                    if (parsed.audioSignalQuality != null || parsed.mediaInfo != null || parsed.extractionDiagnostics.isNotEmpty()) {
+                        SignalGroupTitle("Technical diagnostics")
+                        parsed.audioSignalQuality?.let { SignalRow("Audio signal quality", it) }
+                        parsed.peakDbfs?.let { SignalRow("Audio peak (digital)", "${formatOneDecimal(it)} dBFS") }
+                        parsed.noiseFloorDbfs?.let { SignalRow("Noise floor (digital)", "${formatOneDecimal(it)} dBFS") }
+                        parsed.snrDb?.let { SignalRow("Estimated SNR", "${formatOneDecimal(it)} dB") }
+                        parsed.clippingRatio?.let { SignalRow("Clipping ratio", "${formatTwoDecimals(it * 100f)} %") }
+                        parsed.mediaInfo?.let { mi ->
+                            mi.videoCodec?.let { SignalRow("Video codec", it) }
+                            mi.audioCodec?.let { SignalRow("Audio codec", it) }
+                            mi.frameRate?.let { SignalRow("Frame rate", "${formatOneDecimal(it)} fps") }
+                            mi.audioSampleRateHz?.let { SignalRow("Sample rate", "$it Hz") }
+                            mi.audioChannelCount?.let { SignalRow("Audio channels", it.toString()) }
+                        }
+                        parsed.extractionDiagnostics.forEach { (k, v) ->
+                            SignalRow(
+                                label = k.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                value = v,
                                 muted = true
                             )
                         }

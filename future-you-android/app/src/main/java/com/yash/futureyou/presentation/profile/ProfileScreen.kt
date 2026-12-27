@@ -56,6 +56,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -72,8 +74,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yash.futureyou.BuildConfig
+import com.yash.futureyou.data.permissions.AppPermissionId
+import com.yash.futureyou.data.permissions.PermissionGrantStatus
+import com.yash.futureyou.data.permissions.PermissionRegistry
 import com.yash.futureyou.data.remote.EndpointMode
 import com.yash.futureyou.data.remote.GoogleCredentialOutcome
 import com.yash.futureyou.data.remote.GoogleCredentialSignInManager
@@ -124,10 +131,36 @@ fun ProfileScreen(
     var hasOsNotificationPermission by remember(context) {
         mutableStateOf(checkNotificationsPermitted(context))
     }
+    var permissionSnapshot by remember(context) {
+        mutableStateOf(
+            PermissionRegistry.buildSnapshot(
+                sdkInt = Build.VERSION.SDK_INT,
+                grantedMap = AppPermissionId.entries.associateWith { PermissionRegistry.isGranted(context, it) }
+            )
+        )
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasOsNotificationPermission = checkNotificationsPermitted(context)
+                permissionSnapshot = PermissionRegistry.buildSnapshot(
+                    sdkInt = Build.VERSION.SDK_INT,
+                    grantedMap = AppPermissionId.entries.associateWith { PermissionRegistry.isGranted(context, it) }
+                )
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasOsNotificationPermission = granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        permissionSnapshot = PermissionRegistry.buildSnapshot(
+            sdkInt = Build.VERSION.SDK_INT,
+            grantedMap = AppPermissionId.entries.associateWith { PermissionRegistry.isGranted(context, it) }
+        )
     }
 
     var emailInput by remember { mutableStateOf("") }
@@ -434,6 +467,73 @@ fun ProfileScreen(
                             enabled = notificationsEnabled,
                             onCheckedChange = viewModel::setNotifyUploadStatus
                         )
+                    }
+                }
+            }
+
+            // App permissions (central PermissionRegistry + Settings recovery)
+            item {
+                AnimatedCard {
+                    Column(
+                        modifier = Modifier.padding(AppSpacing.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                    ) {
+                        Text("App permissions", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = "Device permissions are separate from your Google sign-in. Video import uses Android Photo Picker and does not need gallery permission.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.mutedText
+                        )
+                        permissionSnapshot.items.forEachIndexed { index, item ->
+                            if (index > 0) {
+                                HorizontalDivider(color = palette.subtleDivider)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.spec.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = item.spec.featureScope,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.mutedText
+                                    )
+                                }
+                                StatusChip(
+                                    label = when (item.status) {
+                                        PermissionGrantStatus.GRANTED -> "Allowed"
+                                        PermissionGrantStatus.PERMANENTLY_DENIED -> "Blocked"
+                                        PermissionGrantStatus.DENIED -> "Not allowed"
+                                        PermissionGrantStatus.NOT_REQUIRED -> "Optional"
+                                    },
+                                    containerColor = if (item.status == PermissionGrantStatus.GRANTED) {
+                                        palette.successContainer
+                                    } else {
+                                        palette.warningContainer
+                                    },
+                                    contentColor = if (item.status == PermissionGrantStatus.GRANTED) {
+                                        palette.onSuccessContainer
+                                    } else {
+                                        palette.onWarningContainer
+                                    }
+                                )
+                            }
+                        }
+                        if (!permissionSnapshot.allCaptureGranted || !hasOsNotificationPermission) {
+                            Spacer(Modifier.height(4.dp))
+                            FutureYouSecondaryButton(
+                                text = "Open Android Settings",
+                                onClick = {
+                                    context.startActivity(PermissionRegistry.openAppSettingsIntent(context))
+                                }
+                            )
+                        }
                     }
                 }
             }

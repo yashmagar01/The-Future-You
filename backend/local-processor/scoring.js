@@ -1,9 +1,10 @@
-// Canonical v3.0 explainable 4-metric scoring calibration
-// (clarity 0.35, confidence 0.25, tone 0.20, energy 0.20)
-// Explicit unavailable-metric handling, units, reasons, and zero fabricated baselines.
+// Canonical v4.0 evidence-backed 4-pillar scoring calibration
+// (clarity 0.35, visualPresence/confidence 0.25, tone 0.20, energy 0.20)
+// Explicit audio-signal-quality gating, evidence coverage, pillar contributions,
+// units, unavailable reasons, and zero fabricated baselines.
 
-const ANALYSIS_SCHEMA_VERSION = '3.0';
-const SCORING_MODEL_VERSION = 'v3.0-explainable';
+const ANALYSIS_SCHEMA_VERSION = '4.0';
+const SCORING_MODEL_VERSION = 'v4.0-evidence-backed';
 const WPM_TARGET_MIN = 120;
 const WPM_TARGET_MAX = 160;
 const WPM_BRISK_MAX = 180;
@@ -20,15 +21,28 @@ const SCORE_WEIGHTS = {
 const UNITS = {
   wordsPerMinute: 'WPM',
   pitchMeanHz: 'Hz',
+  pitchMedianHz: 'Hz',
   pitchStdHz: 'Hz',
+  pitchRangeHz: 'Hz',
   hnrDb: 'dB',
   pauseRatioPercent: '%',
   avgPauseDurationSec: 's',
+  maxPauseDurationSec: 's',
   rmsDbfs: 'dBFS',
+  speechRmsDbfs: 'dBFS',
+  noiseFloorDbfs: 'dBFS',
+  snrDb: 'dB',
   fillerPerMinute: 'occurrences/min',
   bodyVisibilityPercent: '%',
   faceVisibilityPercent: '%',
+  gestureActivity: 'shoulder_widths/s',
+  framingScore: 'score_0_100',
+  landmarkConfidence: 'ratio_0_1',
+  lightingMeanLuma: 'luma_0_255',
+  lexicalDiversityTtr: 'ratio_0_1',
 };
+
+const NON_USABLE_AUDIO_QUALITIES = new Set(['no_stream', 'silent', 'noise_floor']);
 
 const ENERGY_GAIN_NOTE =
   'Digital loudness is measured in dBFS (relative to full scale), which depends on microphone gain and automatic gain control (AGC). It is not dB SPL.';
@@ -332,27 +346,58 @@ function computeScores(results, options = {}) {
       : 'No spoken words available for tone analysis';
   }
 
-  // Energy strictly from measured audio signal in dBFS (never labeled dB SPL)
-  const hasAudioSignal = isFiniteNumber(results?.average_rms) && results.average_rms > 0;
-  const energyScore = hasAudioSignal ? calculateEnergyScore(results.average_rms) : null;
-  const rmsDbfs = pickFinite(results?.rms_dbfs, hasAudioSignal ? rmsToDbfs(results.average_rms) : null, vocal?.rms_dbfs);
+  // Energy strictly from measured usable audio signal in dBFS (never noise floor, never dB SPL)
+  const rawRmsDbfs = pickFinite(results?.rms_dbfs, vocal?.rms_dbfs, isFiniteNumber(results?.average_rms) && results.average_rms > 0 ? rmsToDbfs(results.average_rms) : null);
+  const rawPeakDbfs = pickFinite(results?.peak_dbfs, vocal?.peak_dbfs, results?.audio_signal_diagnostics?.peak_dbfs, vocal?.audio_signal_diagnostics?.peak_dbfs);
+  const noiseFloorDbfs = pickFinite(results?.noise_floor_dbfs, vocal?.noise_floor_dbfs, results?.audio_signal_diagnostics?.noise_floor_dbfs, vocal?.audio_signal_diagnostics?.noise_floor_dbfs);
   const speechRmsDbfs = pickFinite(results?.speech_rms_dbfs, vocal?.speech_rms_dbfs);
+  const snrDb = pickFinite(results?.snr_db, vocal?.snr_db, results?.audio_signal_diagnostics?.snr_db, vocal?.audio_signal_diagnostics?.snr_db);
+
+  const declaredAudioQuality = results?.audio_signal_quality || vocal?.audio_signal_quality || null;
+  const inferredAudioQuality = (() => {
+    if (declaredAudioQuality) return declaredAudioQuality;
+    if (results?.audio_available === false) return 'no_stream';
+    if (rawRmsDbfs == null && !(isFiniteNumber(results?.average_rms) && results.average_rms > 0)) return 'silent';
+    if (rawPeakDbfs != null && rawPeakDbfs < -50) return 'noise_floor';
+    if (rawRmsDbfs != null && rawRmsDbfs < -55 && speechRmsDbfs == null) return 'noise_floor';
+    if (speechRmsDbfs == null && !hasSpeech && rawRmsDbfs != null && rawRmsDbfs < -45) return 'noise_floor';
+    return 'usable_speech';
+  })();
+  const isAudioUsable = !NON_USABLE_AUDIO_QUALITIES.has(inferredAudioQuality);
+  const audioSignalDiagnostics =
+    results?.audio_signal_diagnostics ||
+    vocal?.audio_signal_diagnostics || {
+      has_audio_stream: inferredAudioQuality !== 'no_stream',
+      rms_dbfs: rawRmsDbfs,
+      peak_dbfs: rawPeakDbfs,
+      noise_floor_dbfs: noiseFloorDbfs,
+      speech_rms_dbfs: speechRmsDbfs,
+      snr_db: snrDb,
+    };
+
+  const hasAudioSignal = isAudioUsable && isFiniteNumber(results?.average_rms) && results.average_rms > 0;
+  const energyScore = hasAudioSignal ? calculateEnergyScore(results.average_rms) : null;
+  const rmsDbfs = rawRmsDbfs;
   if (energyScore == null) {
-    unavailableReasons.energyScore = 'No non-silent audio signal available for digital loudness estimate';
+    unavailableReasons.energyScore = !isAudioUsable
+      ? `Audio contains only ${inferredAudioQuality.replace('_', ' ')} (${rawRmsDbfs ?? 'N/A'} dBFS mean${rawPeakDbfs != null ? `, ${rawPeakDbfs} dBFS peak` : ''}); check microphone input.`
+      : 'No non-silent audio signal available for digital loudness estimate';
   }
   if (rmsDbfs == null) {
     unavailableReasons.rmsDbfs = 'Audio signal level (dBFS) unavailable';
   }
 
-  // Vocal acoustics (explicit units, None when unavailable)
-  const pitchMeanHz = pickFinite(vocal?.pitch_mean_hz);
-  const pitchMedianHz = pickFinite(vocal?.pitch_median_hz);
-  const pitchStdHz = pickFinite(vocal?.pitch_std_hz, vocal?.pitch_var);
-  const pitchRangeHz = pickFinite(vocal?.pitch_range_hz);
-  const pitchTimelineHz = Array.isArray(vocal?.pitch_timeline_hz)
-    ? vocal.pitch_timeline_hz
-    : (Array.isArray(vocal?.pitch_timeline) ? vocal.pitch_timeline : []);
-  const hnrDb = pickFinite(vocal?.hnr_db, vocal?.hnr_mean);
+  // Vocal acoustics (strictly gated on usable audio; explicit units, null when unavailable)
+  const pitchMeanHz = isAudioUsable ? pickFinite(vocal?.pitch_mean_hz) : null;
+  const pitchMedianHz = isAudioUsable ? pickFinite(vocal?.pitch_median_hz) : null;
+  const pitchStdHz = isAudioUsable ? pickFinite(vocal?.pitch_std_hz, vocal?.pitch_var) : null;
+  const pitchRangeHz = isAudioUsable ? pickFinite(vocal?.pitch_range_hz) : null;
+  const pitchTimelineHz = isAudioUsable
+    ? (Array.isArray(vocal?.pitch_timeline_hz)
+      ? vocal.pitch_timeline_hz
+      : (Array.isArray(vocal?.pitch_timeline) ? vocal.pitch_timeline : []))
+    : [];
+  const hnrDb = isAudioUsable ? pickFinite(vocal?.hnr_db, vocal?.hnr_mean) : null;
 
   if (pitchMeanHz == null) {
     unavailableReasons.pitchMeanHz = vocal?.unavailable_reasons?.pitch || 'No voiced pitch frames detected';
@@ -420,24 +465,106 @@ function computeScores(results, options = {}) {
 
   const phase2Integrated = Boolean(hasRealCoherence || hasRealFusion || hasKinematic);
 
-  // Overall score gating: require clarityScore != null OR at least 2 measured pillars
-  // (never publish an overall score based solely on energyScore!)
-  const activeComponents = [
-    { key: 'clarity', score: clarityScore, weight: SCORE_WEIGHTS.clarity },
-    { key: 'confidence', score: confidenceScore, weight: SCORE_WEIGHTS.confidence },
-    { key: 'tone', score: toneScore, weight: SCORE_WEIGHTS.tone },
-    { key: 'energy', score: energyScore, weight: SCORE_WEIGHTS.energy },
-  ].filter((item) => isFiniteNumber(item.score));
+  // Overall score gating + evidence coverage contract (never publish a score from noise floor or single pillar!)
+  const pillarDefs = [
+    {
+      key: 'clarity',
+      label: 'Speech Clarity & Pacing',
+      score: clarityScore,
+      weight: SCORE_WEIGHTS.clarity,
+      source: 'faster-whisper transcript + filler/pacing calibration',
+      reason: unavailableReasons.clarityScore || null,
+    },
+    {
+      key: 'visualPresence',
+      label: 'Visual Presence & Posture',
+      score: confidenceScore,
+      weight: SCORE_WEIGHTS.confidence,
+      source: 'MediaPipe Pose upper-body alignment & framing (not psychological confidence)',
+      reason: unavailableReasons.confidenceScore || null,
+    },
+    {
+      key: 'tone',
+      label: 'Text Sentiment (Transcript)',
+      score: toneScore,
+      weight: SCORE_WEIGHTS.tone,
+      source: 'Transcript emotion classifier (text only, not vocal tone)',
+      reason: unavailableReasons.toneScore || null,
+    },
+    {
+      key: 'energy',
+      label: 'Digital Signal Level (dBFS)',
+      score: energyScore,
+      weight: SCORE_WEIGHTS.energy,
+      source: 'Digital PCM RMS level (microphone gain/AGC dependent, not dB SPL)',
+      reason: unavailableReasons.energyScore || null,
+    },
+  ];
 
+  const activeComponents = pillarDefs.filter((item) => isFiniteNumber(item.score));
   const hasEnoughForOverall = clarityScore != null || activeComponents.length >= 2;
   const totalWeight = activeComponents.reduce((sum, item) => sum + item.weight, 0);
   const overallScore = hasEnoughForOverall && totalWeight > 0
     ? clampScore(activeComponents.reduce((sum, item) => sum + item.score * item.weight, 0) / totalWeight)
     : null;
   if (overallScore == null) {
-    unavailableReasons.overallScore =
-      'Insufficient speech or multimodal metrics to compute overall score (requires clarity or at least 2 pillars)';
+    unavailableReasons.overallScore = !isAudioUsable
+      ? 'Insufficient usable audio/speech evidence to compute an overall coaching score. Visual presence metrics are still shown below.'
+      : 'Insufficient speech or multimodal metrics to compute overall score (requires clarity or at least 2 pillars)';
   }
+
+  const coveragePercent = Math.round(totalWeight * 100);
+  const activePillars = activeComponents.map((p) => p.key);
+  const missingPillars = pillarDefs.filter((p) => !isFiniteNumber(p.score)).map((p) => p.key);
+  const coverageLevel =
+    overallScore == null || clarityScore == null || activeComponents.length < 2
+      ? 'insufficient'
+      : totalWeight >= 0.95
+        ? 'high'
+        : totalWeight >= 0.70
+          ? 'good'
+          : 'partial';
+
+  const evidenceCoverage = {
+    measuredPillarCount: activeComponents.length,
+    totalPillarCount: pillarDefs.length,
+    measuredWeightRatio: Number(totalWeight.toFixed(3)),
+    coveragePercent,
+    level: coverageLevel,
+    activePillars,
+    missingPillars,
+    note:
+      overallScore == null
+        ? 'Overall score withheld because evidence coverage is insufficient.'
+        : `Based on ${activeComponents.length} of ${pillarDefs.length} scored pillars (${coveragePercent}% weight): ${activePillars.join(', ')}.`,
+  };
+
+  const pillarContributions = {};
+  for (const p of pillarDefs) {
+    const measured = isFiniteNumber(p.score);
+    pillarContributions[p.key] = {
+      key: p.key,
+      label: p.label,
+      score: measured ? p.score : null,
+      weight: p.weight,
+      effectiveWeight: measured && totalWeight > 0 && overallScore != null
+        ? Number((p.weight / totalWeight).toFixed(3))
+        : 0,
+      status: measured ? 'measured' : 'unavailable',
+      source: p.source,
+      reason: measured ? null : p.reason,
+    };
+  }
+  pillarContributions.structure = {
+    key: 'structure',
+    label: 'Discourse Structure (Unvalidated)',
+    score: structureScore,
+    weight: 0,
+    effectiveWeight: 0,
+    status: structureScore != null ? 'measured' : 'unavailable',
+    source: 'Validated rubric (currently disabled)',
+    reason: structureScore != null ? null : unavailableReasons.structureScore,
+  };
 
   const headPosition = results?.head_position || kinematic?.head_position || null;
   const framingScore = pickFinite(
@@ -515,13 +642,23 @@ function computeScores(results, options = {}) {
     strengths,
     improvements,
     unavailableMetrics,
-    // New v3 structured contract
+    // New v4 evidence-backed structured contract
+    audioAvailable: isAudioUsable,
+    audioSignalQuality: inferredAudioQuality,
+    audioSignalDiagnostics,
+    evidenceCoverage,
+    pillarContributions,
     units: { ...UNITS },
     unavailableReasons,
     metrics,
     audio: {
+      audioAvailable: isAudioUsable,
+      audioSignalQuality: inferredAudioQuality,
       rmsDbfs,
+      peakDbfs: rawPeakDbfs,
+      noiseFloorDbfs,
       speechRmsDbfs,
+      snrDb,
       pitchMeanHz,
       pitchMedianHz,
       pitchStdHz,

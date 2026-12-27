@@ -43,6 +43,38 @@ data class TimelineBucketUi(
     val postureLabel: String? = null
 )
 
+data class PillarContributionUi(
+    val pillar: String,
+    val label: String,
+    val weight: Float? = null,
+    val normalizedWeight: Float? = null,
+    val score: Float? = null,
+    val included: Boolean = false,
+    val reason: String? = null
+)
+
+data class EvidenceCoverageUi(
+    val level: String? = null,
+    val availablePillars: Int? = null,
+    val totalPillars: Int? = null,
+    val availableWeight: Float? = null,
+    val totalWeight: Float? = null,
+    val ratioPercent: Float? = null,
+    val summary: String? = null
+)
+
+data class MediaInfoUi(
+    val container: String? = null,
+    val videoCodec: String? = null,
+    val audioCodec: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val frameRate: Float? = null,
+    val audioSampleRateHz: Int? = null,
+    val audioChannelCount: Int? = null,
+    val bitrateBps: Long? = null
+)
+
 data class PreviousReflectionComparison(
     val previousId: String,
     val previousDateMs: Long,
@@ -54,14 +86,24 @@ data class PreviousReflectionComparison(
     val fillersDelta: Int? = null
 ) {
     companion object {
+        private fun majorVersion(v: String?): String? {
+            if (v.isNullOrBlank()) return null
+            val cleaned = v.trim().removePrefix("v").removePrefix("V")
+            return cleaned.substringBefore('.').takeIf { it.isNotBlank() }
+        }
+
         fun compute(current: Recording, allForScope: List<Recording>): PreviousReflectionComparison? {
             if (current.syncStatus != SyncStatus.COMPLETED) return null
+            val curMajor = majorVersion(current.analysisVersion)
             val previous = allForScope
                 .asSequence()
                 .filter { candidate ->
+                    val candMajor = majorVersion(candidate.analysisVersion)
+                    val versionCompatible = curMajor == null || candMajor == null || curMajor == candMajor
                     candidate.id != current.id &&
                         candidate.userScope == current.userScope &&
                         candidate.syncStatus == SyncStatus.COMPLETED &&
+                        versionCompatible &&
                         candidate.createdAt.time <= current.createdAt.time &&
                         (candidate.overallScore != null || candidate.wordsPerMinute > 0f)
                 }
@@ -137,8 +179,21 @@ data class ParsedReflectionAnalysis(
     val modalityCoveragePercent: Float? = null,
     val observationNote: String? = null,
     val playbackUrl: String? = null,
-    val analysisNotes: List<String> = emptyList()
+    val analysisNotes: List<String> = emptyList(),
+    // v4.0 evidence-backed fields
+    val audioSignalQuality: String? = null,
+    val peakDbfs: Float? = null,
+    val noiseFloorDbfs: Float? = null,
+    val snrDb: Float? = null,
+    val clippingRatio: Float? = null,
+    val evidenceCoverage: EvidenceCoverageUi? = null,
+    val pillarContributions: List<PillarContributionUi> = emptyList(),
+    val mediaInfo: MediaInfoUi? = null,
+    val extractionDiagnostics: Map<String, String> = emptyMap()
 ) {
+    val isAudioNonUsable: Boolean
+        get() = audioSignalQuality in setOf("silent", "noise_floor", "no_stream", "missing_audio")
+
     val reliableWpmBuckets: List<TimelineBucketUi>
         get() = timeline.filter { it.wpm != null && it.wpm.isFinite() && it.wpm > 0f }
 
@@ -197,6 +252,10 @@ data class ParsedReflectionAnalysis(
             val metrics = root.obj("metrics")
             val sentimentObj = root.obj("sentiment")
             val scoringModel = root.obj("scoring_model") ?: root.obj("scoringModel")
+            val audioDiag = root.obj("audioSignalDiagnostics") ?: root.obj("audio_signal_diagnostics")
+            val evidenceObj = root.obj("evidenceCoverage") ?: root.obj("evidence_coverage")
+            val mediaObj = root.obj("mediaInfo") ?: root.obj("media_info")
+            val extractionObj = root.obj("extractionDiagnostics") ?: root.obj("extraction_diagnostics")
 
             val units = buildStringMap(root.obj("units"))
             val unavailableReasons = buildStringMap(
@@ -472,8 +531,115 @@ data class ParsedReflectionAnalysis(
                     root.str("playbackUrl"),
                     root.str("playback_url")
                 ),
-                analysisNotes = notes.toList()
+                analysisNotes = notes.toList(),
+                audioSignalQuality = firstNonBlank(
+                    root.str("audioSignalQuality"),
+                    root.str("audio_signal_quality"),
+                    audio?.str("signalQuality"),
+                    audio?.str("signal_quality")
+                ),
+                peakDbfs = firstFloat(
+                    audioDiag?.float("peakDbfs"),
+                    audioDiag?.float("peak_dbfs"),
+                    audio?.float("peakDbfs"),
+                    audio?.float("peak_dbfs")
+                ),
+                noiseFloorDbfs = firstFloat(
+                    audioDiag?.float("noiseFloorDbfs"),
+                    audioDiag?.float("noise_floor_dbfs"),
+                    audio?.float("noiseFloorDbfs"),
+                    audio?.float("noise_floor_dbfs")
+                ),
+                snrDb = firstFloat(
+                    audioDiag?.float("snrDb"),
+                    audioDiag?.float("snr_db"),
+                    audio?.float("snrDb"),
+                    audio?.float("snr_db")
+                ),
+                clippingRatio = firstFloat(
+                    audioDiag?.float("clippingRatio"),
+                    audioDiag?.float("clipping_ratio"),
+                    audio?.float("clippingRatio"),
+                    audio?.float("clipping_ratio")
+                ),
+                evidenceCoverage = evidenceObj?.let { ev ->
+                    EvidenceCoverageUi(
+                        level = firstNonBlank(ev.str("level"), ev.str("tier")),
+                        availablePillars = firstInt(
+                            ev.int("measuredPillarCount"),
+                            ev.int("availablePillars"),
+                            ev.int("available_pillars")
+                        ),
+                        totalPillars = firstInt(
+                            ev.int("totalPillarCount"),
+                            ev.int("totalPillars"),
+                            ev.int("total_pillars")
+                        ),
+                        availableWeight = firstFloat(
+                            ev.float("measuredWeightRatio"),
+                            ev.float("availableWeight"),
+                            ev.float("available_weight")
+                        ),
+                        totalWeight = firstFloat(ev.float("totalWeight"), ev.float("total_weight")),
+                        ratioPercent = firstFloat(
+                            ev.float("coveragePercent"),
+                            ev.float("coverage_percent"),
+                            ev.float("ratioPercent"),
+                            ev.float("ratio_percent")
+                        ),
+                        summary = firstNonBlank(ev.str("note"), ev.str("summary"), ev.str("reason"))
+                    )
+                },
+                pillarContributions = parsePillarContributions(
+                    root.get("pillarContributions") ?: root.get("pillar_contributions")
+                ),
+                mediaInfo = mediaObj?.let { m ->
+                    MediaInfoUi(
+                        container = firstNonBlank(m.str("container"), m.str("format")),
+                        videoCodec = firstNonBlank(m.str("videoCodec"), m.str("video_codec")),
+                        audioCodec = firstNonBlank(m.str("audioCodec"), m.str("audio_codec")),
+                        width = m.int("width"),
+                        height = m.int("height"),
+                        frameRate = firstFloat(m.float("frameRate"), m.float("frame_rate"), m.float("fps")),
+                        audioSampleRateHz = firstInt(m.int("audioSampleRateHz"), m.int("audio_sample_rate_hz"), m.int("sampleRate")),
+                        audioChannelCount = firstInt(m.int("audioChannelCount"), m.int("audio_channel_count"), m.int("channels")),
+                        bitrateBps = firstInt(m.int("bitrateBps"), m.int("bitrate_bps"))?.toLong()
+                    )
+                },
+                extractionDiagnostics = buildStringMap(extractionObj)
             )
+        }
+
+        private fun parsePillarContributions(element: JsonElement?): List<PillarContributionUi> {
+            if (element == null || element.isJsonNull) return emptyList()
+            val out = mutableListOf<PillarContributionUi>()
+            val items: List<JsonObject> = when {
+                element.isJsonArray -> element.asJsonArray.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
+                element.isJsonObject -> element.asJsonObject.entrySet().mapNotNull { it.value.takeIf { e -> e.isJsonObject }?.asJsonObject }
+                else -> emptyList()
+            }
+            for (obj in items) {
+                val pillar = firstNonBlank(obj.str("key"), obj.str("pillar"), obj.str("name")) ?: continue
+                val label = firstNonBlank(obj.str("label"), obj.str("displayName")) ?: pillar
+                val status = obj.str("status")
+                out.add(
+                    PillarContributionUi(
+                        pillar = pillar,
+                        label = label,
+                        weight = firstFloat(obj.float("weight"), obj.float("baseWeight")),
+                        normalizedWeight = firstFloat(
+                            obj.float("effectiveWeight"),
+                            obj.float("normalizedWeight"),
+                            obj.float("normalized_weight")
+                        ),
+                        score = firstFloat(obj.float("score")),
+                        included = obj.bool("included")
+                            ?: (status.equals("measured", ignoreCase = true) || (status == null && obj.float("score") != null)),
+                        reason = firstNonBlank(obj.str("reason"), obj.str("unavailableReason"))
+                    )
+                )
+            }
+            return out
         }
 
         private fun parseWordTimestamps(arr: JsonArray?): List<WordTimestampUi> {

@@ -1,6 +1,7 @@
 package com.yash.futureyou.presentation.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yash.futureyou.data.media.CameraCapabilities
@@ -17,6 +18,8 @@ import com.yash.futureyou.data.repository.RecordingSyncRepository
 import com.yash.futureyou.data.storage.MediaExportManager
 import com.yash.futureyou.data.storage.MediaValidationResult
 import com.yash.futureyou.data.storage.MediaValidator
+import com.yash.futureyou.domain.model.AudioSignalStatus
+import com.yash.futureyou.domain.model.ImportSource
 import com.yash.futureyou.domain.model.MediaValidationState
 import com.yash.futureyou.domain.model.ProcessingState
 import com.yash.futureyou.domain.model.PublicExportState
@@ -84,12 +87,14 @@ object ReflectionCaptureDefaults {
         "Reflection"
     )
 
-    val EMPTY_WAVEFORM: List<Float> = List(WAVEFORM_SAMPLE_COUNT) { 0.08f }
+    val EMPTY_WAVEFORM: List<Float> = List(WAVEFORM_SAMPLE_COUNT) { 0f }
 }
 
 data class RecordingUiState(
     val stage: ReflectionCaptureStage = ReflectionCaptureStage.READY,
     val captureMode: CaptureMode = CaptureMode.VIDEO,
+    val importSource: ImportSource = ImportSource.CAPTURED,
+    val sourceUri: String? = null,
     val prompt: String = "",
     val promptCategory: String = "Reflection",
     val selectedCategoryFilter: String = "All",
@@ -104,6 +109,8 @@ data class RecordingUiState(
     val durationMs: Long = 0L,
     val recordedBytes: Long = 0L,
     val audioAmplitude: Float = 0f,
+    val hasAudibleSample: Boolean = false,
+    val audioIssueMessage: String? = null,
     val waveformSamples: List<Float> = ReflectionCaptureDefaults.EMPTY_WAVEFORM,
     val maxDurationMs: Long = ReflectionCaptureDefaults.MAX_DURATION_MS,
     val maxFileSizeBytes: Long = ReflectionCaptureDefaults.MAX_FILE_SIZE_BYTES,
@@ -511,9 +518,13 @@ class RecordingViewModel private constructor(
         _uiState.update {
             it.copy(
                 captureMode = CaptureMode.VIDEO,
+                importSource = ImportSource.CAPTURED,
+                sourceUri = null,
                 durationMs = 0L,
                 recordedBytes = 0L,
                 audioAmplitude = 0f,
+                hasAudibleSample = false,
+                audioIssueMessage = null,
                 waveformSamples = ReflectionCaptureDefaults.EMPTY_WAVEFORM,
                 previewFilePath = null,
                 validationResult = null,
@@ -591,11 +602,19 @@ class RecordingViewModel private constructor(
                         "30 seconds remaining in your 5-minute take."
                     else -> state.limitReachedNote
                 }
+                val audioWarning = when {
+                    !telemetry.audioIssueMessage.isNullOrBlank() -> telemetry.audioIssueMessage
+                    telemetry.durationMs >= 4_000L && !telemetry.hasAudibleSample ->
+                        "No audible mic signal detected yet. Check headset/Bluetooth mic or speak closer."
+                    else -> null
+                }
                 state.copy(
                     stage = nextStage,
                     durationMs = maxOf(state.durationMs, telemetry.durationMs),
                     recordedBytes = maxOf(state.recordedBytes, telemetry.recordedBytes),
                     audioAmplitude = amp,
+                    hasAudibleSample = state.hasAudibleSample || telemetry.hasAudibleSample,
+                    audioIssueMessage = audioWarning,
                     waveformSamples = samples,
                     saarthiMood = moodForStage(nextStage),
                     saarthiMessage = saarthiMessageFor(nextStage, CaptureMode.VIDEO),
@@ -1078,7 +1097,9 @@ class RecordingViewModel private constructor(
                     filePath = previewPath,
                     isVideo = isVideo,
                     validation = validation,
-                    now = now
+                    now = now,
+                    importSource = current.importSource,
+                    sourceUri = current.sourceUri
                 )
 
                 // Room is source of truth — persist before triggering export or upload.
@@ -1091,8 +1112,8 @@ class RecordingViewModel private constructor(
 
                 runCatching { updateProfileStats(recording, now) }
 
-                // Independent parallel non-blocking dispatch: gallery copy and upload never block each other.
-                if (recording.isVideo) {
+                // Export only newly captured camera videos; imported Gallery videos already exist on device.
+                if (recording.isVideo && recording.importSource == ImportSource.CAPTURED.name) {
                     launchIndependentVideoExport(recording.id)
                 }
                 runCatching { enqueueUpload(recording.id) }
@@ -1258,12 +1279,132 @@ class RecordingViewModel private constructor(
         }
     }
 
+    /**
+     * Imports an existing video selected via Android Photo Picker into private app storage,
+     * validates container/streams/PCM audio signal, and opens the preview stage.
+     */
+    fun importVideoFromUri(uri: Uri) {
+        val ctx = appContext ?: return
+        val current = _uiState.value
+        if (current.stage == ReflectionCaptureStage.RECORDING ||
+            current.stage == ReflectionCaptureStage.FINALIZING ||
+            current.stage == ReflectionCaptureStage.VALIDATING ||
+            current.stage == ReflectionCaptureStage.SAVING
+        ) return
+
+        val freeBytes = queryAvailableStorageBytes()
+        if (freeBytes in 0L until ReflectionCaptureDefaults.MIN_STORAGE_BYTES) {
+            val msg = "At least 50 MB of free storage is required to import this video."
+            _errorMessage.value = msg
+            _uiState.update {
+                it.copy(
+                    stage = ReflectionCaptureStage.ERROR,
+                    errorCode = CameraCaptureErrorCodes.INSUFFICIENT_STORAGE,
+                    errorMessage = msg,
+                    saarthiMood = CompanionMood.ERROR,
+                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
+                )
+            }
+            return
+        }
+
+        _errorMessage.value = null
+        _uiState.update {
+            it.copy(
+                captureMode = CaptureMode.VIDEO,
+                importSource = ImportSource.IMPORTED_PICKER,
+                sourceUri = uri.toString(),
+                stage = ReflectionCaptureStage.VALIDATING,
+                durationMs = 0L,
+                recordedBytes = 0L,
+                audioAmplitude = 0f,
+                hasAudibleSample = false,
+                audioIssueMessage = null,
+                errorCode = null,
+                errorMessage = null,
+                saarthiMood = CompanionMood.THINKING,
+                saarthiMessage = "Checking your selected video…"
+            )
+        }
+
+        viewModelScope.launch {
+            val copyResult = withContext(ioDispatcher) {
+                runCatching {
+                    val mime = ctx.contentResolver.getType(uri).orEmpty().lowercase(Locale.US)
+                    if (mime.isNotBlank() && !mime.startsWith("video/")) {
+                        throw IllegalArgumentException("Please select a video file (MP4 recommended).")
+                    }
+                    val scopeDirName = cachedUserScope.ifBlank { Recording.LOCAL_SCOPE }
+                        .replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                    val dir = File(
+                        File(ctx.filesDir, ReflectionVideoCaptureController.RECORDINGS_ROOT_DIR),
+                        scopeDirName
+                    )
+                    if (!dir.exists()) dir.mkdirs()
+                    val destFile = File(dir, "import_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.mp4")
+                    val input = ctx.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("Could not open the selected video.")
+                    input.use { src ->
+                        destFile.outputStream().use { dst ->
+                            val buf = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val read = src.read(buf)
+                                if (read <= 0) break
+                                total += read
+                                if (total > ReflectionCaptureDefaults.MAX_FILE_SIZE_BYTES) {
+                                    dst.close()
+                                    destFile.delete()
+                                    throw IllegalArgumentException("Selected video exceeds the 50 MB upload limit.")
+                                }
+                                dst.write(buf, 0, read)
+                            }
+                            if (total <= 0L) {
+                                destFile.delete()
+                                throw IllegalArgumentException("Selected video file is empty.")
+                            }
+                        }
+                    }
+                    destFile
+                }
+            }
+
+            copyResult.onSuccess { destFile ->
+                _audioPath.value = destFile.absolutePath
+                validateAndTransition(
+                    filePath = destFile.absolutePath,
+                    isVideo = true,
+                    capturedDurationMs = 0L,
+                    capturedBytes = destFile.length()
+                )
+            }.onFailure { err ->
+                val msg = err.message ?: "Could not import the selected video."
+                _errorMessage.value = msg
+                _uiState.update {
+                    it.copy(
+                        stage = ReflectionCaptureStage.ERROR,
+                        importSource = ImportSource.CAPTURED,
+                        sourceUri = null,
+                        errorCode = MediaValidator.ERROR_INVALID_CONTAINER,
+                        errorMessage = msg,
+                        saarthiMood = CompanionMood.ERROR,
+                        saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
+                    )
+                }
+            }
+        }
+    }
+
     private fun resetToReadyState(state: RecordingUiState): RecordingUiState {
         return state.copy(
             stage = ReflectionCaptureStage.READY,
+            importSource = ImportSource.CAPTURED,
+            sourceUri = null,
             durationMs = 0L,
             recordedBytes = 0L,
             audioAmplitude = 0f,
+            hasAudibleSample = false,
+            audioIssueMessage = null,
             waveformSamples = ReflectionCaptureDefaults.EMPTY_WAVEFORM,
             previewFilePath = null,
             validationResult = null,
@@ -1400,25 +1541,28 @@ class RecordingViewModel private constructor(
             filePath: String,
             isVideo: Boolean,
             validation: MediaValidationResult,
-            now: Date
+            now: Date,
+            importSource: ImportSource = ImportSource.CAPTURED,
+            sourceUri: String? = null
         ): Recording {
             val resolvedMime = if (isVideo) {
                 validation.mimeType.ifBlank { Recording.DEFAULT_VIDEO_MIME_TYPE }
             } else {
                 validation.mimeType.ifBlank { Recording.DEFAULT_AUDIO_MIME_TYPE }
             }
+            val shouldExportPublic = isVideo && importSource == ImportSource.CAPTURED
             return Recording(
                 id = id,
                 userScope = userScope.ifBlank { Recording.LOCAL_SCOPE },
                 syncStatus = SyncStatus.LOCAL_CAPTURED,
                 processingState = ProcessingState.NOT_SUBMITTED.name,
                 mediaValidationState = MediaValidationState.SAVED_PRIVATE.name,
-                publicExportState = if (isVideo) {
+                publicExportState = if (shouldExportPublic) {
                     PublicExportState.NOT_STARTED.name
                 } else {
                     PublicExportState.NOT_APPLICABLE.name
                 },
-                publicExportFileName = if (isVideo) {
+                publicExportFileName = if (shouldExportPublic) {
                     MediaExportManager.buildExportFileName(id, now)
                 } else {
                     null
@@ -1431,6 +1575,17 @@ class RecordingViewModel private constructor(
                 videoHeight = if (isVideo) validation.height else null,
                 hasAudioTrack = validation.hasAudioTrack,
                 hasVideoTrack = if (isVideo) validation.hasVideoTrack else false,
+                importSource = importSource.name,
+                sourceUri = sourceUri,
+                videoCodec = if (isVideo) validation.videoCodec else null,
+                audioCodec = validation.audioCodec,
+                frameRate = if (isVideo) validation.frameRate else null,
+                audioSampleRateHz = validation.audioSampleRateHz,
+                audioChannelCount = validation.audioChannelCount,
+                audioPeakDbfs = validation.audioPeakDbfs,
+                audioRmsDbfs = validation.audioRmsDbfs,
+                audioSignalStatus = validation.audioSignalStatus.name,
+                mediaVerifiedAt = validation.verifiedAtMs,
                 prompt = prompt,
                 promptCategory = promptCategory.lowercase(Locale.US),
                 audioPath = filePath,
@@ -1446,6 +1601,15 @@ class RecordingViewModel private constructor(
             result: MediaValidationResult
         ): RecordingUiState {
             return if (result.isValid) {
+                val silentWarning = when (result.audioSignalStatus) {
+                    AudioSignalStatus.SILENT_OR_NOISE_FLOOR ->
+                        "Little or no audible speech was detected (${result.audioRmsDbfs?.let { String.format(Locale.US, "%.1f dBFS", it) } ?: "noise floor"}). Check your microphone before submitting."
+                    AudioSignalStatus.NO_AUDIO_TRACK ->
+                        "No audio track found in this video."
+                    AudioSignalStatus.LOW_LEVEL ->
+                        "Audio level is very quiet (${result.audioRmsDbfs?.let { String.format(Locale.US, "%.1f dBFS", it) } ?: "low"}). You can still submit or retake closer to the mic."
+                    else -> null
+                }
                 state.copy(
                     stage = ReflectionCaptureStage.PREVIEW,
                     previewFilePath = filePath,
@@ -1453,10 +1617,19 @@ class RecordingViewModel private constructor(
                     durationMs = maxOf(state.durationMs, result.durationSeconds * 1000L),
                     recordedBytes = result.fileSizeBytes,
                     audioAmplitude = 0f,
+                    audioIssueMessage = silentWarning,
                     errorCode = null,
                     errorMessage = null,
-                    saarthiMood = moodForStage(ReflectionCaptureStage.PREVIEW),
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.PREVIEW, state.captureMode)
+                    saarthiMood = if (result.audioSignalStatus == AudioSignalStatus.SILENT_OR_NOISE_FLOOR) {
+                        CompanionMood.EMPATHETIC
+                    } else {
+                        moodForStage(ReflectionCaptureStage.PREVIEW)
+                    },
+                    saarthiMessage = if (result.audioSignalStatus == AudioSignalStatus.SILENT_OR_NOISE_FLOOR) {
+                        "I couldn't hear clear audio in this clip. Retake or check your mic."
+                    } else {
+                        saarthiMessageFor(ReflectionCaptureStage.PREVIEW, state.captureMode)
+                    }
                 )
             } else {
                 val message = result.errorMessage
@@ -1538,7 +1711,7 @@ class RecordingViewModel private constructor(
             maxFileSizeBytes > 0L && recordedBytes >= (maxFileSizeBytes * 0.8f).toLong()
 
         fun appendWaveformSample(samples: List<Float>, nextAmplitude: Float): List<Float> {
-            val clamped = nextAmplitude.coerceIn(0.08f, 1f)
+            val clamped = nextAmplitude.coerceIn(0f, 1f)
             return if (samples.size <= 1) listOf(clamped) else samples.drop(1) + clamped
         }
 

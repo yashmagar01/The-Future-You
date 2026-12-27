@@ -1,8 +1,9 @@
 """
-Kinematic Video Analysis Engine for The Future You (v3.0)
+Kinematic Video Analysis Engine for The Future You (v4.0)
 Time-based sampling (~5 fps) with aspect-ratio-corrected geometry, explicit landmark
 visibility gating (> 0.5), jitter-deadzoned wrist travel normalized by shoulder width
-per second, plus framing, lighting, head position, and occlusion observations.
+per second, plus framing, lighting, head position, occlusion observations, and
+downsampled frame-level diagnostic samples.
 """
 
 import json
@@ -238,6 +239,22 @@ def extract_frame_metrics(
     }
 
 
+MAX_FRAME_SAMPLES = 60
+
+
+def downsample_frame_samples(samples: List[Dict[str, Any]], max_samples: int = MAX_FRAME_SAMPLES) -> List[Dict[str, Any]]:
+    """Evenly downsample per-frame observations while preserving first and last samples."""
+    if len(samples) <= max_samples or max_samples <= 0:
+        return list(samples)
+    if max_samples == 1:
+        return [samples[0]]
+    indices = [
+        round(i * (len(samples) - 1) / float(max_samples - 1))
+        for i in range(max_samples)
+    ]
+    return [samples[idx] for idx in indices]
+
+
 def _empty_error_payload(error_msg: str, total_frames: int = 0, total_sampled: int = 0) -> Dict[str, Any]:
     return {
         "video_available": False,
@@ -259,6 +276,8 @@ def _empty_error_payload(error_msg: str, total_frames: int = 0, total_sampled: i
         "total_sampled_frames": total_sampled,
         "total_frames": total_frames,
         "gesture_timeline": [],
+        "sampled_frame_timestamps": [],
+        "frame_samples": [],
         "units": dict(UNITS),
         "unavailable_reasons": {"video": error_msg},
     }
@@ -308,6 +327,7 @@ def analyze_video(video_path: str, sample_interval_sec: float = SAMPLE_INTERVAL_
         head_positions: List[str] = []
         luma_values: List[float] = []
         wrist_velocities: List[Optional[float]] = []
+        raw_frame_samples: List[Dict[str, Any]] = []
         total_gesture_energy = 0.0
         gesture_interval_count = 0
 
@@ -334,7 +354,8 @@ def analyze_video(video_path: str, sample_interval_sec: float = SAMPLE_INTERVAL_
                 if total_sampled == 0 or cur_sec >= next_sample_sec:
                     height, width = frame.shape[:2]
                     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                    luma_values.append(float(np.mean(gray)))
+                    frame_luma = float(np.mean(gray))
+                    luma_values.append(frame_luma)
 
                     rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                     results = pose.process(rgb_frame)
@@ -371,9 +392,29 @@ def analyze_video(video_path: str, sample_interval_sec: float = SAMPLE_INTERVAL_
                             gesture_interval_count += 1
                         wrist_velocities.append(fm["wrist_velocity_sw_per_sec"])
                         prev_wrists = fm["curr_wrists"]
+                        raw_frame_samples.append({
+                            "timestamp_sec": round(cur_sec, 3),
+                            "body_visible": bool(fm["body_visible"]),
+                            "face_visible": bool(fm["face_visible"]),
+                            "landmark_confidence": round(float(fm["landmark_confidence"]), 4)
+                            if fm["landmark_confidence"] is not None
+                            else None,
+                            "posture_ratio": round(float(fm["raw_posture_ratio"]), 4)
+                            if fm["raw_posture_ratio"] is not None
+                            else None,
+                            "lighting_luma": round(frame_luma, 2),
+                        })
                     else:
                         wrist_velocities.append(None)
                         prev_wrists = None
+                        raw_frame_samples.append({
+                            "timestamp_sec": round(cur_sec, 3),
+                            "body_visible": False,
+                            "face_visible": False,
+                            "landmark_confidence": None,
+                            "posture_ratio": None,
+                            "lighting_luma": round(frame_luma, 2),
+                        })
 
                     last_sample_sec = cur_sec
                     next_sample_sec = cur_sec + sample_interval_sec
@@ -432,6 +473,9 @@ def analyze_video(video_path: str, sample_interval_sec: float = SAMPLE_INTERVAL_
                 window = [v for v in wrist_velocities[i : i + window_size] if v is not None]
                 gesture_timeline.append(round(float(np.mean(window)), 4) if window else None)
 
+        frame_samples = downsample_frame_samples(raw_frame_samples, MAX_FRAME_SAMPLES)
+        sampled_frame_timestamps = [s["timestamp_sec"] for s in frame_samples]
+
         return {
             "video_available": True,
             "posture_index": posture_index,
@@ -453,6 +497,8 @@ def analyze_video(video_path: str, sample_interval_sec: float = SAMPLE_INTERVAL_
             "total_sampled_frames": total_sampled,
             "total_frames": total_frames,
             "gesture_timeline": gesture_timeline,
+            "sampled_frame_timestamps": sampled_frame_timestamps,
+            "frame_samples": frame_samples,
             "units": dict(UNITS),
             "unavailable_reasons": unavailable_reasons,
         }

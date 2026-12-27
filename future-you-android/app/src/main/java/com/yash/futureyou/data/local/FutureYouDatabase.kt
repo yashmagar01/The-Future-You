@@ -28,7 +28,7 @@ import com.yash.futureyou.data.local.entity.UserProfile
         PlayUserStateEntity::class,
         PendingPlayScoreEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(DateConverter::class, ListConverter::class)
@@ -231,11 +231,38 @@ abstract class FutureYouDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `importSource` TEXT NOT NULL DEFAULT 'CAPTURED'")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `sourceUri` TEXT")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `videoCodec` TEXT")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `audioCodec` TEXT")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `frameRate` REAL")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `audioSampleRateHz` INTEGER")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `audioChannelCount` INTEGER")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `audioPeakDbfs` REAL")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `audioRmsDbfs` REAL")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `audioSignalStatus` TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                db.execSQL("ALTER TABLE `recordings` ADD COLUMN `mediaVerifiedAt` INTEGER")
+
+                db.execSQL(
+                    """
+                    UPDATE `recordings`
+                    SET `audioSignalStatus` = CASE
+                        WHEN `hasAudioTrack` = 0 THEN 'NO_AUDIO_TRACK'
+                        ELSE 'UNKNOWN'
+                    END
+                    """.trimIndent()
+                )
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
             MIGRATION_3_4,
-            MIGRATION_4_5
+            MIGRATION_4_5,
+            MIGRATION_5_6
         )
 
         @Volatile

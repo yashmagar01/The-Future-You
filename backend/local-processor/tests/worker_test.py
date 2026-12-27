@@ -88,7 +88,7 @@ class TestWorkerWhisper(unittest.TestCase):
             _write_sine_wav(wav_path, 10)
             res = worker_whisper.analyze_audio(wav_path, "")
 
-            self.assertEqual(res["schema_version"], "3.0")
+            self.assertEqual(res["schema_version"], "4.0")
             self.assertAlmostEqual(res["duration"], 10.0, places=2)
             self.assertEqual(len(res["timeline"]), 2)
             self.assertEqual(res["timeline"][0]["time"], "0-5s")

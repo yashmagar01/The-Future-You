@@ -886,7 +886,7 @@ async function processRecording(recording_id, video_path, ownerUserId = null, op
               toneScore,
               advancedMetrics,
             });
-            const analysisVersion = scored.analysisVersion || '3.0';
+            const analysisVersion = scored.analysisVersion || '4.0';
 
             const feedbackData = {
               recording_id: recording_id,
@@ -952,6 +952,13 @@ async function processRecording(recording_id, video_path, ownerUserId = null, op
                   structure_validated: false,
                 },
                 analysis_version: analysisVersion,
+                audio_available: scored.audioAvailable ?? results.audio_available ?? null,
+                audio_signal_quality: scored.audioSignalQuality ?? null,
+                audio_signal_diagnostics: scored.audioSignalDiagnostics ?? null,
+                evidence_coverage: scored.evidenceCoverage ?? null,
+                pillar_contributions: scored.pillarContributions ?? null,
+                extraction_diagnostics: advancedMetrics?.extraction_diagnostics ?? null,
+                media_info: results.media_info ?? null,
                 metrics: scored.metrics ?? null,
                 units: scored.units ?? null,
                 unavailable_reasons: scored.unavailableReasons ?? null,
@@ -2347,6 +2354,10 @@ function buildRecordingAnalysisPayload(recordingRow, feedbackRow) {
   if (feedbackRow.energy_score == null) unavailableMetrics.push('energy');
   if (feedbackRow.structure_score == null) unavailableMetrics.push('structure');
 
+  const transcriptText = typeof insights?.transcript === 'string' ? insights.transcript : '';
+  const hasSpeechForCounts = transcriptText.trim().length > 0;
+  const rawWpm = insights?.clarity?.wpm ?? insights?.pacing?.words_per_minute ?? null;
+
   return {
     overallScore: feedbackRow.overall_score ?? null,
     clarityScore: feedbackRow.clarity_score ?? null,
@@ -2356,20 +2367,29 @@ function buildRecordingAnalysisPayload(recordingRow, feedbackRow) {
     energyScore: feedbackRow.energy_score ?? null,
     structureScore: feedbackRow.structure_score ?? null,
     experimentalCoherenceScore: insights?.sentiment?.experimental_coherence_score ?? null,
-    fillerWordsCount: feedbackRow.filler_words_count ?? 0,
-    stutterCount: feedbackRow.stutter_count ?? 0,
-    wordsPerMinute: insights?.clarity?.wpm ?? insights?.pacing?.words_per_minute ?? 0,
-    transcript: typeof insights?.transcript === 'string' ? insights.transcript : '',
+    fillerWordsCount: hasSpeechForCounts ? (feedbackRow.filler_words_count ?? 0) : null,
+    stutterCount: hasSpeechForCounts ? (feedbackRow.stutter_count ?? 0) : null,
+    wordsPerMinute: rawWpm,
+    transcript: transcriptText,
     strengths: Array.isArray(feedbackRow.strengths) ? feedbackRow.strengths : [],
     improvements: Array.isArray(feedbackRow.improvements) ? feedbackRow.improvements : [],
     unavailableMetrics,
     recordingId: recordingRow.id,
-    // Additive v3 analysis fields (safe null defaults when reading legacy feedback rows)
+    // Additive v3/v4 evidence-backed analysis fields
     analysisVersion:
       recordingRow?.analysis_version ??
       insights?.analysis_version ??
       insights?.scoring_model?.version ??
       null,
+    audioSignalQuality: insights?.audio_signal_quality ?? insights?.audio?.audioSignalQuality ?? null,
+    audioSignalDiagnostics: insights?.audio_signal_diagnostics ?? null,
+    evidenceCoverage: insights?.evidence_coverage ?? null,
+    pillarContributions: insights?.pillar_contributions ?? null,
+    extractionDiagnostics: insights?.extraction_diagnostics ?? null,
+    mediaInfo: insights?.media_info ?? null,
+    visualTimeline: Array.isArray(feedbackRow?.advanced_metrics?.kinematic?.frame_samples)
+      ? feedbackRow.advanced_metrics.kinematic.frame_samples
+      : [],
     wordTimestamps: Array.isArray(insights?.word_timestamps) ? insights.word_timestamps : [],
     timeline: Array.isArray(insights?.timeline) ? insights.timeline : [],
     sentimentLabel:

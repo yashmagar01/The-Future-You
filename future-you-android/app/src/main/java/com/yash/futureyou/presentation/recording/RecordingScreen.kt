@@ -909,7 +909,7 @@ private fun VideoCaptureStage(
                     .fillMaxWidth()
             )
         } else {
-            // Subtle calm Saarthi readiness badge in READY
+            // Subtle calm Noor readiness badge in READY
             Surface(
                 shape = AppShapes.Pill,
                 color = VideoOverlayGlass,
@@ -924,12 +924,12 @@ private fun VideoCaptureStage(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     CompanionCharacter(
-                        mood = uiState.saarthiMood,
+                        mood = uiState.noorMood,
                         size = 28.dp,
-                        contentDescription = uiState.saarthiMood.defaultContentDescription()
+                        contentDescription = uiState.noorMood.defaultContentDescription()
                     )
                     Text(
-                        text = uiState.saarthiMessage,
+                        text = uiState.noorMessage,
                         style = MaterialTheme.typography.labelSmall,
                         color = VideoOverlayText,
                         maxLines = 1,
@@ -1026,16 +1026,16 @@ private fun LiveRecordingStatusStrip(
                     )
                 }
 
-                // Compact Saarthi badge (low-distraction)
+                // Compact Noor badge (low-distraction)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     CompanionCharacter(
-                        mood = uiState.saarthiMood,
+                        mood = uiState.noorMood,
                         size = 32.dp,
                         audioLevel = uiState.audioAmplitude,
-                        contentDescription = uiState.saarthiMood.defaultContentDescription()
+                        contentDescription = uiState.noorMood.defaultContentDescription()
                     )
                 }
             }
@@ -1219,10 +1219,10 @@ private fun AudioFallbackStage(
         }
 
         CompanionCharacter(
-            mood = uiState.saarthiMood,
+            mood = uiState.noorMood,
             size = if (isLandscape) 64.dp else 84.dp,
             audioLevel = uiState.audioAmplitude,
-            contentDescription = uiState.saarthiMood.defaultContentDescription()
+            contentDescription = uiState.noorMood.defaultContentDescription()
         )
 
         Box(
@@ -1357,7 +1357,7 @@ private fun PermissionRecoveryCard(
                         } else {
                             append("microphone")
                         }
-                        append(" access to record portrait video reflections with Saarthi.")
+                        append(" access to record portrait video reflections with Noor.")
                     }
                 } else {
                     "Allow microphone access to record your audio reflection privately on this device."
@@ -1469,9 +1469,9 @@ private fun ProcessingStageCard(uiState: RecordingUiState) {
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
             CompanionCharacter(
-                mood = uiState.saarthiMood,
+                mood = uiState.noorMood,
                 size = 86.dp,
-                contentDescription = uiState.saarthiMood.defaultContentDescription()
+                contentDescription = uiState.noorMood.defaultContentDescription()
             )
             CircularProgressIndicator(
                 color = MaterialTheme.colorScheme.primary,
@@ -1517,7 +1517,7 @@ private fun PreviewReviewStage(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
     ) {
-        // Header strip with Saarthi encouragement
+        // Header strip with Noor encouragement
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

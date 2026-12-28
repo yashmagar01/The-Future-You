@@ -135,7 +135,7 @@ fun HomeScreen(
 
     val companionMessage = remember(recordings, latestAnalyzed, streakStats, hasProcessing, hasNeedsAttention, profile) {
         when {
-            hasProcessing -> "Saarthi is working on your latest reflection. You can leave the app anytime."
+            hasProcessing -> "Noor is working on your latest reflection. You can leave the app anytime."
             hasNeedsAttention -> {
                 val item = recordings.firstOrNull {
                     it.toDisplayState() in setOf(
@@ -160,11 +160,11 @@ fun HomeScreen(
             streakStats.practicedToday ->
                 "You practiced today (${StreakCalculator.formatDurationCompact(streakStats.todayDurationSeconds)}). Keep that momentum steady."
             recordings.isNotEmpty() ->
-                "Ready for a quick drill? Tap Saarthi to jump into Play practice."
+                "Ready for a quick drill? Tap Noor to jump into Play practice."
             profile?.primaryGoal?.isNotBlank() == true ->
                 "Working toward \"${profile!!.primaryGoal}\". Start with one calm 60-second reflection."
             else ->
-                "Hi, I'm Saarthi, your speaking coach. Record a short reflection to unlock real feedback."
+                "Hi, I'm Noor, your speaking coach. Record a short reflection to unlock real feedback."
         }
     }
 
@@ -381,7 +381,7 @@ fun HomeScreen(
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
-                                    text = "Saarthi · Guided practice",
+                                    text = "Noor · Guided practice",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary
                                 )

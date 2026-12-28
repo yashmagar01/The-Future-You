@@ -1185,7 +1185,7 @@ fun AnalysisScreen(
                                             modifier = Modifier.padding(AppSpacing.cardPadding),
                                             verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
                                         ) {
-                                            Text("Saarthi's takeaways", style = MaterialTheme.typography.titleLarge)
+                                            Text("Noor's takeaways", style = MaterialTheme.typography.titleLarge)
                                             actionableFeedback?.let { fb ->
                                                 Text(
                                                     text = fb,
@@ -1327,7 +1327,7 @@ private fun ReflectionStatusBannerCard(
         ReflectionDisplayState.QUEUED ->
             "Your reflection is safely saved and waiting for its analysis to begin. You can leave the app; we'll keep working on it."
         ReflectionDisplayState.ANALYZING ->
-            "Saarthi is reviewing your speech, pauses, and delivery signals. You can leave the app anytime."
+            "Noor is reviewing your speech, pauses, and delivery signals. You can leave the app anytime."
         ReflectionDisplayState.RESULTS_READY ->
             "Your reflection analysis is ready. Let's see how you did!"
         ReflectionDisplayState.TEMPORARY_FAILURE ->

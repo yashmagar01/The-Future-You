@@ -118,8 +118,8 @@ data class RecordingUiState(
     val validationResult: MediaValidationResult? = null,
     val errorCode: String? = null,
     val errorMessage: String? = null,
-    val saarthiMood: CompanionMood = CompanionMood.WELCOMING,
-    val saarthiMessage: String = RecordingViewModel.saarthiMessageFor(
+    val noorMood: CompanionMood = CompanionMood.WELCOMING,
+    val noorMessage: String = RecordingViewModel.noorMessageFor(
         ReflectionCaptureStage.READY,
         CaptureMode.VIDEO
     ),
@@ -381,8 +381,8 @@ class RecordingViewModel private constructor(
                 errorCode = null,
                 errorMessage = null,
                 limitReachedNote = null,
-                saarthiMood = CompanionMood.WELCOMING,
-                saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.READY, mode),
+                noorMood = CompanionMood.WELCOMING,
+                noorMessage = noorMessageFor(ReflectionCaptureStage.READY, mode),
                 availableStorageBytes = queryAvailableStorageBytes()
             )
         }
@@ -431,10 +431,10 @@ class RecordingViewModel private constructor(
                 lens = resolvedLens,
                 quality = resolvedQuality,
                 cameraUnavailableDetected = noCamera,
-                saarthiMessage = if (noCamera && state.stage == ReflectionCaptureStage.READY && state.captureMode == CaptureMode.VIDEO) {
+                noorMessage = if (noCamera && state.stage == ReflectionCaptureStage.READY && state.captureMode == CaptureMode.VIDEO) {
                     "No camera detected. You can switch to audio-only anytime."
                 } else {
-                    state.saarthiMessage
+                    state.noorMessage
                 }
             )
         }
@@ -459,8 +459,8 @@ class RecordingViewModel private constructor(
                 errorCode = CameraCaptureErrorCodes.CAMERA_ERROR,
                 errorMessage = message,
                 cameraUnavailableDetected = it.cameraUnavailableDetected || noCameraHint,
-                saarthiMood = CompanionMood.ERROR,
-                saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, it.captureMode, message)
+                noorMood = CompanionMood.ERROR,
+                noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, it.captureMode, message)
             )
         }
     }
@@ -507,8 +507,8 @@ class RecordingViewModel private constructor(
                     availableStorageBytes = freeBytes,
                     errorCode = CameraCaptureErrorCodes.INSUFFICIENT_STORAGE,
                     errorMessage = msg,
-                    saarthiMood = CompanionMood.ERROR,
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
+                    noorMood = CompanionMood.ERROR,
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
                 )
             }
             return false
@@ -552,8 +552,8 @@ class RecordingViewModel private constructor(
                     } else {
                         state.copy(
                             stage = ReflectionCaptureStage.RECORDING,
-                            saarthiMood = moodForStage(ReflectionCaptureStage.RECORDING),
-                            saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.VIDEO)
+                            noorMood = moodForStage(ReflectionCaptureStage.RECORDING),
+                            noorMessage = noorMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.VIDEO)
                         )
                     }
                 }
@@ -568,8 +568,8 @@ class RecordingViewModel private constructor(
                 } else {
                     state.copy(
                         stage = ReflectionCaptureStage.RECORDING,
-                        saarthiMood = moodForStage(ReflectionCaptureStage.RECORDING),
-                        saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.VIDEO)
+                        noorMood = moodForStage(ReflectionCaptureStage.RECORDING),
+                        noorMessage = noorMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.VIDEO)
                     )
                 }
             }
@@ -616,8 +616,8 @@ class RecordingViewModel private constructor(
                     hasAudibleSample = state.hasAudibleSample || telemetry.hasAudibleSample,
                     audioIssueMessage = audioWarning,
                     waveformSamples = samples,
-                    saarthiMood = moodForStage(nextStage),
-                    saarthiMessage = saarthiMessageFor(nextStage, CaptureMode.VIDEO),
+                    noorMood = moodForStage(nextStage),
+                    noorMessage = noorMessageFor(nextStage, CaptureMode.VIDEO),
                     limitReachedNote = note
                 )
             }
@@ -681,8 +681,8 @@ class RecordingViewModel private constructor(
                     errorCode = null,
                     errorMessage = null,
                     limitReachedNote = null,
-                    saarthiMood = moodForStage(ReflectionCaptureStage.RECORDING),
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.AUDIO_FALLBACK)
+                    noorMood = moodForStage(ReflectionCaptureStage.RECORDING),
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.AUDIO_FALLBACK)
                 )
             }
             startAudioTelemetryLoop(path)
@@ -696,8 +696,8 @@ class RecordingViewModel private constructor(
                     stage = ReflectionCaptureStage.ERROR,
                     errorCode = CameraCaptureErrorCodes.MIC_ERROR,
                     errorMessage = msg,
-                    saarthiMood = CompanionMood.ERROR,
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.AUDIO_FALLBACK, msg)
+                    noorMood = CompanionMood.ERROR,
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.AUDIO_FALLBACK, msg)
                 )
             }
             false
@@ -760,8 +760,8 @@ class RecordingViewModel private constructor(
                     it.copy(
                         stage = ReflectionCaptureStage.PAUSED,
                         audioAmplitude = 0f,
-                        saarthiMood = moodForStage(ReflectionCaptureStage.PAUSED),
-                        saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.PAUSED, CaptureMode.VIDEO)
+                        noorMood = moodForStage(ReflectionCaptureStage.PAUSED),
+                        noorMessage = noorMessageFor(ReflectionCaptureStage.PAUSED, CaptureMode.VIDEO)
                     )
                 }
             }
@@ -775,8 +775,8 @@ class RecordingViewModel private constructor(
                     stage = ReflectionCaptureStage.PAUSED,
                     durationMs = maxOf(it.durationMs, audioAccumulatedMs),
                     audioAmplitude = 0f,
-                    saarthiMood = moodForStage(ReflectionCaptureStage.PAUSED),
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.PAUSED, CaptureMode.AUDIO_FALLBACK)
+                    noorMood = moodForStage(ReflectionCaptureStage.PAUSED),
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.PAUSED, CaptureMode.AUDIO_FALLBACK)
                 )
             }
         }
@@ -791,8 +791,8 @@ class RecordingViewModel private constructor(
                 _uiState.update {
                     it.copy(
                         stage = ReflectionCaptureStage.RECORDING,
-                        saarthiMood = moodForStage(ReflectionCaptureStage.RECORDING),
-                        saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.VIDEO)
+                        noorMood = moodForStage(ReflectionCaptureStage.RECORDING),
+                        noorMessage = noorMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.VIDEO)
                     )
                 }
             }
@@ -802,8 +802,8 @@ class RecordingViewModel private constructor(
             _uiState.update {
                 it.copy(
                     stage = ReflectionCaptureStage.RECORDING,
-                    saarthiMood = moodForStage(ReflectionCaptureStage.RECORDING),
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.AUDIO_FALLBACK)
+                    noorMood = moodForStage(ReflectionCaptureStage.RECORDING),
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.RECORDING, CaptureMode.AUDIO_FALLBACK)
                 )
             }
             val currentPath = _audioPath.value
@@ -823,8 +823,8 @@ class RecordingViewModel private constructor(
                 it.copy(
                     stage = ReflectionCaptureStage.FINALIZING,
                     audioAmplitude = 0f,
-                    saarthiMood = moodForStage(ReflectionCaptureStage.FINALIZING),
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.FINALIZING, CaptureMode.VIDEO)
+                    noorMood = moodForStage(ReflectionCaptureStage.FINALIZING),
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.FINALIZING, CaptureMode.VIDEO)
                 )
             }
             if (!videoController.stopRecording()) {
@@ -835,8 +835,8 @@ class RecordingViewModel private constructor(
                         stage = ReflectionCaptureStage.ERROR,
                         errorCode = CameraCaptureErrorCodes.CAMERA_ERROR,
                         errorMessage = msg,
-                        saarthiMood = CompanionMood.ERROR,
-                        saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
+                        noorMood = CompanionMood.ERROR,
+                        noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
                     )
                 }
             }
@@ -863,8 +863,8 @@ class RecordingViewModel private constructor(
                     durationMs = maxOf(it.durationMs, audioAccumulatedMs),
                     audioAmplitude = 0f,
                     stage = if (path.isNotBlank()) ReflectionCaptureStage.PREVIEW else ReflectionCaptureStage.READY,
-                    saarthiMood = if (path.isNotBlank()) CompanionMood.ENCOURAGING else CompanionMood.WELCOMING,
-                    saarthiMessage = saarthiMessageFor(
+                    noorMood = if (path.isNotBlank()) CompanionMood.ENCOURAGING else CompanionMood.WELCOMING,
+                    noorMessage = noorMessageFor(
                         if (path.isNotBlank()) ReflectionCaptureStage.PREVIEW else ReflectionCaptureStage.READY,
                         CaptureMode.AUDIO_FALLBACK
                     )
@@ -881,8 +881,8 @@ class RecordingViewModel private constructor(
                     stage = ReflectionCaptureStage.ERROR,
                     errorCode = CameraCaptureErrorCodes.NO_VALID_DATA,
                     errorMessage = msg,
-                    saarthiMood = CompanionMood.ERROR,
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.AUDIO_FALLBACK, msg)
+                    noorMood = CompanionMood.ERROR,
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.AUDIO_FALLBACK, msg)
                 )
             }
             return
@@ -893,8 +893,8 @@ class RecordingViewModel private constructor(
                 stage = ReflectionCaptureStage.FINALIZING,
                 durationMs = maxOf(it.durationMs, audioAccumulatedMs),
                 audioAmplitude = 0f,
-                saarthiMood = moodForStage(ReflectionCaptureStage.FINALIZING),
-                saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.FINALIZING, CaptureMode.AUDIO_FALLBACK)
+                noorMood = moodForStage(ReflectionCaptureStage.FINALIZING),
+                noorMessage = noorMessageFor(ReflectionCaptureStage.FINALIZING, CaptureMode.AUDIO_FALLBACK)
             )
         }
         viewModelScope.launch {
@@ -919,8 +919,8 @@ class RecordingViewModel private constructor(
                 durationMs = maxOf(it.durationMs, capturedDurationMs),
                 recordedBytes = maxOf(it.recordedBytes, capturedBytes),
                 audioAmplitude = 0f,
-                saarthiMood = moodForStage(ReflectionCaptureStage.VALIDATING),
-                saarthiMessage = saarthiMessageFor(
+                noorMood = moodForStage(ReflectionCaptureStage.VALIDATING),
+                noorMessage = noorMessageFor(
                     ReflectionCaptureStage.VALIDATING,
                     if (isVideo) CaptureMode.VIDEO else CaptureMode.AUDIO_FALLBACK
                 )
@@ -1041,8 +1041,8 @@ class RecordingViewModel private constructor(
                     stage = ReflectionCaptureStage.PREVIEW,
                     errorCode = null,
                     errorMessage = null,
-                    saarthiMood = moodForStage(ReflectionCaptureStage.PREVIEW),
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.PREVIEW, it.captureMode)
+                    noorMood = moodForStage(ReflectionCaptureStage.PREVIEW),
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.PREVIEW, it.captureMode)
                 )
             }
         } else {
@@ -1056,7 +1056,7 @@ class RecordingViewModel private constructor(
             it.copy(
                 errorCode = "PLAYBACK_ERROR",
                 errorMessage = "Preview playback had an issue: $message You can still retake or discard.",
-                saarthiMood = CompanionMood.ERROR
+                noorMood = CompanionMood.ERROR
             )
         }
     }
@@ -1078,8 +1078,8 @@ class RecordingViewModel private constructor(
                 stage = ReflectionCaptureStage.SAVING,
                 errorCode = null,
                 errorMessage = null,
-                saarthiMood = moodForStage(ReflectionCaptureStage.SAVING),
-                saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.SAVING, it.captureMode)
+                noorMood = moodForStage(ReflectionCaptureStage.SAVING),
+                noorMessage = noorMessageFor(ReflectionCaptureStage.SAVING, it.captureMode)
             )
         }
 
@@ -1127,8 +1127,8 @@ class RecordingViewModel private constructor(
                         stage = ReflectionCaptureStage.ERROR,
                         errorCode = "SAVE_ERROR",
                         errorMessage = msg,
-                        saarthiMood = CompanionMood.ERROR,
-                        saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, it.captureMode, msg)
+                        noorMood = CompanionMood.ERROR,
+                        noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, it.captureMode, msg)
                     )
                 }
             } finally {
@@ -1301,8 +1301,8 @@ class RecordingViewModel private constructor(
                     stage = ReflectionCaptureStage.ERROR,
                     errorCode = CameraCaptureErrorCodes.INSUFFICIENT_STORAGE,
                     errorMessage = msg,
-                    saarthiMood = CompanionMood.ERROR,
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
+                    noorMood = CompanionMood.ERROR,
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
                 )
             }
             return
@@ -1322,8 +1322,8 @@ class RecordingViewModel private constructor(
                 audioIssueMessage = null,
                 errorCode = null,
                 errorMessage = null,
-                saarthiMood = CompanionMood.THINKING,
-                saarthiMessage = "Checking your selected video…"
+                noorMood = CompanionMood.THINKING,
+                noorMessage = "Checking your selected video…"
             )
         }
 
@@ -1381,8 +1381,8 @@ class RecordingViewModel private constructor(
                         sourceUri = null,
                         errorCode = MediaValidator.ERROR_INVALID_CONTAINER,
                         errorMessage = msg,
-                        saarthiMood = CompanionMood.ERROR,
-                        saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
+                        noorMood = CompanionMood.ERROR,
+                        noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
                     )
                 }
             }
@@ -1408,8 +1408,8 @@ class RecordingViewModel private constructor(
             leaveOnDiscardConfirm = false,
             limitReachedNote = null,
             availableStorageBytes = queryAvailableStorageBytes(),
-            saarthiMood = moodForStage(ReflectionCaptureStage.READY),
-            saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.READY, state.captureMode)
+            noorMood = moodForStage(ReflectionCaptureStage.READY),
+            noorMessage = noorMessageFor(ReflectionCaptureStage.READY, state.captureMode)
         )
     }
 
@@ -1503,7 +1503,7 @@ class RecordingViewModel private constructor(
             ReflectionCaptureStage.ERROR -> CompanionMood.ERROR
         }
 
-        fun saarthiMessageFor(
+        fun noorMessageFor(
             stage: ReflectionCaptureStage,
             captureMode: CaptureMode,
             errorMessage: String? = null
@@ -1513,7 +1513,7 @@ class RecordingViewModel private constructor(
             } else {
                 "Audio-only mode is ready. Speak clearly whenever you are."
             }
-            ReflectionCaptureStage.RECORDING -> "Saarthi is listening calmly."
+            ReflectionCaptureStage.RECORDING -> "Noor is listening calmly."
             ReflectionCaptureStage.PAUSED -> "Paused — resume whenever you feel ready."
             ReflectionCaptureStage.FINALIZING -> if (captureMode == CaptureMode.VIDEO) {
                 "Finalizing video…"
@@ -1614,15 +1614,15 @@ class RecordingViewModel private constructor(
                     audioIssueMessage = silentWarning,
                     errorCode = null,
                     errorMessage = null,
-                    saarthiMood = if (result.audioSignalStatus == AudioSignalStatus.SILENT_OR_NOISE_FLOOR) {
+                    noorMood = if (result.audioSignalStatus == AudioSignalStatus.SILENT_OR_NOISE_FLOOR) {
                         CompanionMood.EMPATHETIC
                     } else {
                         moodForStage(ReflectionCaptureStage.PREVIEW)
                     },
-                    saarthiMessage = if (result.audioSignalStatus == AudioSignalStatus.SILENT_OR_NOISE_FLOOR) {
+                    noorMessage = if (result.audioSignalStatus == AudioSignalStatus.SILENT_OR_NOISE_FLOOR) {
                         "I couldn't hear clear audio in this clip. Retake or check your mic."
                     } else {
-                        saarthiMessageFor(ReflectionCaptureStage.PREVIEW, state.captureMode)
+                        noorMessageFor(ReflectionCaptureStage.PREVIEW, state.captureMode)
                     }
                 )
             } else {
@@ -1635,8 +1635,8 @@ class RecordingViewModel private constructor(
                     audioAmplitude = 0f,
                     errorCode = result.errorCode ?: MediaValidator.ERROR_INVALID_CONTAINER,
                     errorMessage = message,
-                    saarthiMood = moodForStage(ReflectionCaptureStage.ERROR),
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, state.captureMode, message)
+                    noorMood = moodForStage(ReflectionCaptureStage.ERROR),
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, state.captureMode, message)
                 )
             }
         }
@@ -1654,8 +1654,8 @@ class RecordingViewModel private constructor(
                     previewFilePath = null,
                     errorCode = null,
                     errorMessage = null,
-                    saarthiMood = moodForStage(ReflectionCaptureStage.READY),
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.READY, state.captureMode)
+                    noorMood = moodForStage(ReflectionCaptureStage.READY),
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.READY, state.captureMode)
                 )
             }
             if (result.isSuccess && !result.filePath.isNullOrBlank()) {
@@ -1664,8 +1664,8 @@ class RecordingViewModel private constructor(
                     durationMs = maxOf(state.durationMs, result.durationMs),
                     recordedBytes = result.fileSizeBytes,
                     audioAmplitude = 0f,
-                    saarthiMood = moodForStage(ReflectionCaptureStage.VALIDATING),
-                    saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.VALIDATING, CaptureMode.VIDEO)
+                    noorMood = moodForStage(ReflectionCaptureStage.VALIDATING),
+                    noorMessage = noorMessageFor(ReflectionCaptureStage.VALIDATING, CaptureMode.VIDEO)
                 )
             }
             val msg = result.errorMessage ?: "Video recording failed. Please try again."
@@ -1674,8 +1674,8 @@ class RecordingViewModel private constructor(
                 audioAmplitude = 0f,
                 errorCode = result.errorCode ?: CameraCaptureErrorCodes.CAMERA_ERROR,
                 errorMessage = msg,
-                saarthiMood = moodForStage(ReflectionCaptureStage.ERROR),
-                saarthiMessage = saarthiMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
+                noorMood = moodForStage(ReflectionCaptureStage.ERROR),
+                noorMessage = noorMessageFor(ReflectionCaptureStage.ERROR, CaptureMode.VIDEO, msg)
             )
         }
 

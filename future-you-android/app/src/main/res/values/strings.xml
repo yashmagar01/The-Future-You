@@ -123,17 +123,17 @@
     <string name="error_permission">Permission denied.</string>
     <string name="error_recording_failed">Recording failed. Please try again.</string>
 
-    <!-- Saarthi Companion Identity -->
-    <string name="saarthi_name">Saarthi</string>
-    <string name="saarthi_cd_welcoming">Saarthi welcoming you</string>
-    <string name="saarthi_cd_listening">Saarthi listening calmly</string>
-    <string name="saarthi_cd_waiting">Saarthi waiting patiently while your reflection is processed</string>
-    <string name="saarthi_cd_thinking">Saarthi analyzing your reflection</string>
-    <string name="saarthi_cd_speaking">Saarthi speaking</string>
-    <string name="saarthi_cd_celebrating">Saarthi celebrating your progress</string>
-    <string name="saarthi_cd_encouraging">Saarthi encouraging you</string>
-    <string name="saarthi_cd_paused">Saarthi paused</string>
-    <string name="saarthi_cd_error">Saarthi alerting you to an issue</string>
+    <!-- Noor Companion Identity -->
+    <string name="noor_name">Noor</string>
+    <string name="noor_cd_welcoming">Noor welcoming you</string>
+    <string name="noor_cd_listening">Noor listening calmly</string>
+    <string name="noor_cd_waiting">Noor waiting patiently while your reflection is processed</string>
+    <string name="noor_cd_thinking">Noor analyzing your reflection</string>
+    <string name="noor_cd_speaking">Noor speaking</string>
+    <string name="noor_cd_celebrating">Noor celebrating your progress</string>
+    <string name="noor_cd_encouraging">Noor encouraging you</string>
+    <string name="noor_cd_paused">Noor paused</string>
+    <string name="noor_cd_error">Noor alerting you to an issue</string>
 
     <!-- Reflections Video Recording -->
     <string name="recording_video_start">Start recording</string>
@@ -193,7 +193,7 @@
     <string name="reflection_status_analyzing_visual_label">Analyzing delivery</string>
     <string name="reflection_status_analyzing_visual_desc">Reviewing posture, framing, and eye contact from your video.</string>
     <string name="reflection_status_generating_feedback_label">Generating feedback</string>
-    <string name="reflection_status_generating_feedback_desc">Saarthi is putting together your personalized coaching report.</string>
+    <string name="reflection_status_generating_feedback_desc">Noor is putting together your personalized coaching report.</string>
     <string name="reflection_status_completed_label">Analysis ready</string>
     <string name="reflection_status_completed_desc">Your reflection analysis is ready. Let\'s see how you did!</string>
     <string name="reflection_status_failed_label">Needs attention</string>
@@ -218,7 +218,7 @@
     <string name="notif_upload_in_progress_title">Uploading reflection…</string>
     <string name="notif_upload_in_progress_body">Keeping your video safe while uploading for analysis.</string>
     <string name="settings_notif_enable_title">Push notifications</string>
-    <string name="settings_notif_enable_subtitle">Allow updates from Saarthi about your reflections</string>
+    <string name="settings_notif_enable_subtitle">Allow updates from Noor about your reflections</string>
     <string name="settings_notif_analysis_ready_title">Analysis ready</string>
     <string name="settings_notif_analysis_ready_subtitle">Notify me when my coaching report is ready</string>
     <string name="settings_notif_failures_title">Upload &amp; analysis issues</string>
@@ -229,7 +229,7 @@
     <!-- Reflection Report -->
     <string name="analysis_report_ready_banner">Your reflection analysis is ready. Let\'s see how you did!</string>
     <string name="analysis_section_overview">Overview</string>
-    <string name="analysis_section_saarthi_takeaway">Saarthi\'s takeaway</string>
+    <string name="analysis_section_noor_takeaway">Noor\'s takeaway</string>
     <string name="analysis_section_strengths">What went well</string>
     <string name="analysis_section_improvements">Focus for next time</string>
     <string name="analysis_section_delivery">Vocal &amp; visual delivery</string>

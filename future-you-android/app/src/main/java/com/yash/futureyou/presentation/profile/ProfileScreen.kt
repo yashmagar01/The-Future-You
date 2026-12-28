@@ -421,7 +421,7 @@ fun ProfileScreen(
                                     verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                                 ) {
                                     Text(
-                                        text = "Notifications are blocked on this device. Allow them so Saarthi can let you know when your reflection analysis is ready.",
+                                        text = "Notifications are blocked on this device. Allow them so Noor can let you know when your reflection analysis is ready.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.onWarningContainer
                                     )
@@ -438,7 +438,7 @@ fun ProfileScreen(
 
                         NotificationToggleRow(
                             title = "Push notifications",
-                            subtitle = "Allow updates from Saarthi about your reflections",
+                            subtitle = "Allow updates from Noor about your reflections",
                             checked = notificationsEnabled,
                             enabled = true,
                             onCheckedChange = viewModel::setNotificationsEnabled

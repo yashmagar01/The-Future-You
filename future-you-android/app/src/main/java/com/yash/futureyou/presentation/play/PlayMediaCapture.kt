@@ -320,7 +320,7 @@ class PlayTtsSpeaker(context: Context) {
 }
 
 /**
- * Plays the bundled Saarthi ElevenLabs level clip (assets/audio/levels/level<N>.mp3).
+ * Plays the bundled Noor ElevenLabs level clip (assets/audio/levels/level<N>.mp3).
  * Static assets only: no API keys, runtime API calls, or system TTS.
  */
 class PlayLevelVoicePlayer(private val context: Context) {

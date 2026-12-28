@@ -163,7 +163,7 @@ class RecordingViewModelTest {
     }
 
     @Test
-    fun saarthiMoodMappingCoversEveryCaptureStage() {
+    fun noorMoodMappingCoversEveryCaptureStage() {
         assertEquals(CompanionMood.WELCOMING, RecordingViewModel.moodForStage(ReflectionCaptureStage.READY))
         assertEquals(CompanionMood.LISTENING, RecordingViewModel.moodForStage(ReflectionCaptureStage.RECORDING))
         assertEquals(CompanionMood.PAUSED, RecordingViewModel.moodForStage(ReflectionCaptureStage.PAUSED))
@@ -196,7 +196,7 @@ class RecordingViewModelTest {
             valid
         )
         assertEquals(ReflectionCaptureStage.PREVIEW, previewState.stage)
-        assertEquals(CompanionMood.ENCOURAGING, previewState.saarthiMood)
+        assertEquals(CompanionMood.ENCOURAGING, previewState.noorMood)
         assertEquals("/data/user/0/app/files/recordings/u/reflection_1.mp4", previewState.previewFilePath)
         assertEquals(4_200_000L, previewState.recordedBytes)
         assertEquals(18_000L, previewState.durationMs)
@@ -216,7 +216,7 @@ class RecordingViewModelTest {
             invalid
         )
         assertEquals(ReflectionCaptureStage.ERROR, errorState.stage)
-        assertEquals(CompanionMood.ERROR, errorState.saarthiMood)
+        assertEquals(CompanionMood.ERROR, errorState.noorMood)
         assertNull(errorState.previewFilePath)
         assertEquals(MediaValidator.ERROR_MISSING_AUDIO_TRACK, errorState.errorCode)
         assertEquals("Video recording is missing an audio track.", errorState.errorMessage)
@@ -248,7 +248,7 @@ class RecordingViewModelTest {
             CameraCaptureResult(null, 9_000L, 0L, CameraCaptureErrorCodes.ENCODING_ERROR, "Encoding failed.")
         )
         assertEquals(ReflectionCaptureStage.ERROR, failed.stage)
-        assertEquals(CompanionMood.ERROR, failed.saarthiMood)
+        assertEquals(CompanionMood.ERROR, failed.noorMood)
         assertEquals(CameraCaptureErrorCodes.ENCODING_ERROR, failed.errorCode)
     }
 
@@ -429,7 +429,7 @@ class RecordingViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ReflectionCaptureStage.ERROR, vm.uiState.value.stage)
-        assertEquals(CompanionMood.ERROR, vm.uiState.value.saarthiMood)
+        assertEquals(CompanionMood.ERROR, vm.uiState.value.noorMood)
         assertEquals(listOf(badPath), deletedPaths)
         assertNull(vm.uiState.value.previewFilePath)
     }

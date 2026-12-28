@@ -263,11 +263,11 @@ fun PlayScreen(
                                 CompanionCharacter(
                                     mood = CompanionMood.WELCOMING,
                                     size = 72.dp,
-                                    contentDescription = "Saarthi, your Future You guide"
+                                    contentDescription = "Noor, your Future You guide"
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Saarthi · your guide",
+                                        text = "Noor · your guide",
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.primary
                                     )

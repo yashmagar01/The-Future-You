@@ -1,6 +1,8 @@
 package com.yash.futureyou.presentation.onboarding
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -32,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -42,19 +46,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -126,9 +134,10 @@ fun OnboardingScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    var currentStep by remember { mutableIntStateOf(0) }
+    var currentStep by rememberSaveable { mutableIntStateOf(0) }
+    var voiceMuted by rememberSaveable { mutableStateOf(false) }
     var selectedPainPoints by remember { mutableStateOf(setOf("Stayed silent", "Doubted yourself")) }
-    val (voiceSpeaker, isSpeaking) = rememberOnboardingVoiceSpeaker()
+    val voicePlayer = rememberOnboardingVoicePlayer()
 
     val sessionState by profileViewModel.sessionState.collectAsStateWithLifecycle()
     val isGoogleSigningIn by profileViewModel.isGoogleSigningIn.collectAsStateWithLifecycle()
@@ -146,10 +155,25 @@ fun OnboardingScreen(
         OnboardingStep.MEET_FUTURE_YOU
     )
 
+    // One beat catalog drives Noor's mood, stage accent and narration for every slide.
+    val rolePhrase = friendlyRolePhrase(viewModel.role)
+    val goalPhrase = friendlyGoalPhrase(viewModel.primaryGoal)
+    val beats = remember(rolePhrase, goalPhrase) { onboardingBeats(rolePhrase, goalPhrase) }
+    val activeBeat = beats[currentStep.coerceIn(beats.indices)]
+    val isCompactCompanion = activeStep !in setOf(
+        OnboardingStep.WELCOME,
+        OnboardingStep.REALITY_CHECK,
+        OnboardingStep.MISSED_OPPORTUNITIES,
+        OnboardingStep.COMFORTING_HOPE,
+        OnboardingStep.EXCITED_PATHWAY,
+        OnboardingStep.MEET_FUTURE_YOU,
+        OnboardingStep.COMPLETION
+    )
+
     val scrollState = rememberScrollState()
     LaunchedEffect(currentStep) {
-        voiceSpeaker.stop()
         scrollState.scrollTo(0)
+        voicePlayer.onBeatChanged(activeBeat, muted = voiceMuted)
     }
 
     val startMandatoryGoogleSignIn: () -> Unit = {
@@ -179,39 +203,30 @@ fun OnboardingScreen(
     }
 
     val toggleVoiceForCurrentStep: () -> Unit = {
-        if (isSpeaking) {
-            voiceSpeaker.stop()
+        if (voicePlayer.isSpeaking) {
+            voicePlayer.stop()
         } else {
-            val rolePhrase = friendlyRolePhrase(viewModel.role)
-            val goalPhrase = friendlyGoalPhrase(viewModel.primaryGoal)
-            when (activeStep) {
-                OnboardingStep.REALITY_CHECK -> voiceSpeaker.speak(
-                    EmotionalScripts.realityCheck(rolePhrase, goalPhrase),
-                    speechRate = 0.90f,
-                    pitch = 0.94f
+            // An explicit tap on the voice pill always opts back in to audio.
+            if (voiceMuted) voiceMuted = false
+            val path = activeBeat.voiceAssetPath
+            val startedAsset = !path.isNullOrBlank() && voicePlayer.playAsset(path)
+            if (!startedAsset) {
+                // Until real clips are dropped into assets/audio/onboarding, read the script on demand.
+                voicePlayer.speakFallback(
+                    text = activeBeat.fallbackSpeech ?: activeBeat.body,
+                    mood = activeBeat.mood
                 )
-                OnboardingStep.MISSED_OPPORTUNITIES -> voiceSpeaker.speak(
-                    EmotionalScripts.MISSED_OPPORTUNITIES,
-                    speechRate = 0.90f,
-                    pitch = 0.95f
-                )
-                OnboardingStep.COMFORTING_HOPE -> voiceSpeaker.speak(
-                    EmotionalScripts.COMFORTING_HOPE,
-                    speechRate = 0.95f,
-                    pitch = 1.00f
-                )
-                OnboardingStep.EXCITED_PATHWAY -> voiceSpeaker.speak(
-                    EmotionalScripts.excitedPathway(goalPhrase),
-                    speechRate = 1.02f,
-                    pitch = 1.04f
-                )
-                OnboardingStep.MEET_FUTURE_YOU -> voiceSpeaker.speak(
-                    EmotionalScripts.MEET_FUTURE_YOU,
-                    speechRate = 0.96f,
-                    pitch = 1.02f
-                )
-                else -> Unit
             }
+        }
+    }
+
+    val toggleMute: () -> Unit = {
+        val nextMuted = !voiceMuted
+        voiceMuted = nextMuted
+        if (nextMuted) {
+            voicePlayer.stop()
+        } else {
+            voicePlayer.onBeatChanged(activeBeat, muted = false)
         }
     }
 
@@ -286,7 +301,23 @@ fun OnboardingScreen(
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
+
+                if (activeBeat.hasVoice) {
+                    FutureYouIconButton(
+                        icon = if (voiceMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = if (voiceMuted) "Unmute Noor's voice" else "Mute Noor's voice",
+                        onClick = toggleMute,
+                        size = 36.dp
+                    )
+                }
             }
+
+            // One shared Noor stage that stays mounted across every onboarding slide.
+            OnboardingCompanionStage(
+                beat = activeBeat,
+                audioLevel = voicePlayer.audioLevel,
+                compact = isCompactCompanion
+            )
 
             // Animated Step Body (strictly one focus per screen, follows system theme)
             AnimatedContent(
@@ -324,7 +355,8 @@ fun OnboardingScreen(
                         OnboardingStep.REALITY_CHECK -> RealityCheckStep(
                             role = viewModel.role,
                             goal = viewModel.primaryGoal,
-                            isSpeaking = isSpeaking,
+                            isSpeaking = voicePlayer.isSpeaking,
+                            voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
                         OnboardingStep.MISSED_OPPORTUNITIES -> MissedOpportunitiesStep(
@@ -336,20 +368,24 @@ fun OnboardingScreen(
                                     selectedPainPoints + title
                                 }
                             },
-                            isSpeaking = isSpeaking,
+                            isSpeaking = voicePlayer.isSpeaking,
+                            voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
                         OnboardingStep.COMFORTING_HOPE -> ComfortingHopeStep(
-                            isSpeaking = isSpeaking,
+                            isSpeaking = voicePlayer.isSpeaking,
+                            voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
                         OnboardingStep.EXCITED_PATHWAY -> ExcitedPathwayStep(
                             goal = viewModel.primaryGoal,
-                            isSpeaking = isSpeaking,
+                            isSpeaking = voicePlayer.isSpeaking,
+                            voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
                         OnboardingStep.MEET_FUTURE_YOU -> MeetFutureYouStep(
-                            isSpeaking = isSpeaking,
+                            isSpeaking = voicePlayer.isSpeaking,
+                            voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
                         OnboardingStep.TOPICS -> TopicsStep(viewModel)
@@ -424,7 +460,7 @@ fun OnboardingScreen(
                             enabled = !isGoogleSigningIn,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                voiceSpeaker.stop()
+                                voicePlayer.stop()
                                 startMandatoryGoogleSignIn()
                             }
                         )
@@ -445,7 +481,7 @@ fun OnboardingScreen(
                             enabled = canAdvance,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                voiceSpeaker.stop()
+                                voicePlayer.stop()
                                 if (currentStep < steps.lastIndex) {
                                     currentStep++
                                 } else if (sessionState.isSignedIn) {
@@ -709,10 +745,6 @@ private fun CompletionStep(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
-        CompanionCharacter(
-            mood = CompanionMood.CELEBRATING,
-            size = 122.dp
-        )
         Text(
             text = "Your plan is ready.",
             style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
@@ -832,26 +864,85 @@ private fun SummaryLine(label: String, value: String) {
 @Composable
 private fun CoachPromptBubble(text: String) {
     val palette = FutureYouThemeTokens.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
+    // The shared stage above already shows Noor; this card carries her prompt in text form.
+    AnimatedCard(
+        shape = AppShapes.SpeechBubble,
+        containerColor = palette.selectedCardFill,
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        CompanionCharacter(mood = CompanionMood.ENCOURAGING, size = 56.dp)
-        AnimatedCard(
-            shape = AppShapes.SpeechBubble,
-            containerColor = palette.selectedCardFill,
-            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-            )
-        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+        )
     }
+}
+
+// =============================================================================
+// SHARED NOOR STAGE — one mounted companion for every onboarding slide
+// =============================================================================
+
+@Composable
+private fun OnboardingCompanionStage(
+    beat: OnboardingBeat,
+    audioLevel: State<Float>,
+    compact: Boolean
+) {
+    val palette = FutureYouThemeTokens.colors
+    val accent by animateColorAsState(
+        targetValue = beat.accentTone.resolveColor(palette),
+        animationSpec = tween(durationMillis = MotionTokens.cardTransitionMs, easing = MotionTokens.easeEmphasized),
+        label = "noor_stage_accent"
+    )
+    val companionSize by animateDpAsState(
+        targetValue = if (compact) 64.dp else 112.dp,
+        animationSpec = tween(durationMillis = MotionTokens.cardTransitionMs, easing = MotionTokens.easeEmphasized),
+        label = "noor_stage_size"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = AppSpacing.xs)
+            .drawBehind {
+                // Soft mood-tinted halo; one gradient, no extra layout nodes.
+                val radius = size.minDimension * 0.9f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.20f), Color.Transparent),
+                        center = center,
+                        radius = radius
+                    ),
+                    radius = radius,
+                    center = center
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        CompanionCharacterWithAudio(
+            mood = beat.mood,
+            size = companionSize,
+            audioLevel = audioLevel
+        )
+    }
+}
+
+/**
+ * Isolates reads of the 30 Hz speaking pulse to this tiny wrapper so the rest of the onboarding
+ * screen does not recompose while Noor talks.
+ */
+@Composable
+private fun CompanionCharacterWithAudio(
+    mood: CompanionMood,
+    size: Dp,
+    audioLevel: State<Float>
+) {
+    CompanionCharacter(
+        mood = mood,
+        size = size,
+        audioLevel = audioLevel.value
+    )
 }
 
 @Composable

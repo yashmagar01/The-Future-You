@@ -1,7 +1,5 @@
 package com.yash.futureyou.presentation.onboarding
 
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -41,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +56,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -68,15 +64,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yash.futureyou.presentation.components.CompanionCharacter
-import com.yash.futureyou.presentation.components.CompanionMood
 import com.yash.futureyou.presentation.components.FutureYouBrandMark
 import com.yash.futureyou.presentation.designsystem.AppShapes
 import com.yash.futureyou.presentation.designsystem.AppSpacing
 import com.yash.futureyou.presentation.designsystem.FutureYouThemeTokens
 import com.yash.futureyou.presentation.designsystem.rememberAnimationsEnabled
-import java.util.Locale
-import java.util.UUID
 
 // =============================================================================
 // PERSONALIZED EMOTIONAL STORY ARC (~60–90 seconds total)
@@ -131,81 +123,11 @@ internal fun friendlyGoalPhrase(rawGoal: String): String = when {
     else -> "grow as a communicator"
 }
 
-internal class OnboardingVoiceSpeaker(
-    private val tts: TextToSpeech?,
-    private val onSpeakingChanged: (Boolean) -> Unit
-) {
-    private var ready by mutableStateOf(false)
-
-    fun markReady(success: Boolean) {
-        ready = success
-    }
-
-    fun speak(text: String, speechRate: Float = 0.95f, pitch: Float = 1.0f) {
-        val engine = tts ?: return
-        if (!ready) return
-        engine.setSpeechRate(speechRate)
-        engine.setPitch(pitch)
-        val utteranceId = UUID.randomUUID().toString()
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-        onSpeakingChanged(true)
-    }
-
-    fun stop() {
-        runCatching { tts?.stop() }
-        onSpeakingChanged(false)
-    }
-
-    fun release() {
-        runCatching {
-            tts?.stop()
-            tts?.shutdown()
-        }
-        onSpeakingChanged(false)
-    }
-}
-
-@Composable
-internal fun rememberOnboardingVoiceSpeaker(): Pair<OnboardingVoiceSpeaker, Boolean> {
-    val context = LocalContext.current
-    var isSpeaking by remember { mutableStateOf(false) }
-
-    val speaker = remember(context) {
-        var holder: OnboardingVoiceSpeaker? = null
-        val engine = runCatching {
-            TextToSpeech(context.applicationContext) { status ->
-                holder?.markReady(status == TextToSpeech.SUCCESS)
-            }.apply {
-                language = Locale.getDefault()
-                setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        isSpeaking = true
-                    }
-
-                    override fun onDone(utteranceId: String?) {
-                        isSpeaking = false
-                    }
-
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        isSpeaking = false
-                    }
-                })
-            }
-        }.getOrNull()
-        OnboardingVoiceSpeaker(engine) { isSpeaking = it }.also { holder = it }
-    }
-
-    DisposableEffect(speaker) {
-        onDispose { speaker.release() }
-    }
-    return speaker to isSpeaking
-}
-
 @Composable
 internal fun VoiceScriptPill(
     label: String,
     isSpeaking: Boolean,
+    muted: Boolean,
     onClick: () -> Unit
 ) {
     val palette = FutureYouThemeTokens.colors
@@ -262,7 +184,11 @@ internal fun VoiceScriptPill(
                 }
             }
             Text(
-                text = if (isSpeaking) "Speaking… Tap to stop" else "$label · Tap to hear",
+                text = when {
+                    isSpeaking -> "Speaking… Tap to stop"
+                    muted -> "Voice muted · Tap to play"
+                    else -> "$label · Tap to hear"
+                },
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.primary
             )
@@ -319,11 +245,6 @@ internal fun SplashOnboardingStep() {
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(AppSpacing.xs))
-        CompanionCharacter(
-            mood = CompanionMood.WELCOMING,
-            size = 136.dp,
-            contentDescription = "Saarthi welcoming you"
-        )
         Surface(
             shape = AppShapes.Pill,
             color = palette.brandPrimarySoft,
@@ -347,6 +268,7 @@ internal fun RealityCheckStep(
     role: String,
     goal: String,
     isSpeaking: Boolean,
+    voiceMuted: Boolean,
     onToggleSpeak: () -> Unit
 ) {
     val palette = FutureYouThemeTokens.colors
@@ -363,12 +285,8 @@ internal fun RealityCheckStep(
         VoiceScriptPill(
             label = "Calm, honest voice",
             isSpeaking = isSpeaking,
+            muted = voiceMuted,
             onClick = onToggleSpeak
-        )
-        CompanionCharacter(
-            mood = CompanionMood.THOUGHTFUL,
-            size = 130.dp,
-            contentDescription = "Saarthi thoughtful"
         )
         Text(
             text = buildAnnotatedString {
@@ -433,6 +351,7 @@ internal fun MissedOpportunitiesStep(
     selectedMoments: Set<String>,
     onToggleMoment: (String) -> Unit,
     isSpeaking: Boolean,
+    voiceMuted: Boolean,
     onToggleSpeak: () -> Unit
 ) {
     val palette = FutureYouThemeTokens.colors
@@ -450,25 +369,18 @@ internal fun MissedOpportunitiesStep(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
+        Surface(
+            shape = AppShapes.SpeechBubble,
+            color = palette.selectedCardFill,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            CompanionCharacter(mood = CompanionMood.EMPATHETIC, size = 68.dp)
-            Surface(
-                shape = AppShapes.SpeechBubble,
-                color = palette.selectedCardFill,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = "\"The biggest wall usually isn't the world — it's the quiet doubt we carry inside.\"",
-                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
+            Text(
+                text = "\"The biggest wall usually isn't the world — it's the quiet doubt we carry inside.\"",
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(12.dp)
+            )
         }
 
         Text(
@@ -485,6 +397,7 @@ internal fun MissedOpportunitiesStep(
         VoiceScriptPill(
             label = "Empathetic voice",
             isSpeaking = isSpeaking,
+            muted = voiceMuted,
             onClick = onToggleSpeak
         )
 
@@ -583,6 +496,7 @@ internal fun MissedOpportunitiesStep(
 @Composable
 internal fun ComfortingHopeStep(
     isSpeaking: Boolean,
+    voiceMuted: Boolean,
     onToggleSpeak: () -> Unit
 ) {
     val palette = FutureYouThemeTokens.colors
@@ -596,12 +510,8 @@ internal fun ComfortingHopeStep(
         VoiceScriptPill(
             label = "Warm, comforting voice",
             isSpeaking = isSpeaking,
+            muted = voiceMuted,
             onClick = onToggleSpeak
-        )
-        CompanionCharacter(
-            mood = CompanionMood.WELCOMING,
-            size = 132.dp,
-            contentDescription = "Saarthi smiling gently"
         )
         Text(
             text = buildAnnotatedString {
@@ -651,6 +561,7 @@ internal fun ComfortingHopeStep(
 internal fun ExcitedPathwayStep(
     goal: String,
     isSpeaking: Boolean,
+    voiceMuted: Boolean,
     onToggleSpeak: () -> Unit
 ) {
     val palette = FutureYouThemeTokens.colors
@@ -673,51 +584,40 @@ internal fun ExcitedPathwayStep(
         VoiceScriptPill(
             label = "Excited & motivational",
             isSpeaking = isSpeaking,
+            muted = voiceMuted,
             onClick = onToggleSpeak
         )
 
-        Box(
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(126.dp),
-            contentAlignment = Alignment.Center
+                .height(92.dp)
+                .padding(horizontal = AppSpacing.md)
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(88.dp)
-                    .align(Alignment.BottomCenter)
-            ) {
-                val w = size.width
-                val h = size.height
-                val curve = Path().apply {
-                    moveTo(w * 0.04f, h * 0.85f)
-                    cubicTo(w * 0.28f, h * 0.85f, w * 0.34f, h * 0.24f, w * 0.50f, h * 0.24f)
-                    cubicTo(w * 0.66f, h * 0.24f, w * 0.72f, h * 0.85f, w * 0.96f, h * 0.85f)
-                }
-                drawPath(
-                    path = curve,
-                    color = primaryColor.copy(alpha = 0.20f),
-                    style = Stroke(width = 16f, cap = StrokeCap.Round)
-                )
-                val measure = PathMeasure().apply { setPath(curve, false) }
-                val drawn = Path()
-                measure.getSegment(0f, measure.length * pathProgress.value, drawn, true)
-                drawPath(
-                    path = drawn,
-                    brush = Brush.horizontalGradient(listOf(primaryColor, palette.warning)),
-                    style = Stroke(width = 6f, cap = StrokeCap.Round)
-                )
-                drawCircle(color = primaryColor, radius = 7f, center = Offset(w * 0.04f, h * 0.85f))
-                if (pathProgress.value > 0.92f) {
-                    drawCircle(color = palette.warning, radius = 8f, center = Offset(w * 0.96f, h * 0.85f))
-                }
+            val w = size.width
+            val h = size.height
+            val curve = Path().apply {
+                moveTo(w * 0.04f, h * 0.85f)
+                cubicTo(w * 0.28f, h * 0.85f, w * 0.34f, h * 0.24f, w * 0.50f, h * 0.24f)
+                cubicTo(w * 0.66f, h * 0.24f, w * 0.72f, h * 0.85f, w * 0.96f, h * 0.85f)
             }
-            CompanionCharacter(
-                mood = CompanionMood.CELEBRATING,
-                size = 112.dp,
-                contentDescription = "Saarthi celebrating"
+            drawPath(
+                path = curve,
+                color = primaryColor.copy(alpha = 0.20f),
+                style = Stroke(width = 16f, cap = StrokeCap.Round)
             )
+            val measure = PathMeasure().apply { setPath(curve, false) }
+            val drawn = Path()
+            measure.getSegment(0f, measure.length * pathProgress.value, drawn, true)
+            drawPath(
+                path = drawn,
+                brush = Brush.horizontalGradient(listOf(primaryColor, palette.warning)),
+                style = Stroke(width = 6f, cap = StrokeCap.Round)
+            )
+            drawCircle(color = primaryColor, radius = 7f, center = Offset(w * 0.04f, h * 0.85f))
+            if (pathProgress.value > 0.92f) {
+                drawCircle(color = palette.warning, radius = 8f, center = Offset(w * 0.96f, h * 0.85f))
+            }
         }
 
         Text(
@@ -827,6 +727,7 @@ private fun GrowthMiniCard(
 @Composable
 internal fun MeetFutureYouStep(
     isSpeaking: Boolean,
+    voiceMuted: Boolean,
     onToggleSpeak: () -> Unit
 ) {
     val palette = FutureYouThemeTokens.colors
@@ -909,12 +810,6 @@ internal fun MeetFutureYouStep(
             )
         }
 
-        CompanionCharacter(
-            mood = CompanionMood.WELCOMING,
-            size = 120.dp,
-            contentDescription = "Saarthi smiling warmly"
-        )
-
         Text(
             text = "Meet Future You",
             style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
@@ -925,6 +820,7 @@ internal fun MeetFutureYouStep(
         VoiceScriptPill(
             label = "Warm welcome voice",
             isSpeaking = isSpeaking,
+            muted = voiceMuted,
             onClick = onToggleSpeak
         )
 

@@ -53,7 +53,7 @@
       "category": "Easy - Calm",
       "emoji": "🌿",
       "difficulty": 1,
-      "prompt": "Before confidence comes calm. Turn your camera on, breathe slow, and let Mochi coach your posture in real time. This is your pre-speaking power-up.",
+      "prompt": "Before confidence comes calm. Turn your camera on, breathe slow, and let Noor coach your posture in real time. This is your pre-speaking power-up.",
       "task": {
         "type": "composure",
         "durationSec": 45,
@@ -963,7 +963,7 @@
       "category": "Hard - Composure",
       "emoji": "🧊",
       "difficulty": 15,
-      "prompt": "When things get tense, calm is your power move. Turn camera on, breathe, and let Mochi coach your posture while you prepare your calm response.",
+      "prompt": "When things get tense, calm is your power move. Turn camera on, breathe, and let Noor coach your posture while you prepare your calm response.",
       "task": {
         "type": "composure",
         "durationSec": 90,

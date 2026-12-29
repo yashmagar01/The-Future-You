@@ -145,7 +145,9 @@ android {
 dependencies {
     val activityVersion = "1.9.0"
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
-    val lifecycleVersion = "2.7.0"
+    // 2.8.5 is the newest lifecycle compatible with compileSdk 34 + Compose 1.6.x and is
+    // required by Rive 11 for androidx.lifecycle.compose.LocalLifecycleOwner.
+    val lifecycleVersion = "2.8.5"
     val navigationVersion = "2.7.7"
     val roomVersion = "2.6.1"
     val hiltVersion = "2.50"
@@ -200,6 +202,29 @@ dependencies {
 
     // Coil for images
     implementation("io.coil-kt:coil-compose:2.5.0")
+
+    // Rive companion runtime (Noor; Canvas fallback when no .riv is bundled).
+    // 11.17.0 requires compileSdk 35 / AGP 8.6+ (Compose BOM 2025.11.01, core-ktx 1.17.0,
+    // lifecycle 2.9.4). 11.8.0 is the newest 11.x release built against Compose BOM 2023.10.00
+    // while exposing the same Compose API (rememberRiveWorkerOrNull, rememberRiveFile,
+    // rememberArtboard, rememberStateMachine, Rive). All 11.x artifacts still declare
+    // core-ktx 1.17.0 / lifecycle 2.9.4, so pin those transitive AndroidX libraries to the
+    // newest compileSdk 34-compatible releases below.
+    implementation("app.rive:rive-android:11.8.0")
+    constraints {
+        implementation("androidx.core:core-ktx:1.13.1") {
+            version { strictly("1.13.1") }
+        }
+        implementation("androidx.core:core:1.13.1") {
+            version { strictly("1.13.1") }
+        }
+        implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.5") {
+            version { strictly("2.8.5") }
+        }
+        implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.5") {
+            version { strictly("2.8.5") }
+        }
+    }
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")

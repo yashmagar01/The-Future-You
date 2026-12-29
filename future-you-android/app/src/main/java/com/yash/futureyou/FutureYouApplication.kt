@@ -9,6 +9,7 @@ import com.yash.futureyou.data.repository.RecordingSyncRepository
 import com.yash.futureyou.data.sharedcontent.SharedContentCatalog
 import com.yash.futureyou.data.storage.MediaExportManager
 import com.yash.futureyou.domain.model.Recording
+import com.yash.futureyou.presentation.components.CompanionRiveRuntime
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,12 @@ class FutureYouApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Idempotent and non-throwing: enables Rive Logcat logging only in debug builds and loads
+        // the native runtime once before any Noor composable renders. Failure keeps Canvas Noor.
+        CompanionRiveRuntime.initialize(
+            context = applicationContext,
+            enableDebugLogging = BuildConfig.DEBUG
+        )
         SharedContentCatalog.initialize(this)
 
         reflectionNotificationManager.setPreferenceReader(object : NotificationPreferenceReader {

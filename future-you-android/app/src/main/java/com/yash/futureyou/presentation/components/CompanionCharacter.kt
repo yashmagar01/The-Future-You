@@ -120,6 +120,40 @@ fun CompanionCharacter(
     val palette = FutureYouThemeTokens.colors
     val animationsEnabled = rememberAnimationsEnabled()
 
+    // Prefer the bundled Rive rig when res/raw/noor_companion.riv is present and satisfies the
+    // CompanionRiveContract; otherwise (or while it loads / on any failure) render the Compose
+    // Canvas rig below. Both paths share this single call site so callers never change.
+    CompanionRiveOrCanvas(
+        mood = mood,
+        modifier = modifier,
+        size = size,
+        audioLevel = audioLevel,
+        contentDescription = contentDescription,
+        isDark = palette.isDark,
+        animationsEnabled = animationsEnabled,
+        canvasFallback = {
+            CompanionCanvasCharacter(
+                mood = mood,
+                modifier = modifier,
+                size = size,
+                audioLevel = audioLevel,
+                contentDescription = contentDescription
+            )
+        }
+    )
+}
+
+@Composable
+private fun CompanionCanvasCharacter(
+    mood: CompanionMood,
+    modifier: Modifier = Modifier,
+    size: Dp = 88.dp,
+    audioLevel: Float = 0f,
+    contentDescription: String? = null
+) {
+    val palette = FutureYouThemeTokens.colors
+    val animationsEnabled = rememberAnimationsEnabled()
+
     // ---- Idle motion clocks -------------------------------------------------------------
     // One slow master loop (6 s) and integer cycle multipliers per mood keep motion seamless
     // while staying smooth when the shared onboarding character changes mood in place.

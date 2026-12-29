@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Noor's .riv is resolved at runtime via Resources.getIdentifier(RAW_RESOURCE_NAME, "raw", ...)
+    so the app can build before the asset exists. Keep it when resource shrinking is enabled in
+    release builds. This file is consumed by the Android resource shrinker and is not packaged.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/noor_companion" />

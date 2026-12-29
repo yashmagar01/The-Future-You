@@ -60,8 +60,6 @@ object MotionTokens {
 fun rememberAnimationsEnabled(): Boolean {
     val inPreview = LocalInspectionMode.current
     if (inPreview) return true
-    // lifecycle-runtime-compose is pinned to 2.7.0 in app/build.gradle.kts, where
-    // androidx.lifecycle.compose.LocalLifecycleOwner does not yet exist (added in 2.8.0).
     val lifecycleOwner = LocalLifecycleOwner.current
     var animationsEnabled by remember {
         mutableStateOf(runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true))

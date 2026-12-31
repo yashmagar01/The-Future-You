@@ -216,7 +216,7 @@ class SharedScoringVectorsTest {
             currentProgress = emptyMap(),
             currentUserState = PlayUserState(),
             levelId = level1.id,
-            rawScore = 65,
+            rawScore = 47, // Level 1 unlockAfterScore=45, +8 for two stars, +15 for three stars.
             sessionId = "sess-1",
             nowEpochMs = 1_760_000_000_000L
         )
@@ -236,19 +236,19 @@ class SharedScoringVectorsTest {
         assertTrue(dup.result.alreadyClaimed)
         assertEquals(0, dup.result.xpEarned)
         assertEquals(40, dup.nextUserState.xp)
-        assertEquals(65, dup.nextProgress[level1.id]?.bestScore)
+        assertEquals(47, dup.nextProgress[level1.id]?.bestScore)
 
         // Lower replay score with new sessionId must not decrease bestScore or award XP.
         val lower = PlayScoring.applyLevelResult(
             currentProgress = first.nextProgress,
             currentUserState = first.nextUserState,
             levelId = level1.id,
-            rawScore = 60,
+            rawScore = 46,
             sessionId = "sess-2",
             nowEpochMs = 1_760_000_002_000L
         )
         assertEquals(0, lower.result.xpEarned)
-        assertEquals(65, lower.nextProgress[level1.id]?.bestScore)
+        assertEquals(47, lower.nextProgress[level1.id]?.bestScore)
 
         // Improved replay with +2 stars (1 -> 3) pays 20% * 2 = 40% of 40 = 16 XP.
         val improved = PlayScoring.applyLevelResult(
@@ -287,8 +287,8 @@ class SharedScoringVectorsTest {
         assertTrue(questDone.nextUserState.badges.contains("badge-streak-7"))
         assertFalse(questDone.nextUserState.badges.contains("badge-streak-30"))
         assertTrue(questDone.nextUserState.badges.contains("badge-quest-complete"))
-        // Level 18 xpReward (160) * 7-day streak (1.2) = 192.
-        assertEquals(192, questDone.result.xpEarned)
+        // Level 18 xpReward (175) * 7-day streak (1.2) = 210.
+        assertEquals(210, questDone.result.xpEarned)
     }
 
     @Test

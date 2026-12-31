@@ -209,6 +209,12 @@ fun MiniGameStageRouter(
                 topics = game.topics,
                 onFinish = onFinish
             )
+            GameKind.READ_ALOUD, GameKind.SPOT_MISTAKE -> PlayMissionStage(
+                level = level,
+                onStep = { _, _ -> },
+                onHint = {},
+                onFinish = MissionFinish { score, _ -> onFinish(score) }
+            )
             GameKind.UNSUPPORTED -> UnsupportedGameFallbackStage(
                 spec = (route as MiniGameStageRoute.GuidedFallback).spec,
                 onFinish = onFinish
@@ -271,13 +277,6 @@ private fun SwipeQuizStage(
     onFinish: (Int) -> Unit
 ) {
     val palette = FutureYouThemeTokens.colors
-    val context = LocalContext.current
-    val tts = remember(enableAudioPrompt) {
-        if (enableAudioPrompt) PlayTtsSpeaker(context) else null
-    }
-    DisposableEffect(tts) {
-        onDispose { tts?.shutdown() }
-    }
 
     if (items.isEmpty()) {
         FutureYouPrimaryButton(text = "Continue", onClick = { onFinish(100) })
@@ -319,9 +318,6 @@ private fun SwipeQuizStage(
         if (answered || lives <= 0) return@LaunchedEffect
         timeLeft = PlayScoring.QUIZ_TIMER_SECONDS
         dragOffsetX = 0f
-        if (enableAudioPrompt) {
-            tts?.speak(item.text)
-        }
         val startedMs = System.currentTimeMillis()
         while (!answered && timeLeft > 0.0) {
             delay(100L)
@@ -461,33 +457,6 @@ private fun SwipeQuizStage(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
             ) {
-                if (enableAudioPrompt) {
-                    Surface(
-                        shape = AppShapes.Pill,
-                        color = palette.brandPrimarySoft,
-                        modifier = Modifier
-                            .clip(AppShapes.Pill)
-                            .clickable { tts?.speak(item.text) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VolumeUp,
-                                contentDescription = "Replay clip",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Listen again",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
                 Text(
                     text = item.text,
                     style = MaterialTheme.typography.titleLarge,

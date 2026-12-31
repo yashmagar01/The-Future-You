@@ -1,6 +1,7 @@
 package com.yash.futureyou.presentation.onboarding
 
 import androidx.compose.ui.graphics.Color
+import com.yash.futureyou.audio.KivoAudioPaths
 import com.yash.futureyou.presentation.components.CompanionMood
 import com.yash.futureyou.presentation.designsystem.ExtendedColors
 
@@ -18,18 +19,16 @@ enum class OnboardingBeatAccent {
  * One expressive moment of the onboarding story.
  *
  * The existing rich slide composables render the visual layout; the beat is the single source of
- * truth for the companion's mood, the subtle halo accent tint, and the optional narration clip.
+ * truth for the companion's mood, the subtle halo accent tint, and the narrated clip.
  *
  * @property id stable identifier (matches the onboarding step id in snake_case)
  * @property title short headline / narration title for the beat
- * @property body narration copy for the beat (equals the voice-over script)
- * @property mood Noor's expression for this beat
+ * @property body narration copy for the beat
+ * @property mood Kivo's expression for this beat
  * @property accentTone subtle theme accent (emerald / amber / slate)
- * @property voiceAssetPath optional compressed clip under `assets/audio/onboarding/`
- *   (mono Ogg/Opus or low-bitrate MP3). Missing files are treated as silent no-ops.
+ * @property voiceAssetPath bundled mono clip under `assets/audio/onboarding/`.
+ *   Missing files are treated as silent no-ops — there is never a TTS fallback.
  * @property voiceLabel optional short label shown on the "Tap to hear" pill
- * @property fallbackSpeech optional on-demand text-to-speech fallback used only while no clip
- *   exists and the user explicitly taps to listen
  */
 data class OnboardingBeat(
     val id: String,
@@ -38,12 +37,11 @@ data class OnboardingBeat(
     val mood: CompanionMood,
     val accentTone: OnboardingBeatAccent = OnboardingBeatAccent.EMERALD,
     val voiceAssetPath: String? = null,
-    val voiceLabel: String? = null,
-    val fallbackSpeech: String? = null
+    val voiceLabel: String? = null
 ) {
-    /** True when this beat can be heard (bundled clip and/or on-demand TTS fallback). */
+    /** True when this beat is mapped to a bundled clip (missing assets simply fail silently). */
     val hasVoice: Boolean
-        get() = !voiceAssetPath.isNullOrBlank() || !fallbackSpeech.isNullOrBlank()
+        get() = !voiceAssetPath.isNullOrBlank()
 
     /** True when the UI should offer the inline voice pill. */
     val showsVoicePill: Boolean
@@ -51,8 +49,7 @@ data class OnboardingBeat(
 }
 
 /** Directory (under `assets/`) where compressed onboarding voice clips live. */
-internal const val ONBOARDING_AUDIO_DIR = "audio/onboarding"
-private const val AUDIO_PREFIX = "$ONBOARDING_AUDIO_DIR/"
+internal const val ONBOARDING_AUDIO_DIR = KivoAudioPaths.ONBOARDING_DIR
 
 /** Maps an [OnboardingBeatAccent] to an existing theme token (no hardcoded colors). */
 internal fun OnboardingBeatAccent.resolveColor(palette: ExtendedColors): Color = when (this) {
@@ -63,7 +60,7 @@ internal fun OnboardingBeatAccent.resolveColor(palette: ExtendedColors): Color =
 
 /**
  * Builds the full onboarding beat list in [OnboardingStep] declaration order.
- * The five emotional story beats reuse the exact [EmotionalScripts] copy so UI and voice match.
+ * Emotional beats use the bundled Kivo voice clips listed in `docs/KIVO_AUDIO_SCRIPT.md`.
  */
 internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<OnboardingBeat> {
     val realityCheck = EmotionalScripts.realityCheck(roleLabel, goalLabel)
@@ -75,9 +72,8 @@ internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<Onboard
             body = "Your ideas deserve a voice that people actually remember. Let's build a plan around you — privately and at your pace.",
             mood = CompanionMood.WELCOMING,
             accentTone = OnboardingBeatAccent.EMERALD,
-            voiceAssetPath = "${AUDIO_PREFIX}01-welcome.ogg",
-            voiceLabel = "Warm welcome",
-            fallbackSpeech = "Welcome to The Future You. Let's take about a minute to shape a plan that sounds like you."
+            voiceAssetPath = KivoAudioPaths.ONBOARDING_WELCOME,
+            voiceLabel = "Warm welcome"
         ),
         OnboardingBeat(
             id = "role",
@@ -89,7 +85,7 @@ internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<Onboard
         OnboardingBeat(
             id = "goal",
             title = "What do you want to grow?",
-            body = "Pick the outcome that matters most right now. Noor will shape your plan around it.",
+            body = "Pick the outcome that matters most right now. Kivo will shape your plan around it.",
             mood = CompanionMood.THINKING,
             accentTone = OnboardingBeatAccent.EMERALD
         ),
@@ -99,9 +95,8 @@ internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<Onboard
             body = realityCheck,
             mood = CompanionMood.SERIOUS,
             accentTone = OnboardingBeatAccent.AMBER,
-            voiceAssetPath = "${AUDIO_PREFIX}02-reality-check.ogg",
-            voiceLabel = "Calm, honest voice",
-            fallbackSpeech = realityCheck
+            voiceAssetPath = KivoAudioPaths.ONBOARDING_REALITY_CHECK,
+            voiceLabel = "Calm, honest voice"
         ),
         OnboardingBeat(
             id = "missed_opportunities",
@@ -109,9 +104,8 @@ internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<Onboard
             body = EmotionalScripts.MISSED_OPPORTUNITIES,
             mood = CompanionMood.DISAPPOINTED,
             accentTone = OnboardingBeatAccent.SLATE,
-            voiceAssetPath = "${AUDIO_PREFIX}03-cost-of-silence.ogg",
-            voiceLabel = "Empathetic voice",
-            fallbackSpeech = EmotionalScripts.MISSED_OPPORTUNITIES
+            voiceAssetPath = KivoAudioPaths.ONBOARDING_DISAPPOINTED,
+            voiceLabel = "Disappointed wake-up call"
         ),
         OnboardingBeat(
             id = "comforting_hope",
@@ -119,9 +113,8 @@ internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<Onboard
             body = EmotionalScripts.COMFORTING_HOPE,
             mood = CompanionMood.EMPATHETIC,
             accentTone = OnboardingBeatAccent.EMERALD,
-            voiceAssetPath = "${AUDIO_PREFIX}04-not-your-fault.ogg",
-            voiceLabel = "Warm, comforting voice",
-            fallbackSpeech = EmotionalScripts.COMFORTING_HOPE
+            voiceAssetPath = KivoAudioPaths.ONBOARDING_EMPATHY,
+            voiceLabel = "Warm, comforting voice"
         ),
         OnboardingBeat(
             id = "excited_pathway",
@@ -129,9 +122,8 @@ internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<Onboard
             body = excitedPathway,
             mood = CompanionMood.CELEBRATING,
             accentTone = OnboardingBeatAccent.EMERALD,
-            voiceAssetPath = "${AUDIO_PREFIX}05-imagine.ogg",
-            voiceLabel = "Excited & motivational",
-            fallbackSpeech = excitedPathway
+            voiceAssetPath = KivoAudioPaths.ONBOARDING_EXCITED,
+            voiceLabel = "Excited & motivational"
         ),
         OnboardingBeat(
             id = "meet_future_you",
@@ -139,9 +131,8 @@ internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<Onboard
             body = EmotionalScripts.MEET_FUTURE_YOU,
             mood = CompanionMood.ENCOURAGING,
             accentTone = OnboardingBeatAccent.EMERALD,
-            voiceAssetPath = "${AUDIO_PREFIX}06-meet-future-you.ogg",
-            voiceLabel = "Warm welcome voice",
-            fallbackSpeech = EmotionalScripts.MEET_FUTURE_YOU
+            voiceAssetPath = KivoAudioPaths.ONBOARDING_EXCITED,
+            voiceLabel = "Excited & motivational"
         ),
         OnboardingBeat(
             id = "topics",
@@ -152,7 +143,7 @@ internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<Onboard
         ),
         OnboardingBeat(
             id = "style",
-            title = "How should Noor sound with you?",
+            title = "How should Kivo sound with you?",
             body = "Choose the coaching voice that helps you feel steady and understood.",
             mood = CompanionMood.LISTENING,
             accentTone = OnboardingBeatAccent.EMERALD
@@ -184,7 +175,8 @@ internal fun onboardingBeats(roleLabel: String, goalLabel: String): List<Onboard
             body = "Your private practice space is set up around your role, goal and daily habit. Let's begin.",
             mood = CompanionMood.CELEBRATING,
             accentTone = OnboardingBeatAccent.EMERALD,
-            voiceAssetPath = "${AUDIO_PREFIX}07-your-plan.ogg"
+            voiceAssetPath = KivoAudioPaths.ONBOARDING_COMMIT,
+            voiceLabel = "Excited commitment"
         )
     )
 }

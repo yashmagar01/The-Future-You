@@ -62,24 +62,29 @@ class PlayScoringTest {
 
     @Test
     fun buildScoreBreakdownAndStarsMatchWebsiteFormulas() {
-        val level1 = PlayLevelsData.findByNumber(1)!! // needsMic=true, speakSeconds=45, unlockAfterScore=60
-        val bd = PlayScoring.buildScoreBreakdown(level1, warmup = 80, seconds = 45.0, covered = 5)
+        // Synthetic speaking level verifies the shared warmup/speaking/coverage formula.
+        val level1 = PlayLevelsData.findByNumber(1)!!
+        val speaking = level1.copy(
+            unlockAfterScore = 60,
+            game = level1.game.copy(needsMic = true, speakSeconds = 45)
+        )
+        val bd = PlayScoring.buildScoreBreakdown(speaking, warmup = 80, seconds = 45.0, covered = 5)
         assertEquals(90, bd.total) // 40 + 30 + 20
-        assertEquals(3, PlayScoring.computeStars(90, level1))
-        assertEquals(2, PlayScoring.computeStars(68, level1))
-        assertEquals(1, PlayScoring.computeStars(60, level1))
-        assertEquals(0, PlayScoring.computeStars(59, level1))
+        assertEquals(3, PlayScoring.computeStars(90, speaking))
+        assertEquals(2, PlayScoring.computeStars(68, speaking))
+        assertEquals(1, PlayScoring.computeStars(60, speaking))
+        assertEquals(0, PlayScoring.computeStars(59, speaking))
 
-        val level1Silent = PlayScoring.buildScoreBreakdown(level1, warmup = 80, seconds = 0.0, covered = 0)
-        assertEquals(40, level1Silent.total)
+        val silent = PlayScoring.buildScoreBreakdown(speaking, warmup = 80, seconds = 0.0, covered = 0)
+        assertEquals(40, silent.total)
 
-        val level6 = PlayLevelsData.findByNumber(6)!! // posture_hold, needsMic=false
-        val postureBd = PlayScoring.buildScoreBreakdown(level6, warmup = 75, seconds = 0.0, covered = 0)
+        val level9 = PlayLevelsData.findByNumber(9)!! // posture_hold, needsMic=false
+        val postureBd = PlayScoring.buildScoreBreakdown(level9, warmup = 75, seconds = 0.0, covered = 0)
         assertEquals(75, postureBd.total)
         assertEquals("Posture checkpoints", postureBd.parts.single().label)
 
-        val level2 = PlayLevelsData.findByNumber(2)!! // swipe_quiz, needsMic=false
-        val quizBd = PlayScoring.buildScoreBreakdown(level2, warmup = 82, seconds = 0.0, covered = 0)
+        val level6 = PlayLevelsData.findByNumber(6)!! // swipe_quiz, needsMic=false
+        val quizBd = PlayScoring.buildScoreBreakdown(level6, warmup = 82, seconds = 0.0, covered = 0)
         assertEquals(82, quizBd.total)
         assertEquals("Accuracy", quizBd.parts.single().label)
     }
@@ -97,7 +102,7 @@ class PlayScoringTest {
             currentProgress = emptyMap(),
             currentUserState = PlayUserState(),
             levelId = level1.id,
-            rawScore = 62, // 1 star (unlockAfterScore=60)
+            rawScore = 47, // clears unlockAfterScore=45 with 1 star, unlocks Level 2 (48)
             sessionId = "sess-1",
             nowEpochMs = day1Ms
         )
@@ -190,10 +195,19 @@ class PlayScoringTest {
         assertEquals(10, PlayLevelsData.playerRanks.size)
         assertEquals(35, PlayLevelsData.allBadges.size)
         assertEquals((1..18).toList(), PlayLevelsData.allLevels.map { it.level })
+        assertEquals(1475, PlayLevelsData.allLevels.sumOf { it.xpReward })
+        assertEquals(45, PlayLevelsData.allLevels.first().unlockAfterScore)
+        assertEquals(85, PlayLevelsData.allLevels.last().unlockAfterScore)
+        for (i in 1 until PlayLevelsData.allLevels.size) {
+            assertTrue(
+                PlayLevelsData.allLevels[i].unlockAfterScore >= PlayLevelsData.allLevels[i - 1].unlockAfterScore
+            )
+        }
         for (lvl in PlayLevelsData.allLevels) {
             assertTrue(lvl.unlockAfterScore in 1..100)
             assertTrue(lvl.xpReward > 0)
             assertTrue(PlayScoring.findBadge(lvl.badge) != null)
+            assertTrue(lvl.goal.isNotBlank())
         }
     }
 }

@@ -102,100 +102,13 @@
       ]
     },
     {
-      "lessonId": "build-your-confidence",
-      "title": "Build Your Confidence",
-      "level": "easy",
-      "order": 2,
-      "minutes": 6,
-      "recap": "Confidence grows through small attempts and specific evidence about what you can already do.",
-      "playLevelId": "level-build-confidence",
-      "video": {
-        "title": "Public Speaking Confidence Isn't Natural. It's Built.",
-        "url": "https://www.youtube.com/watch?v=fhOCdGrbwsg"
-      },
-      "visual": {
-        "kind": "progression",
-        "title": "Confidence builds from evidence",
-        "description": "Small attempts give you real experience to learn from.",
-        "items": [
-          {
-            "label": "Prepare",
-            "detail": "Choose one useful thing to say or ask."
-          },
-          {
-            "label": "Try a small step",
-            "detail": "Take part without demanding perfection."
-          },
-          {
-            "label": "Notice evidence",
-            "detail": "Record what worked and one next step."
-          }
-        ]
-      },
-      "content": [
-        {
-          "type": "paragraph",
-          "heading": "Confidence grows from evidence",
-          "paragraphs": [
-            "Confidence is easier to trust when it rests on things you have done. A short conversation you handled well, a question you asked in a meeting, or a talk you finished despite nerves all count as evidence. One awkward moment does not cancel that evidence.",
-            "You can build that record through small, chosen attempts. Prepare for the situation, try a step that stretches you without overwhelming you, and review what happened. Specific feedback helps too: ask someone what was clear and where they lost the thread."
-          ]
-        },
-        {
-          "type": "list",
-          "heading": "Make the next attempt useful",
-          "introduction": "After you speak, look for information rather than a verdict on yourself.",
-          "items": [
-            {
-              "title": "Name the action",
-              "detail": "Write down what you actually did: asked a follow-up, explained an idea, or stayed in a difficult conversation."
-            },
-            {
-              "title": "Keep feedback specific",
-              "detail": "Ask, \"Which part was easiest to follow?\" instead of \"Was I good?\""
-            },
-            {
-              "title": "Choose one next step",
-              "detail": "Repeat a skill that worked, or practise one part that needs attention. Do not try to repair everything at once."
-            }
-          ]
-        },
-        {
-          "type": "example",
-          "heading": "After a first presentation",
-          "context": "Leena felt shaky during her update. Her colleague noticed that the project summary was clear but the final request came too late.",
-          "lines": [
-            {
-              "speaker": "Leena",
-              "text": "I finished the update and answered the question about timing."
-            },
-            {
-              "speaker": "Colleague",
-              "text": "The summary was easy to follow. Put your request near the start next time."
-            }
-          ],
-          "explanation": "Leena has both evidence of progress and one practical adjustment. That is more useful than deciding she is either a natural speaker or a failure."
-        },
-        {
-          "type": "practice",
-          "heading": "Choose one confidence step",
-          "instructions": "Write down one communication situation you usually avoid. Break it into a step small enough to try this week, then decide what evidence you will look for afterward.",
-          "steps": [
-            "Example: instead of leading a meeting, ask one prepared question.",
-            "Afterward, note what you did and one thing you learned."
-          ],
-          "successSignal": "Your next step is specific enough that you can tell whether you tried it."
-        }
-      ]
-    },
-    {
       "lessonId": "tongue-twisters",
       "title": "Tongue Twisters (Articulation Warm-up)",
       "level": "easy",
-      "order": 3,
+      "order": 2,
       "minutes": 7,
       "recap": "Practise the unclear sound slowly, then bring it back into the phrase at a natural pace.",
-      "playLevelId": "level-1",
+      "playLevelId": "level-pen-in-mouth",
       "video": {
         "title": "A-Z Tongue Twisters for Articulation!",
         "url": "https://www.youtube.com/watch?v=-6Rj_svD3bQ"
@@ -317,10 +230,359 @@
       ]
     },
     {
+      "lessonId": "using-humor",
+      "title": "Using Humor",
+      "level": "hard",
+      "order": 3,
+      "minutes": 6,
+      "recap": "Humor is optional; use it only when it fits the audience, the moment, and the point you want to make.",
+      "playLevelId": "level-read-out-loud",
+      "video": {
+        "title": "Finding the Funny - The Power of Humor in Public Speaking",
+        "url": "https://www.youtube.com/watch?v=UWyuDO_Ouvs"
+      },
+      "visual": {
+        "kind": "humor-filter",
+        "title": "A good joke fits the room",
+        "description": "Check relevance, timing, and audience before deciding whether to use a humorous line.",
+        "items": [
+          {
+            "label": "Relevant",
+            "detail": "Does it connect to the moment or shared topic?"
+          },
+          {
+            "label": "Kind",
+            "detail": "Could someone in the room feel targeted or exposed?"
+          },
+          {
+            "label": "Well timed",
+            "detail": "Is there space for it without interrupting an important moment?"
+          }
+        ]
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "heading": "Humor works best when it includes the room",
+          "paragraphs": [
+            "A light observation can make a presentation feel more human, but humor is not a requirement for every speaker or every moment. It works when the audience understands the situation and does not have to wonder who is being targeted.",
+            "Start with something you genuinely noticed: a harmless mismatch, a familiar inconvenience, or your own small mistake. Give the line a little space, then continue. If it does not get a laugh, do not explain it or blame the audience; simply carry on with the point."
+          ]
+        },
+        {
+          "type": "list",
+          "heading": "Read the moment before adding a joke",
+          "items": [
+            {
+              "title": "Check the stakes",
+              "detail": "A formal update, a serious disclosure, or a tense disagreement may need care more than levity."
+            },
+            {
+              "title": "Choose a safe target",
+              "detail": "A situation or your own harmless habit is safer than a person's identity, vulnerability, or lower status."
+            },
+            {
+              "title": "Keep the point",
+              "detail": "If the joke only distracts from your message, leave it out."
+            },
+            {
+              "title": "Notice the response",
+              "detail": "A smile, silence, or discomfort tells you whether to continue in that direction."
+            }
+          ]
+        },
+        {
+          "type": "example",
+          "heading": "A small line in a presentation",
+          "context": "A speaker is explaining how a team learned to check its work before a release.",
+          "lines": [
+            {
+              "speaker": "Speaker",
+              "text": "We added one final checklist. It is the only document on the project that has become shorter every week."
+            }
+          ],
+          "explanation": "The humor comes from the team's own process, not from singling out a colleague. The speaker can move straight back to the practical lesson."
+        },
+        {
+          "type": "practice",
+          "heading": "Find one low-risk observation",
+          "instructions": "Think of a harmless, familiar moment from your own work or daily routine. Write one line about the situation, then check whether it could embarrass or exclude someone in the room.",
+          "successSignal": "The line feels natural in your voice and the message still makes sense without it."
+        }
+      ]
+    },
+    {
+      "lessonId": "pitch-command",
+      "title": "Pitch Command",
+      "level": "hard",
+      "order": 4,
+      "minutes": 8,
+      "recap": "Shape your elevator pitch for the listener: explain your work, offer relevant evidence, and invite a next step.",
+      "playLevelId": "level-interview-outfit",
+      "video": {
+        "title": "How to Create the Perfect Elevator Pitch - Plus Examples",
+        "url": "https://www.youtube.com/watch?v=Qncmc-yx3gI"
+      },
+      "visual": {
+        "kind": "pitch-outline",
+        "title": "A concise introduction that opens a conversation",
+        "description": "Give the listener a clear picture of your work and an easy way to continue.",
+        "items": [
+          {
+            "label": "Role",
+            "detail": "Say what you do in language this listener knows."
+          },
+          {
+            "label": "Focus",
+            "detail": "Name the problem, audience, or work you connect with."
+          },
+          {
+            "label": "Evidence",
+            "detail": "Offer one relevant project or result."
+          },
+          {
+            "label": "Invitation",
+            "detail": "Ask a question or suggest a natural next step."
+          }
+        ]
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "heading": "Make a short introduction useful to this listener",
+          "paragraphs": [
+            "An elevator pitch is a brief introduction to what you do, what kind of problem you care about, and what conversation you hope to have next. It is not a compressed life story. The useful details depend on who is listening and why you are meeting.",
+            "A strong version sounds like you, uses ordinary words, and leaves room for the other person. You might be looking for advice, a possible collaboration, or simply a chance to explain your work. One clear invitation is better than a string of requests."
+          ]
+        },
+        {
+          "type": "steps",
+          "heading": "Build a version that fits the moment",
+          "steps": [
+            {
+              "title": "Introduce your role",
+              "detail": "Name what you do in language the listener is likely to understand."
+            },
+            {
+              "title": "Choose a useful focus",
+              "detail": "Say what problem, audience, or kind of work your role connects to."
+            },
+            {
+              "title": "Add one piece of proof",
+              "detail": "Mention a relevant project, result, or experience. Keep it accurate and brief."
+            },
+            {
+              "title": "Invite a next step",
+              "detail": "Ask one easy question or offer a simple follow-up that suits the setting."
+            }
+          ]
+        },
+        {
+          "type": "example",
+          "heading": "At a community technology event",
+          "context": "A developer meets someone who works with adult learners.",
+          "lines": [
+            {
+              "speaker": "Developer",
+              "text": "I build learning apps for people who want to practise speaking at work."
+            },
+            {
+              "speaker": "Developer",
+              "text": "I am testing short exercises that fit into a busy day. What communication skills do your learners ask to practise most?"
+            }
+          ],
+          "explanation": "The introduction gives a clear area of work and opens a conversation about the listener's interests. It does not try to prove everything in one breath."
+        },
+        {
+          "type": "practice",
+          "heading": "Make two versions",
+          "instructions": "Write a version for a person who already knows your field and a version for someone new to it. Keep the purpose the same, but change the explanation and invitation to fit each listener.",
+          "successSignal": "Each version sounds natural aloud and gives the listener a clear way to respond."
+        }
+      ]
+    },
+    {
+      "lessonId": "thinking-fast-under-pressure",
+      "title": "Thinking Fast Under Pressure",
+      "level": "hard",
+      "order": 5,
+      "minutes": 7,
+      "recap": "A brief pause gives you time to find the point and choose a simple way to answer.",
+      "playLevelId": "level-1",
+      "video": {
+        "title": "How to Answer ANY Question (Even If You Don't Know The Answer!)",
+        "url": "https://www.youtube.com/watch?v=Bhn71mwOjsA"
+      },
+      "visual": {
+        "kind": "progression",
+        "title": "Create a little thinking room",
+        "description": "A brief pause and a simple structure can turn pressure into a response you can follow.",
+        "items": [
+          {
+            "label": "Pause",
+            "detail": "Take one breath before answering."
+          },
+          {
+            "label": "Find your point",
+            "detail": "Decide what the listener most needs to know."
+          },
+          {
+            "label": "Choose a route",
+            "detail": "Use a reason or one example to support the point."
+          },
+          {
+            "label": "Answer simply",
+            "detail": "Finish the thought before adding more."
+          }
+        ]
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "heading": "You are allowed to take a moment",
+          "paragraphs": [
+            "A surprise question can make you feel that an answer must arrive immediately. It does not. A short pause, a sip of water, or a clarifying question can give you time to understand what is being asked.",
+            "Then answer the question you heard, not every possible question it might contain. Lead with one useful point, support it with a reason or example, and stop when the listener has enough. If you do not know, say what you can confirm and what you would need to check."
+          ]
+        },
+        {
+          "type": "steps",
+          "heading": "A response when your mind goes blank",
+          "steps": [
+            {
+              "title": "Buy a moment honestly",
+              "detail": "Say, \"Let me think about that for a moment,\" or take a quiet breath."
+            },
+            {
+              "title": "Clarify the scope",
+              "detail": "If the question is broad, ask which part matters most or state the part you will answer first."
+            },
+            {
+              "title": "Choose a simple shape",
+              "detail": "Give one point and one supporting reason or example. Add a second point only if it helps."
+            },
+            {
+              "title": "Finish cleanly",
+              "detail": "Summarize your answer or name the information you still need to verify."
+            }
+          ]
+        },
+        {
+          "type": "example",
+          "heading": "A question in a project review",
+          "context": "A manager asks why the latest estimate changed while the team is reviewing a launch plan.",
+          "lines": [
+            {
+              "speaker": "Engineer",
+              "text": "Let me separate the two changes. The estimate increased because testing found a second issue."
+            },
+            {
+              "speaker": "Engineer",
+              "text": "I can confirm the first fix is complete. I will check the second issue's scope and send a revised estimate this afternoon."
+            }
+          ],
+          "explanation": "The answer stays within what the speaker knows and gives a clear next step for what remains uncertain."
+        },
+        {
+          "type": "practice",
+          "heading": "Practise a pause and a clear answer",
+          "instructions": "Ask a partner to give you an unexpected but familiar question. Pause for a breath, answer with one point and one example, and finish in under a minute.",
+          "successSignal": "You respond to the question instead of filling the silence with guesses."
+        }
+      ]
+    },
+    {
+      "lessonId": "build-your-confidence",
+      "title": "Build Your Confidence",
+      "level": "easy",
+      "order": 6,
+      "minutes": 6,
+      "recap": "Confidence grows through small attempts and specific evidence about what you can already do.",
+      "playLevelId": "level-build-confidence",
+      "video": {
+        "title": "Public Speaking Confidence Isn't Natural. It's Built.",
+        "url": "https://www.youtube.com/watch?v=fhOCdGrbwsg"
+      },
+      "visual": {
+        "kind": "progression",
+        "title": "Confidence builds from evidence",
+        "description": "Small attempts give you real experience to learn from.",
+        "items": [
+          {
+            "label": "Prepare",
+            "detail": "Choose one useful thing to say or ask."
+          },
+          {
+            "label": "Try a small step",
+            "detail": "Take part without demanding perfection."
+          },
+          {
+            "label": "Notice evidence",
+            "detail": "Record what worked and one next step."
+          }
+        ]
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "heading": "Confidence grows from evidence",
+          "paragraphs": [
+            "Confidence is easier to trust when it rests on things you have done. A short conversation you handled well, a question you asked in a meeting, or a talk you finished despite nerves all count as evidence. One awkward moment does not cancel that evidence.",
+            "You can build that record through small, chosen attempts. Prepare for the situation, try a step that stretches you without overwhelming you, and review what happened. Specific feedback helps too: ask someone what was clear and where they lost the thread."
+          ]
+        },
+        {
+          "type": "list",
+          "heading": "Make the next attempt useful",
+          "introduction": "After you speak, look for information rather than a verdict on yourself.",
+          "items": [
+            {
+              "title": "Name the action",
+              "detail": "Write down what you actually did: asked a follow-up, explained an idea, or stayed in a difficult conversation."
+            },
+            {
+              "title": "Keep feedback specific",
+              "detail": "Ask, \"Which part was easiest to follow?\" instead of \"Was I good?\""
+            },
+            {
+              "title": "Choose one next step",
+              "detail": "Repeat a skill that worked, or practise one part that needs attention. Do not try to repair everything at once."
+            }
+          ]
+        },
+        {
+          "type": "example",
+          "heading": "After a first presentation",
+          "context": "Leena felt shaky during her update. Her colleague noticed that the project summary was clear but the final request came too late.",
+          "lines": [
+            {
+              "speaker": "Leena",
+              "text": "I finished the update and answered the question about timing."
+            },
+            {
+              "speaker": "Colleague",
+              "text": "The summary was easy to follow. Put your request near the start next time."
+            }
+          ],
+          "explanation": "Leena has both evidence of progress and one practical adjustment. That is more useful than deciding she is either a natural speaker or a failure."
+        },
+        {
+          "type": "practice",
+          "heading": "Choose one confidence step",
+          "instructions": "Write down one communication situation you usually avoid. Break it into a step small enough to try this week, then decide what evidence you will look for afterward.",
+          "steps": [
+            "Example: instead of leading a meeting, ask one prepared question.",
+            "Afterward, note what you did and one thing you learned."
+          ],
+          "successSignal": "Your next step is specific enough that you can tell whether you tried it."
+        }
+      ]
+    },
+    {
       "lessonId": "seven-cs",
       "title": "The 7 Cs of Communication",
       "level": "easy",
-      "order": 4,
+      "order": 7,
       "minutes": 7,
       "recap": "Know your point first; then use the seven Cs to check whether the message is accurate, clear, and actionable.",
       "playLevelId": "level-2",
@@ -445,7 +707,7 @@
       "lessonId": "starting-a-conversation",
       "title": "Starting a Conversation",
       "level": "easy",
-      "order": 5,
+      "order": 8,
       "minutes": 6,
       "recap": "Begin with shared context, follow the other person's answer, and notice whether they want to continue.",
       "playLevelId": "level-3",
@@ -546,7 +808,7 @@
       "lessonId": "eye-contact-body-language",
       "title": "Eye Contact & Body Language",
       "level": "medium",
-      "order": 6,
+      "order": 9,
       "minutes": 6,
       "recap": "Aim for relaxed attention, not a fixed pose; what feels comfortable varies between people and settings.",
       "playLevelId": "level-4",
@@ -628,7 +890,7 @@
       "lessonId": "voice-3p",
       "title": "Voice 3P: Pitch, Pace, Pause",
       "level": "medium",
-      "order": 7,
+      "order": 10,
       "minutes": 6,
       "recap": "Use pitch, pace, and pauses as separate choices that help the listener follow your meaning.",
       "playLevelId": "level-5",
@@ -721,7 +983,7 @@
       "lessonId": "prep-structure",
       "title": "PREP: Structure Your Answer",
       "level": "medium",
-      "order": 8,
+      "order": 11,
       "minutes": 7,
       "recap": "Make your point, explain why, give one example, and return to the point.",
       "playLevelId": "level-6",
@@ -819,7 +1081,7 @@
       "lessonId": "listen-like-a-pro",
       "title": "Listen Like a Pro",
       "level": "medium",
-      "order": 9,
+      "order": 12,
       "minutes": 7,
       "recap": "Listen for the speaker's meaning, check what you understood, and respond to what they actually said.",
       "playLevelId": "level-7",
@@ -924,7 +1186,7 @@
       "lessonId": "five-habits-to-stop",
       "title": "Five Habits to Stop",
       "level": "medium",
-      "order": 10,
+      "order": 13,
       "minutes": 7,
       "recap": "Choose one habit to notice and practise one useful alternative at a time.",
       "playLevelId": "level-8",
@@ -1022,7 +1284,7 @@
       "lessonId": "clean-speech",
       "title": "Clean Speech",
       "level": "medium",
-      "order": 11,
+      "order": 14,
       "minutes": 6,
       "recap": "Notice fillers, pause when you need time, finish your thought, and continue naturally.",
       "playLevelId": "level-clean-speech",
@@ -1108,7 +1370,7 @@
       "lessonId": "steady-pace",
       "title": "Steady Pace",
       "level": "medium",
-      "order": 12,
+      "order": 15,
       "minutes": 6,
       "recap": "Let the listener set the pace: slow down for important ideas and keep familiar details conversational.",
       "playLevelId": "level-steady-pace",
@@ -1190,10 +1452,10 @@
       "lessonId": "storytelling-car",
       "title": "Storytelling with CAR",
       "level": "hard",
-      "order": 13,
+      "order": 16,
       "minutes": 8,
       "recap": "Name the conflict, explain the action you took, and make the result easy to understand.",
-      "playLevelId": "level-9",
+      "playLevelId": "level-story-humor",
       "video": {
         "title": "How to Answer, \"Tell Me About a Challenge\" Using the CAR Method",
         "url": "https://www.youtube.com/watch?v=eRbfSU4NdzQ"
@@ -1277,95 +1539,13 @@
       ]
     },
     {
-      "lessonId": "using-humor",
-      "title": "Using Humor",
-      "level": "hard",
-      "order": 14,
-      "minutes": 6,
-      "recap": "Humor is optional; use it only when it fits the audience, the moment, and the point you want to make.",
-      "playLevelId": "level-10",
-      "video": {
-        "title": "Finding the Funny - The Power of Humor in Public Speaking",
-        "url": "https://www.youtube.com/watch?v=UWyuDO_Ouvs"
-      },
-      "visual": {
-        "kind": "humor-filter",
-        "title": "A good joke fits the room",
-        "description": "Check relevance, timing, and audience before deciding whether to use a humorous line.",
-        "items": [
-          {
-            "label": "Relevant",
-            "detail": "Does it connect to the moment or shared topic?"
-          },
-          {
-            "label": "Kind",
-            "detail": "Could someone in the room feel targeted or exposed?"
-          },
-          {
-            "label": "Well timed",
-            "detail": "Is there space for it without interrupting an important moment?"
-          }
-        ]
-      },
-      "content": [
-        {
-          "type": "paragraph",
-          "heading": "Humor works best when it includes the room",
-          "paragraphs": [
-            "A light observation can make a presentation feel more human, but humor is not a requirement for every speaker or every moment. It works when the audience understands the situation and does not have to wonder who is being targeted.",
-            "Start with something you genuinely noticed: a harmless mismatch, a familiar inconvenience, or your own small mistake. Give the line a little space, then continue. If it does not get a laugh, do not explain it or blame the audience; simply carry on with the point."
-          ]
-        },
-        {
-          "type": "list",
-          "heading": "Read the moment before adding a joke",
-          "items": [
-            {
-              "title": "Check the stakes",
-              "detail": "A formal update, a serious disclosure, or a tense disagreement may need care more than levity."
-            },
-            {
-              "title": "Choose a safe target",
-              "detail": "A situation or your own harmless habit is safer than a person's identity, vulnerability, or lower status."
-            },
-            {
-              "title": "Keep the point",
-              "detail": "If the joke only distracts from your message, leave it out."
-            },
-            {
-              "title": "Notice the response",
-              "detail": "A smile, silence, or discomfort tells you whether to continue in that direction."
-            }
-          ]
-        },
-        {
-          "type": "example",
-          "heading": "A small line in a presentation",
-          "context": "A speaker is explaining how a team learned to check its work before a release.",
-          "lines": [
-            {
-              "speaker": "Speaker",
-              "text": "We added one final checklist. It is the only document on the project that has become shorter every week."
-            }
-          ],
-          "explanation": "The humor comes from the team's own process, not from singling out a colleague. The speaker can move straight back to the practical lesson."
-        },
-        {
-          "type": "practice",
-          "heading": "Find one low-risk observation",
-          "instructions": "Think of a harmless, familiar moment from your own work or daily routine. Write one line about the situation, then check whether it could embarrass or exclude someone in the room.",
-          "successSignal": "The line feels natural in your voice and the message still makes sense without it."
-        }
-      ]
-    },
-    {
       "lessonId": "staying-calm-in-conflict",
       "title": "Staying Calm in Conflict",
       "level": "hard",
-      "order": 15,
+      "order": 17,
       "minutes": 8,
       "recap": "Pause, show you heard the concern, name the issue, and agree on a clear next step.",
-      "playLevelId": "level-11",
+      "playLevelId": "level-calm-pressure",
       "video": {
         "title": "How to Control Your Emotions During a Difficult Conversation: The Harvard Business Review Guide",
         "url": "https://www.youtube.com/watch?v=OntE3tCaUR0"
@@ -1449,186 +1629,6 @@
           "heading": "Prepare one difficult sentence",
           "instructions": "Choose a low-stakes disagreement. Write one factual opening, one sentence about its impact, and one request. Remove words that guess the other person's motives.",
           "successSignal": "Your request is specific and you can say it without attacking the person's character."
-        }
-      ]
-    },
-    {
-      "lessonId": "thinking-fast-under-pressure",
-      "title": "Thinking Fast Under Pressure",
-      "level": "hard",
-      "order": 16,
-      "minutes": 7,
-      "recap": "A brief pause gives you time to find the point and choose a simple way to answer.",
-      "playLevelId": "level-12",
-      "video": {
-        "title": "How to Answer ANY Question (Even If You Don't Know The Answer!)",
-        "url": "https://www.youtube.com/watch?v=Bhn71mwOjsA"
-      },
-      "visual": {
-        "kind": "progression",
-        "title": "Create a little thinking room",
-        "description": "A brief pause and a simple structure can turn pressure into a response you can follow.",
-        "items": [
-          {
-            "label": "Pause",
-            "detail": "Take one breath before answering."
-          },
-          {
-            "label": "Find your point",
-            "detail": "Decide what the listener most needs to know."
-          },
-          {
-            "label": "Choose a route",
-            "detail": "Use a reason or one example to support the point."
-          },
-          {
-            "label": "Answer simply",
-            "detail": "Finish the thought before adding more."
-          }
-        ]
-      },
-      "content": [
-        {
-          "type": "paragraph",
-          "heading": "You are allowed to take a moment",
-          "paragraphs": [
-            "A surprise question can make you feel that an answer must arrive immediately. It does not. A short pause, a sip of water, or a clarifying question can give you time to understand what is being asked.",
-            "Then answer the question you heard, not every possible question it might contain. Lead with one useful point, support it with a reason or example, and stop when the listener has enough. If you do not know, say what you can confirm and what you would need to check."
-          ]
-        },
-        {
-          "type": "steps",
-          "heading": "A response when your mind goes blank",
-          "steps": [
-            {
-              "title": "Buy a moment honestly",
-              "detail": "Say, \"Let me think about that for a moment,\" or take a quiet breath."
-            },
-            {
-              "title": "Clarify the scope",
-              "detail": "If the question is broad, ask which part matters most or state the part you will answer first."
-            },
-            {
-              "title": "Choose a simple shape",
-              "detail": "Give one point and one supporting reason or example. Add a second point only if it helps."
-            },
-            {
-              "title": "Finish cleanly",
-              "detail": "Summarize your answer or name the information you still need to verify."
-            }
-          ]
-        },
-        {
-          "type": "example",
-          "heading": "A question in a project review",
-          "context": "A manager asks why the latest estimate changed while the team is reviewing a launch plan.",
-          "lines": [
-            {
-              "speaker": "Engineer",
-              "text": "Let me separate the two changes. The estimate increased because testing found a second issue."
-            },
-            {
-              "speaker": "Engineer",
-              "text": "I can confirm the first fix is complete. I will check the second issue's scope and send a revised estimate this afternoon."
-            }
-          ],
-          "explanation": "The answer stays within what the speaker knows and gives a clear next step for what remains uncertain."
-        },
-        {
-          "type": "practice",
-          "heading": "Practise a pause and a clear answer",
-          "instructions": "Ask a partner to give you an unexpected but familiar question. Pause for a breath, answer with one point and one example, and finish in under a minute.",
-          "successSignal": "You respond to the question instead of filling the silence with guesses."
-        }
-      ]
-    },
-    {
-      "lessonId": "pitch-command",
-      "title": "Pitch Command",
-      "level": "hard",
-      "order": 17,
-      "minutes": 8,
-      "recap": "Shape your elevator pitch for the listener: explain your work, offer relevant evidence, and invite a next step.",
-      "playLevelId": "level-pitch-command",
-      "video": {
-        "title": "How to Create the Perfect Elevator Pitch - Plus Examples",
-        "url": "https://www.youtube.com/watch?v=Qncmc-yx3gI"
-      },
-      "visual": {
-        "kind": "pitch-outline",
-        "title": "A concise introduction that opens a conversation",
-        "description": "Give the listener a clear picture of your work and an easy way to continue.",
-        "items": [
-          {
-            "label": "Role",
-            "detail": "Say what you do in language this listener knows."
-          },
-          {
-            "label": "Focus",
-            "detail": "Name the problem, audience, or work you connect with."
-          },
-          {
-            "label": "Evidence",
-            "detail": "Offer one relevant project or result."
-          },
-          {
-            "label": "Invitation",
-            "detail": "Ask a question or suggest a natural next step."
-          }
-        ]
-      },
-      "content": [
-        {
-          "type": "paragraph",
-          "heading": "Make a short introduction useful to this listener",
-          "paragraphs": [
-            "An elevator pitch is a brief introduction to what you do, what kind of problem you care about, and what conversation you hope to have next. It is not a compressed life story. The useful details depend on who is listening and why you are meeting.",
-            "A strong version sounds like you, uses ordinary words, and leaves room for the other person. You might be looking for advice, a possible collaboration, or simply a chance to explain your work. One clear invitation is better than a string of requests."
-          ]
-        },
-        {
-          "type": "steps",
-          "heading": "Build a version that fits the moment",
-          "steps": [
-            {
-              "title": "Introduce your role",
-              "detail": "Name what you do in language the listener is likely to understand."
-            },
-            {
-              "title": "Choose a useful focus",
-              "detail": "Say what problem, audience, or kind of work your role connects to."
-            },
-            {
-              "title": "Add one piece of proof",
-              "detail": "Mention a relevant project, result, or experience. Keep it accurate and brief."
-            },
-            {
-              "title": "Invite a next step",
-              "detail": "Ask one easy question or offer a simple follow-up that suits the setting."
-            }
-          ]
-        },
-        {
-          "type": "example",
-          "heading": "At a community technology event",
-          "context": "A developer meets someone who works with adult learners.",
-          "lines": [
-            {
-              "speaker": "Developer",
-              "text": "I build learning apps for people who want to practise speaking at work."
-            },
-            {
-              "speaker": "Developer",
-              "text": "I am testing short exercises that fit into a busy day. What communication skills do your learners ask to practise most?"
-            }
-          ],
-          "explanation": "The introduction gives a clear area of work and opens a conversation about the listener's interests. It does not try to prove everything in one breath."
-        },
-        {
-          "type": "practice",
-          "heading": "Make two versions",
-          "instructions": "Write a version for a person who already knows your field and a version for someone new to it. Keep the purpose the same, but change the explanation and invitation to fit each listener.",
-          "successSignal": "Each version sounds natural aloud and gives the listener a clear way to respond."
         }
       ]
     },

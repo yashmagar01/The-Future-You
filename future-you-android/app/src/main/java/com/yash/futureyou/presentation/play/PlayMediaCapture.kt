@@ -7,8 +7,6 @@ import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -256,128 +254,6 @@ class PcmVoiceRecorder(private val context: Context) {
     private fun putShortLE(arr: ByteArray, offset: Int, value: Short) {
         arr[offset] = (value.toInt() and 0xFF).toByte()
         arr[offset + 1] = ((value.toInt() ushr 8) and 0xFF).toByte()
-    }
-}
-
-/**
- * Simple TTS wrapper for Play intro coaching and Listening Quiz spoken prompts.
- */
-class PlayTtsSpeaker(context: Context) {
-    private var ready = false
-    private var tts: TextToSpeech? = null
-    private var pendingText: String? = null
-    var onSpeakingChanged: ((Boolean) -> Unit)? = null
-
-    init {
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.US
-                tts?.setSpeechRate(0.96f)
-                tts?.setPitch(1.05f)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        onSpeakingChanged?.invoke(true)
-                    }
-                    override fun onDone(utteranceId: String?) {
-                        onSpeakingChanged?.invoke(false)
-                    }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        onSpeakingChanged?.invoke(false)
-                    }
-                })
-                ready = true
-                pendingText?.let {
-                    pendingText = null
-                    speak(it)
-                }
-            }
-        }
-    }
-
-    fun speak(text: String) {
-        if (text.isBlank()) return
-        if (!ready) {
-            pendingText = text
-            return
-        }
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "play_${System.currentTimeMillis()}")
-    }
-
-    fun stop() {
-        pendingText = null
-        runCatching { tts?.stop() }
-        onSpeakingChanged?.invoke(false)
-    }
-
-    fun shutdown() {
-        pendingText = null
-        runCatching { tts?.stop() }
-        runCatching { tts?.shutdown() }
-        tts = null
-        ready = false
-    }
-}
-
-/**
- * Plays the bundled Noor ElevenLabs level clip (assets/audio/levels/level<N>.mp3).
- * Static assets only: no API keys, runtime API calls, or system TTS.
- */
-class PlayLevelVoicePlayer(private val context: Context) {
-    private var player: MediaPlayer? = null
-    var onSpeakingChanged: ((Boolean) -> Unit)? = null
-
-    fun play(levelNumber: Int, onFinished: (() -> Unit)? = null) {
-        stop()
-        val afd = runCatching {
-            context.assets.openFd("audio/levels/level$levelNumber.mp3")
-        }.getOrNull()
-        if (afd == null) {
-            onFinished?.invoke()
-            return
-        }
-        val mp = MediaPlayer()
-        player = mp
-        try {
-            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-            mp.setOnCompletionListener {
-                releasePlayer()
-                onSpeakingChanged?.invoke(false)
-                onFinished?.invoke()
-            }
-            mp.setOnErrorListener { _, _, _ ->
-                releasePlayer()
-                onSpeakingChanged?.invoke(false)
-                onFinished?.invoke()
-                true
-            }
-            mp.prepare()
-            mp.start()
-            onSpeakingChanged?.invoke(true)
-        } catch (_: Exception) {
-            releasePlayer()
-            onSpeakingChanged?.invoke(false)
-            onFinished?.invoke()
-        } finally {
-            runCatching { afd.close() }
-        }
-    }
-
-    fun stop() {
-        val wasPlaying = player != null
-        releasePlayer()
-        if (wasPlaying) onSpeakingChanged?.invoke(false)
-    }
-
-    fun shutdown() {
-        onSpeakingChanged = null
-        stop()
-    }
-
-    private fun releasePlayer() {
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
-        player = null
     }
 }
 

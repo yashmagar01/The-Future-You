@@ -1,8 +1,8 @@
 package com.yash.futureyou
 
+import com.yash.futureyou.audio.KivoAudioPaths
 import com.yash.futureyou.presentation.components.CompanionMood
 import com.yash.futureyou.presentation.components.defaultContentDescription
-import com.yash.futureyou.presentation.onboarding.EmotionalScripts
 import com.yash.futureyou.presentation.onboarding.ONBOARDING_AUDIO_DIR
 import com.yash.futureyou.presentation.onboarding.OnboardingBeatAccent
 import com.yash.futureyou.presentation.onboarding.OnboardingStep
@@ -67,7 +67,7 @@ class OnboardingBeatTest {
             assertTrue("$path must live under $ONBOARDING_AUDIO_DIR/", path.startsWith("$ONBOARDING_AUDIO_DIR/"))
             assertTrue("$path must be a compressed clip", path.endsWith(".ogg") || path.endsWith(".mp3"))
         }
-        // Form steps stay voice-free so Noor never talks over a choice the user is making.
+        // Form steps stay voice-free so Kivo never talks over a choice the user is making.
         OnboardingStep.entries
             .filter { it.name.lowercase() !in voiceBeats.map { b -> b.id }.toSet() }
             .map { onboardingBeatFor(it, role, goal) }
@@ -78,26 +78,27 @@ class OnboardingBeatTest {
     }
 
     @Test
-    fun storyFallbacksMatchTheOnScreenEmotionalScripts() {
+    fun everyStoryBeatMapsToItsMatchingBundledVoiceClip() {
+        fun voicePathOf(step: OnboardingStep) = onboardingBeatFor(step, role, goal).voiceAssetPath
+        assertEquals(KivoAudioPaths.ONBOARDING_WELCOME, voicePathOf(OnboardingStep.WELCOME))
+        assertEquals(KivoAudioPaths.ONBOARDING_REALITY_CHECK, voicePathOf(OnboardingStep.REALITY_CHECK))
+        assertEquals(KivoAudioPaths.ONBOARDING_DISAPPOINTED, voicePathOf(OnboardingStep.MISSED_OPPORTUNITIES))
+        assertEquals(KivoAudioPaths.ONBOARDING_EMPATHY, voicePathOf(OnboardingStep.COMFORTING_HOPE))
+        assertEquals(KivoAudioPaths.ONBOARDING_EXCITED, voicePathOf(OnboardingStep.EXCITED_PATHWAY))
+        assertEquals(KivoAudioPaths.ONBOARDING_EXCITED, voicePathOf(OnboardingStep.MEET_FUTURE_YOU))
+        assertEquals(KivoAudioPaths.ONBOARDING_COMMIT, voicePathOf(OnboardingStep.COMPLETION))
+
+        val allVoicePaths = beats.mapNotNull { it.voiceAssetPath }.toSet()
         assertEquals(
-            EmotionalScripts.realityCheck(role, goal),
-            onboardingBeatFor(OnboardingStep.REALITY_CHECK, role, goal).fallbackSpeech
-        )
-        assertEquals(
-            EmotionalScripts.MISSED_OPPORTUNITIES,
-            onboardingBeatFor(OnboardingStep.MISSED_OPPORTUNITIES, role, goal).fallbackSpeech
-        )
-        assertEquals(
-            EmotionalScripts.COMFORTING_HOPE,
-            onboardingBeatFor(OnboardingStep.COMFORTING_HOPE, role, goal).fallbackSpeech
-        )
-        assertEquals(
-            EmotionalScripts.excitedPathway(goal),
-            onboardingBeatFor(OnboardingStep.EXCITED_PATHWAY, role, goal).fallbackSpeech
-        )
-        assertEquals(
-            EmotionalScripts.MEET_FUTURE_YOU,
-            onboardingBeatFor(OnboardingStep.MEET_FUTURE_YOU, role, goal).fallbackSpeech
+            setOf(
+                KivoAudioPaths.ONBOARDING_WELCOME,
+                KivoAudioPaths.ONBOARDING_REALITY_CHECK,
+                KivoAudioPaths.ONBOARDING_DISAPPOINTED,
+                KivoAudioPaths.ONBOARDING_EMPATHY,
+                KivoAudioPaths.ONBOARDING_EXCITED,
+                KivoAudioPaths.ONBOARDING_COMMIT
+            ),
+            allVoicePaths
         )
     }
 
@@ -109,7 +110,7 @@ class OnboardingBeatTest {
                 assertTrue(beat.hasVoice)
             }
             if (!beat.voiceLabel.isNullOrBlank()) {
-                assertTrue("${beat.id} labels must be backed by a clip or fallback", beat.hasVoice)
+                assertTrue("${beat.id} labels must be backed by a bundled clip", beat.hasVoice)
             }
             if (!beat.voiceAssetPath.isNullOrBlank()) {
                 assertTrue("${beat.id} clip path must be registered in the voice catalog", beat.hasVoice)

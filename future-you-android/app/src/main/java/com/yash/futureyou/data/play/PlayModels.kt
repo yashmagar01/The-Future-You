@@ -31,6 +31,8 @@ enum class GameKind(val key: String, val label: String) {
     FILLER_HUNT("filler_hunt", "Filler hunt"),
     BREATHING("breathing", "Breathing game"),
     CURVEBALL("curveball", "Curveball challenge"),
+    READ_ALOUD("read_aloud", "Read aloud"),
+    SPOT_MISTAKE("spot_mistake", "Spot the mistake"),
     UNSUPPORTED("unsupported", "Guided practice");
 
     companion object {
@@ -66,6 +68,11 @@ data class OrderItem(
     val hint: String
 )
 
+data class OrderRound(
+    val prompt: String = "",
+    val items: List<OrderItem> = emptyList()
+)
+
 data class ChoiceItem(
     val text: String,
     val correct: Boolean = false
@@ -88,6 +95,7 @@ data class PlayGame(
     val phrases: List<String> = emptyList(),
     val quiz: List<QuizItem> = emptyList(),
     val order: List<OrderItem> = emptyList(),
+    val orderRounds: List<OrderRound> = emptyList(),
     val choices: List<ChoiceItem> = emptyList(),
     val prompt: String? = null,
     val fillers: String? = null,
@@ -132,7 +140,8 @@ data class PlayLevel(
     val focusMetrics: List<String>,
     val unlockAfterScore: Int,
     val xpReward: Int,
-    val badge: String
+    val badge: String,
+    val goal: String = ""
 )
 
 enum class LevelStatus {

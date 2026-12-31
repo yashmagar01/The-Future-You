@@ -117,17 +117,44 @@ export function validateSharedContent(sharedRoot = SHARED_ROOT) {
     assert(badgeById.has(lvl.badge) || badgeByTitle.has(lvl.badge), `Play level ${lvl.id}: missing badge reference "${lvl.badge}"`);
 
     const game = lvl.game;
-    if (game?.kind === 'karaoke') assert(Array.isArray(game.phrases) && game.phrases.length > 0, `Play level ${lvl.id}: karaoke missing phrases`);
-    if (game?.kind === 'swipe_quiz' || game?.kind === 'listening_quiz') assert(Array.isArray(game.quiz) && game.quiz.length > 0, `Play level ${lvl.id}: quiz missing items`);
-    if (game?.kind === 'drag_order') assert(Array.isArray(game.order) && game.order.length > 0, `Play level ${lvl.id}: drag_order missing order`);
+    if (game?.kind === 'karaoke' || game?.kind === 'read_aloud') {
+      assert(Array.isArray(game.phrases) && game.phrases.length > 0, `Play level ${lvl.id}: ${game.kind} missing phrases`);
+    }
+    if (game?.kind === 'swipe_quiz') {
+      assert(Array.isArray(game.quiz) && game.quiz.length > 0, `Play level ${lvl.id}: swipe_quiz missing quiz items`);
+    }
+    if (game?.kind === 'listening_quiz') {
+      const hasQuiz = Array.isArray(game.quiz) && game.quiz.length > 0;
+      const hasClipChoices = Array.isArray(game.challenges) && game.challenges.length > 0 && Array.isArray(game.choices) && game.choices.length > 0;
+      assert(hasQuiz || hasClipChoices, `Play level ${lvl.id}: listening_quiz missing quiz items or clips+choices`);
+      if (!hasQuiz) {
+        assert((game.choices ?? []).some((c) => c.correct === true), `Play level ${lvl.id}: listening_quiz missing correct choice`);
+        assert((game.choices ?? []).every((_, idx) => idx % 3 !== 2 || (game.choices ?? []).slice(idx - 2, idx + 1).some((c) => c.correct === true)), `Play level ${lvl.id}: listening_quiz needs one correct choice per 3 replies`);
+        assert((game.choices ?? []).length === (game.challenges ?? []).length * 3, `Play level ${lvl.id}: listening_quiz needs 3 choices per clip`);
+      }
+    }
+    if (game?.kind === 'drag_order') {
+      const hasOrder = Array.isArray(game.order) && game.order.length > 0;
+      const hasRounds = Array.isArray(game.orderRounds) && game.orderRounds.length > 0 && game.orderRounds.every((round) => Array.isArray(round.items) && round.items.length > 0);
+      assert(hasOrder || hasRounds, `Play level ${lvl.id}: drag_order missing order or orderRounds`);
+      assert(Array.isArray(game.orderRounds) === false || hasRounds, `Play level ${lvl.id}: drag_order orderRounds must contain items`);
+    }
     if (game?.kind === 'pitch_builder') {
       assert(Array.isArray(game.choices) && game.choices.length > 0, `Play level ${lvl.id}: pitch_builder missing choices`);
       assert((game.choices ?? []).some((c) => c.correct === true), `Play level ${lvl.id}: pitch_builder missing correct choice`);
+      assert((game.challenges ?? []).length > 0, `Play level ${lvl.id}: pitch_builder missing scenario challenges`);
+      assert((game.choices ?? []).length === (game.challenges ?? []).length * 3, `Play level ${lvl.id}: pitch_builder needs 3 choices per scenario`);
+      assert((game.choices ?? []).every((_, idx) => idx % 3 !== 2 || (game.choices ?? []).slice(idx - 2, idx + 1).some((c) => c.correct === true)), `Play level ${lvl.id}: pitch_builder needs one correct choice per scenario`);
     }
     if (game?.kind === 'say_three_ways') assert(Array.isArray(game.emotions) && game.emotions.length > 0, `Play level ${lvl.id}: say_three_ways missing emotions`);
     if (game?.kind === 'filler_hunt') assert(typeof game.fillers === 'string' && game.fillers.trim().length > 0, `Play level ${lvl.id}: filler_hunt missing fillers`);
     if (game?.kind === 'curveball') assert(Array.isArray(game.topics) && game.topics.length > 0, `Play level ${lvl.id}: curveball missing topics`);
     if (game?.kind === 'breathing' || game?.kind === 'posture_hold') assert(Array.isArray(game.challenges) && game.challenges.length > 0, `Play level ${lvl.id}: ${game.kind} missing challenges`);
+    if (game?.kind === 'spot_mistake') {
+      assert(Array.isArray(game.challenges) && game.challenges.length >= 3, `Play level ${lvl.id}: spot_mistake needs 3 mistake hotspots`);
+      assert((game.challenges ?? []).every((c) => typeof c === 'string' && c.includes('|')), `Play level ${lvl.id}: spot_mistake challenges must be "mistake|fix feedback"`);
+    }
+
   }
 
   for (const [levelId, qq] of Object.entries(play.quickQuizzes ?? {})) {

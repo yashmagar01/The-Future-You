@@ -1,20 +1,18 @@
 # Onboarding voice clips
 
-Noor's onboarding narration lives here. The app reads the catalog paths in
-`presentation/onboarding/OnboardingBeat.kt`; any missing file is a silent no-op (and the
-"Tap to hear" pill falls back to on-device TTS until the clip exists).
+Kivo's onboarding narration lives here as pre-rendered, bundled clips. The app reads the
+catalog paths in `presentation/onboarding/OnboardingBeat.kt` and plays them through the shared
+`KivoAudioManager`; a missing file is a silent no-op (no crash and no synthesized fallback).
 
-Drop compressed clips with these exact file names:
+Full script, exact spoken lines, durations, and tone directions: `docs/KIVO_AUDIO_SCRIPT.md`.
 
-| File | Beat | Suggested vibe |
+| File | Beat(s) | Vibe |
 | --- | --- | --- |
-| `01-welcome.ogg` | Welcome | warm, inviting |
-| `02-reality-check.ogg` | Reality check | calm, honest, steady |
-| `03-cost-of-silence.ogg` | Cost of silence | low, reflective |
-| `04-not-your-fault.ogg` | It's not your fault | warm, comforting |
-| `05-imagine.ogg` | Imagine stepping up | bright, motivational |
-| `06-meet-future-you.ogg` | Meet The Future You | friendly welcome |
-| `07-your-plan.ogg` | Plan ready | celebratory |
+| `welcome.mp3` | Welcome | Warm, inviting |
+| `reality_check.mp3` | Reality check | Calm, honest, steady |
+| `disappointed.mp3` | Missed opportunities | Disappointed but caring, reflective |
+| `empathy.mp3` | Comforting hope | Soft, empathetic, reassuring |
+| `excited.mp3` | Excited pathway, Meet your Future You | Bright, motivational |
+| `commit.mp3` | Your plan is ready | Encouraging, committed |
 
-Format target: **mono**, 24–48 kbps Ogg/Opus (or 48–64 kbps mono MP3), 8–15 seconds each
-(≈ 30–150 KB per clip), normalised around -16 LUFS. Keep the total folder under ~1 MB.
+Format: **mono**, 44.1 kHz, 64 kbps MP3, normalized around −16 LUFS, 1–5 seconds each.

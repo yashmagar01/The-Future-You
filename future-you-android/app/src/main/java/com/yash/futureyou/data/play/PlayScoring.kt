@@ -100,12 +100,16 @@ object PlayScoring {
         level: PlayLevel,
         config: PlayScoringConfig = scoringConfig
     ): Int {
+        // Unified poster mapping (mirrors presentation LevelScoring.starsFor):
+        // 0 stars below the level unlock threshold; 1 star at the threshold;
+        // 2 stars at 65+; 3 stars at 85+.
         val clamped = score.coerceIn(0, 100)
-        val stars = config.stars
-        if (clamped < level.unlockAfterScore + stars.oneStarDelta) return 0
-        if (clamped >= level.unlockAfterScore + stars.threeStarDelta) return 3
-        if (clamped >= level.unlockAfterScore + stars.twoStarDelta) return 2
-        return 1
+        if (clamped < level.unlockAfterScore) return 0
+        return when {
+            clamped >= 85 -> 3
+            clamped >= 65 -> 2
+            else -> 1
+        }
     }
 
     fun computeStars(

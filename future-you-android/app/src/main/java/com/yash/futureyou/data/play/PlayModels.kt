@@ -24,13 +24,15 @@ enum class GameKind(val key: String, val label: String) {
     KARAOKE("karaoke", "Karaoke reading"),
     SWIPE_QUIZ("swipe_quiz", "Swipe quiz"),
     PITCH_BUILDER("pitch_builder", "Pick & say"),
-    POSTURE_HOLD("posture_hold", "Live posture hold"),
+    POSTURE_HOLD("posture_hold", "Guided posture & gaze timer"),
     SAY_THREE_WAYS("say_three_ways", "Voice play"),
     DRAG_ORDER("drag_order", "Tap-to-order puzzle"),
     LISTENING_QUIZ("listening_quiz", "Listening quiz"),
     FILLER_HUNT("filler_hunt", "Filler hunt"),
     BREATHING("breathing", "Breathing game"),
     CURVEBALL("curveball", "Curveball challenge"),
+    READ_ALOUD("read_aloud", "Read aloud"),
+    SPOT_MISTAKE("spot_mistake", "Spot the mistake"),
     UNSUPPORTED("unsupported", "Guided practice");
 
     companion object {
@@ -66,6 +68,11 @@ data class OrderItem(
     val hint: String
 )
 
+data class OrderRound(
+    val prompt: String = "",
+    val items: List<OrderItem> = emptyList()
+)
+
 data class ChoiceItem(
     val text: String,
     val correct: Boolean = false
@@ -88,6 +95,7 @@ data class PlayGame(
     val phrases: List<String> = emptyList(),
     val quiz: List<QuizItem> = emptyList(),
     val order: List<OrderItem> = emptyList(),
+    val orderRounds: List<OrderRound> = emptyList(),
     val choices: List<ChoiceItem> = emptyList(),
     val prompt: String? = null,
     val fillers: String? = null,
@@ -132,7 +140,14 @@ data class PlayLevel(
     val focusMetrics: List<String>,
     val unlockAfterScore: Int,
     val xpReward: Int,
-    val badge: String
+    val badge: String,
+    val goal: String = "",
+    /**
+     * Explicit bundled narration clip for this level (e.g.
+     * `audio/play/levels/kivo_level_03.wav`). Never derived positionally from the level number,
+     * so a re-ordered catalog can never play another level's audio. Null/blank means silent.
+     */
+    val voiceAssetPath: String? = null
 )
 
 enum class LevelStatus {

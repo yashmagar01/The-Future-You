@@ -64,58 +64,6 @@
       ]
     },
     {
-      "id": "build-your-confidence",
-      "title": "Build Your Confidence",
-      "legacyLearnId": null,
-      "legacyTitle": "Build Your Confidence",
-      "topic": "Build your confidence",
-      "level": "easy",
-      "minutes": 3,
-      "legacyMinutes": 5,
-      "available": false,
-      "playLevelId": "level-build-confidence",
-      "playLevelNumber": 2,
-      "flashOrder": 14,
-      "cards": [
-        {
-          "kind": "hook",
-          "text": "You know your topic well, but you still do not feel confident."
-        },
-        {
-          "kind": "concept",
-          "text": "Confidence is built, not born. It grows from doing, seeing others like you succeed, honest feedback, calm nerves and reflection."
-        },
-        {
-          "kind": "flip",
-          "question": "What are the 5 sources of confidence?",
-          "answer": "Mastery experience, seeing others like you succeed, specific honest feedback, managing nerves, and reflection."
-        },
-        {
-          "kind": "saythis",
-          "dont": "\"I am bad at speaking. I will mess up.\"",
-          "say": "\"I have prepared. I can do this, and I get better every time.\""
-        },
-        {
-          "kind": "quiz",
-          "question": "Which one is a mastery experience?",
-          "options": [
-            "Watching a video about speaking.",
-            "Giving a short talk and getting through it.",
-            "Hoping you feel brave."
-          ],
-          "answerIndex": 1
-        },
-        {
-          "kind": "tryit",
-          "task": "Make eye contact with one person, use your hands, and say 3 good things about yourself out loud. Then picture yourself as an expert."
-        },
-        {
-          "kind": "recap",
-          "text": "Eye contact, hands, positive self-talk, picture yourself as an expert. Confidence grows from doing."
-        }
-      ]
-    },
-    {
       "id": "tongue-twisters",
       "title": "Tongue Twisters",
       "legacyLearnId": null,
@@ -125,8 +73,8 @@
       "minutes": 3,
       "legacyMinutes": 3,
       "available": false,
-      "playLevelId": "level-1",
-      "playLevelNumber": 3,
+      "playLevelId": "level-pen-in-mouth",
+      "playLevelNumber": 2,
       "flashOrder": 1,
       "cards": [
         {
@@ -168,6 +116,219 @@
       ]
     },
     {
+      "id": "using-humor",
+      "title": "Using Humor",
+      "legacyLearnId": "tone-and-expression",
+      "legacyTitle": "Using Humor",
+      "topic": "Using humor",
+      "level": "hard",
+      "minutes": 3,
+      "legacyMinutes": 6,
+      "available": true,
+      "playLevelId": "level-read-out-loud",
+      "playLevelNumber": 3,
+      "flashOrder": 10,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Everyone respected the serious speaker, but remembered the funny one."
+        },
+        {
+          "kind": "concept",
+          "text": "In a normal conversation, switch to a light, funny moment at the right time."
+        },
+        {
+          "kind": "flip",
+          "question": "What should humor never do?",
+          "answer": "Make fun of the other person."
+        },
+        {
+          "kind": "saythis",
+          "dont": "Joke at someone's expense.",
+          "say": "\"I debugged for 3 hours and found a missing semicolon. We're best friends now.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "When should you hold back humor?",
+          "options": [
+            "When the mood is serious.",
+            "When everyone is smiling.",
+            "While telling a story."
+          ],
+          "answerIndex": 0
+        },
+        {
+          "kind": "tryit",
+          "task": "Add one funny line to a story you already tell."
+        },
+        {
+          "kind": "recap",
+          "text": "Read the room, keep it light, joke about yourself."
+        }
+      ]
+    },
+    {
+      "id": "pitch-command",
+      "title": "Pitch Command",
+      "legacyLearnId": null,
+      "legacyTitle": "Pitch Command",
+      "topic": "Pitch command",
+      "level": "hard",
+      "minutes": 3,
+      "legacyMinutes": 6,
+      "available": false,
+      "playLevelId": "level-interview-outfit",
+      "playLevelNumber": 4,
+      "flashOrder": 17,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You get 30 seconds with someone important, and you ramble."
+        },
+        {
+          "kind": "concept",
+          "text": "An elevator pitch has 4 parts: Who you are, What you do, Why it matters, and your Ask."
+        },
+        {
+          "kind": "flip",
+          "question": "What is the last part of an elevator pitch?",
+          "answer": "The ask: what you want the listener to do next."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"Um, I do many things, so, yeah...\"",
+          "say": "\"I'm Anjali, a developer. I build learning apps that help students speak with confidence. Can I show you a demo?\""
+        },
+        {
+          "kind": "quiz",
+          "question": "What does the Ask mean in a pitch?",
+          "options": [
+            "Your life story.",
+            "Questions the listener asks you.",
+            "What you want them to do next."
+          ],
+          "answerIndex": 2
+        },
+        {
+          "kind": "tryit",
+          "task": "Write your 4-part pitch and say it out loud in 30 seconds."
+        },
+        {
+          "kind": "recap",
+          "text": "Who, What, Why, Ask. Keep it under 30 seconds."
+        }
+      ]
+    },
+    {
+      "id": "thinking-fast-under-pressure",
+      "title": "Thinking Fast Under Pressure",
+      "legacyLearnId": null,
+      "legacyTitle": "Thinking Fast Under Pressure",
+      "topic": "Thinking fast under pressure",
+      "level": "hard",
+      "minutes": 3,
+      "legacyMinutes": 8,
+      "available": false,
+      "playLevelId": "level-1",
+      "playLevelNumber": 5,
+      "flashOrder": 12,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "Someone asks a surprise question, and your mind goes blank."
+        },
+        {
+          "kind": "concept",
+          "text": "Take a 3-second clarity pause. Then use the 3-2-1 rule: 3 steps, 2 types, 1 thing."
+        },
+        {
+          "kind": "flip",
+          "question": "What do you do in the first 3 seconds?",
+          "answer": "Pause, and find one solid point."
+        },
+        {
+          "kind": "flip",
+          "question": "How do you handle a curveball question?",
+          "answer": "Pause, breathe, then answer in 3 points."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"Uhh, umm, I don't know...\"",
+          "say": "(pause) \"There are 2 types. First...\""
+        },
+        {
+          "kind": "quiz",
+          "question": "What is the best daily practice?",
+          "options": [
+            "Speak for 2 minutes on a random topic.",
+            "Read silently.",
+            "Avoid questions."
+          ],
+          "answerIndex": 0
+        },
+        {
+          "kind": "tryit",
+          "task": "Pick a random topic (chai, rain, your phone) and speak on it for 2 minutes."
+        },
+        {
+          "kind": "recap",
+          "text": "3-second pause, then 3-2-1. Practice 2 minutes daily."
+        }
+      ]
+    },
+    {
+      "id": "build-your-confidence",
+      "title": "Build Your Confidence",
+      "legacyLearnId": null,
+      "legacyTitle": "Build Your Confidence",
+      "topic": "Build your confidence",
+      "level": "easy",
+      "minutes": 3,
+      "legacyMinutes": 5,
+      "available": false,
+      "playLevelId": "level-build-confidence",
+      "playLevelNumber": 6,
+      "flashOrder": 14,
+      "cards": [
+        {
+          "kind": "hook",
+          "text": "You know your topic well, but you still do not feel confident."
+        },
+        {
+          "kind": "concept",
+          "text": "Confidence is built, not born. It grows from doing, seeing others like you succeed, honest feedback, calm nerves and reflection."
+        },
+        {
+          "kind": "flip",
+          "question": "What are the 5 sources of confidence?",
+          "answer": "Mastery experience, seeing others like you succeed, specific honest feedback, managing nerves, and reflection."
+        },
+        {
+          "kind": "saythis",
+          "dont": "\"I am bad at speaking. I will mess up.\"",
+          "say": "\"I have prepared. I can do this, and I get better every time.\""
+        },
+        {
+          "kind": "quiz",
+          "question": "Which one is a mastery experience?",
+          "options": [
+            "Watching a video about speaking.",
+            "Giving a short talk and getting through it.",
+            "Hoping you feel brave."
+          ],
+          "answerIndex": 1
+        },
+        {
+          "kind": "tryit",
+          "task": "Make eye contact with one person, use your hands, and say 3 good things about yourself out loud. Then picture yourself as an expert."
+        },
+        {
+          "kind": "recap",
+          "text": "Eye contact, hands, positive self-talk, picture yourself as an expert. Confidence grows from doing."
+        }
+      ]
+    },
+    {
       "id": "seven-cs",
       "title": "The 7 Cs of Communication",
       "legacyLearnId": null,
@@ -178,7 +339,7 @@
       "legacyMinutes": 5,
       "available": false,
       "playLevelId": "level-2",
-      "playLevelNumber": 4,
+      "playLevelNumber": 7,
       "flashOrder": 2,
       "cards": [
         {
@@ -230,7 +391,7 @@
       "legacyMinutes": 5,
       "available": false,
       "playLevelId": "level-3",
-      "playLevelNumber": 5,
+      "playLevelNumber": 8,
       "flashOrder": 3,
       "cards": [
         {
@@ -282,7 +443,7 @@
       "legacyMinutes": 6,
       "available": true,
       "playLevelId": "level-4",
-      "playLevelNumber": 6,
+      "playLevelNumber": 9,
       "flashOrder": 4,
       "cards": [
         {
@@ -344,7 +505,7 @@
       "legacyMinutes": 8,
       "available": true,
       "playLevelId": "level-5",
-      "playLevelNumber": 7,
+      "playLevelNumber": 10,
       "flashOrder": 5,
       "cards": [
         {
@@ -401,7 +562,7 @@
       "legacyMinutes": 10,
       "available": true,
       "playLevelId": "level-6",
-      "playLevelNumber": 8,
+      "playLevelNumber": 11,
       "flashOrder": 6,
       "cards": [
         {
@@ -453,7 +614,7 @@
       "legacyMinutes": 6,
       "available": false,
       "playLevelId": "level-7",
-      "playLevelNumber": 9,
+      "playLevelNumber": 12,
       "flashOrder": 7,
       "cards": [
         {
@@ -505,7 +666,7 @@
       "legacyMinutes": 5,
       "available": true,
       "playLevelId": "level-8",
-      "playLevelNumber": 10,
+      "playLevelNumber": 13,
       "flashOrder": 8,
       "cards": [
         {
@@ -557,7 +718,7 @@
       "legacyMinutes": 5,
       "available": false,
       "playLevelId": "level-clean-speech",
-      "playLevelNumber": 11,
+      "playLevelNumber": 14,
       "flashOrder": 15,
       "cards": [
         {
@@ -609,7 +770,7 @@
       "legacyMinutes": 5,
       "available": false,
       "playLevelId": "level-steady-pace",
-      "playLevelNumber": 12,
+      "playLevelNumber": 15,
       "flashOrder": 16,
       "cards": [
         {
@@ -660,8 +821,8 @@
       "minutes": 3,
       "legacyMinutes": 7,
       "available": false,
-      "playLevelId": "level-9",
-      "playLevelNumber": 13,
+      "playLevelId": "level-story-humor",
+      "playLevelNumber": 16,
       "flashOrder": 9,
       "cards": [
         {
@@ -708,58 +869,6 @@
       ]
     },
     {
-      "id": "using-humor",
-      "title": "Using Humor",
-      "legacyLearnId": "tone-and-expression",
-      "legacyTitle": "Using Humor",
-      "topic": "Using humor",
-      "level": "hard",
-      "minutes": 3,
-      "legacyMinutes": 6,
-      "available": true,
-      "playLevelId": "level-10",
-      "playLevelNumber": 14,
-      "flashOrder": 10,
-      "cards": [
-        {
-          "kind": "hook",
-          "text": "Everyone respected the serious speaker, but remembered the funny one."
-        },
-        {
-          "kind": "concept",
-          "text": "In a normal conversation, switch to a light, funny moment at the right time."
-        },
-        {
-          "kind": "flip",
-          "question": "What should humor never do?",
-          "answer": "Make fun of the other person."
-        },
-        {
-          "kind": "saythis",
-          "dont": "Joke at someone's expense.",
-          "say": "\"I debugged for 3 hours and found a missing semicolon. We're best friends now.\""
-        },
-        {
-          "kind": "quiz",
-          "question": "When should you hold back humor?",
-          "options": [
-            "When the mood is serious.",
-            "When everyone is smiling.",
-            "While telling a story."
-          ],
-          "answerIndex": 0
-        },
-        {
-          "kind": "tryit",
-          "task": "Add one funny line to a story you already tell."
-        },
-        {
-          "kind": "recap",
-          "text": "Read the room, keep it light, joke about yourself."
-        }
-      ]
-    },
-    {
       "id": "staying-calm-in-conflict",
       "title": "Staying Calm in Conflict",
       "legacyLearnId": null,
@@ -769,8 +878,8 @@
       "minutes": 3,
       "legacyMinutes": 7,
       "available": false,
-      "playLevelId": "level-11",
-      "playLevelNumber": 15,
+      "playLevelId": "level-calm-pressure",
+      "playLevelNumber": 17,
       "flashOrder": 11,
       "cards": [
         {
@@ -808,115 +917,6 @@
         {
           "kind": "recap",
           "text": "Pause, Process, Plan, Proceed. No react, give respond."
-        }
-      ]
-    },
-    {
-      "id": "thinking-fast-under-pressure",
-      "title": "Thinking Fast Under Pressure",
-      "legacyLearnId": null,
-      "legacyTitle": "Thinking Fast Under Pressure",
-      "topic": "Thinking fast under pressure",
-      "level": "hard",
-      "minutes": 3,
-      "legacyMinutes": 8,
-      "available": false,
-      "playLevelId": "level-12",
-      "playLevelNumber": 16,
-      "flashOrder": 12,
-      "cards": [
-        {
-          "kind": "hook",
-          "text": "Someone asks a surprise question, and your mind goes blank."
-        },
-        {
-          "kind": "concept",
-          "text": "Take a 3-second clarity pause. Then use the 3-2-1 rule: 3 steps, 2 types, 1 thing."
-        },
-        {
-          "kind": "flip",
-          "question": "What do you do in the first 3 seconds?",
-          "answer": "Pause, and find one solid point."
-        },
-        {
-          "kind": "flip",
-          "question": "How do you handle a curveball question?",
-          "answer": "Pause, breathe, then answer in 3 points."
-        },
-        {
-          "kind": "saythis",
-          "dont": "\"Uhh, umm, I don't know...\"",
-          "say": "(pause) \"There are 2 types. First...\""
-        },
-        {
-          "kind": "quiz",
-          "question": "What is the best daily practice?",
-          "options": [
-            "Speak for 2 minutes on a random topic.",
-            "Read silently.",
-            "Avoid questions."
-          ],
-          "answerIndex": 0
-        },
-        {
-          "kind": "tryit",
-          "task": "Pick a random topic (chai, rain, your phone) and speak on it for 2 minutes."
-        },
-        {
-          "kind": "recap",
-          "text": "3-second pause, then 3-2-1. Practice 2 minutes daily."
-        }
-      ]
-    },
-    {
-      "id": "pitch-command",
-      "title": "Pitch Command",
-      "legacyLearnId": null,
-      "legacyTitle": "Pitch Command",
-      "topic": "Pitch command",
-      "level": "hard",
-      "minutes": 3,
-      "legacyMinutes": 6,
-      "available": false,
-      "playLevelId": "level-pitch-command",
-      "playLevelNumber": 17,
-      "flashOrder": 17,
-      "cards": [
-        {
-          "kind": "hook",
-          "text": "You get 30 seconds with someone important, and you ramble."
-        },
-        {
-          "kind": "concept",
-          "text": "An elevator pitch has 4 parts: Who you are, What you do, Why it matters, and your Ask."
-        },
-        {
-          "kind": "flip",
-          "question": "What is the last part of an elevator pitch?",
-          "answer": "The ask: what you want the listener to do next."
-        },
-        {
-          "kind": "saythis",
-          "dont": "\"Um, I do many things, so, yeah...\"",
-          "say": "\"I'm Anjali, a developer. I build learning apps that help students speak with confidence. Can I show you a demo?\""
-        },
-        {
-          "kind": "quiz",
-          "question": "What does the Ask mean in a pitch?",
-          "options": [
-            "Your life story.",
-            "Questions the listener asks you.",
-            "What you want them to do next."
-          ],
-          "answerIndex": 2
-        },
-        {
-          "kind": "tryit",
-          "task": "Write your 4-part pitch and say it out loud in 30 seconds."
-        },
-        {
-          "kind": "recap",
-          "text": "Who, What, Why, Ask. Keep it under 30 seconds."
         }
       ]
     },

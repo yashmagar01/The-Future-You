@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yash.futureyou.data.preferences.AppPreferences
 import com.yash.futureyou.data.remote.AuthSessionProvider
+import com.yash.futureyou.data.repository.ProgressSyncRepository
 import com.yash.futureyou.domain.model.Recording
 import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.domain.model.UserProfile
 import com.yash.futureyou.domain.repository.RecordingRepository
 import com.yash.futureyou.domain.repository.UserProfileRepository
+import com.yash.futureyou.domain.util.DailyActivity
 import com.yash.futureyou.domain.util.StreakCalculator
 import com.yash.futureyou.domain.util.StreakStats
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,6 +31,7 @@ class HomeViewModel private constructor(
     private val userProfileRepository: UserProfileRepository,
     private val appPreferences: AppPreferences?,
     private val authSessionProvider: AuthSessionProvider?,
+    private val progressSyncRepository: ProgressSyncRepository?,
     @Suppress("UNUSED_PARAMETER") marker: Boolean
 ) : ViewModel() {
 
@@ -37,16 +40,20 @@ class HomeViewModel private constructor(
         recordingRepository: RecordingRepository,
         userProfileRepository: UserProfileRepository,
         appPreferences: AppPreferences,
-        authSessionProvider: AuthSessionProvider
-    ) : this(recordingRepository, userProfileRepository, appPreferences, authSessionProvider, true)
+        authSessionProvider: AuthSessionProvider,
+        progressSyncRepository: ProgressSyncRepository
+    ) : this(recordingRepository, userProfileRepository, appPreferences, authSessionProvider, progressSyncRepository, true)
 
     constructor(
         recordingRepository: RecordingRepository,
         userProfileRepository: UserProfileRepository
-    ) : this(recordingRepository, userProfileRepository, null, null, true)
+    ) : this(recordingRepository, userProfileRepository, null, null, null, true)
 
     private val _recordings = MutableStateFlow<List<Recording>>(emptyList())
     val recordings: StateFlow<List<Recording>> = _recordings
+
+    private val _dailyActivity = MutableStateFlow<Map<Long, DailyActivity>>(emptyMap())
+    val dailyActivity: StateFlow<Map<Long, DailyActivity>> = _dailyActivity
 
     private val _profile = MutableStateFlow<UserProfile?>(null)
     val profile: StateFlow<UserProfile?> = _profile
@@ -115,6 +122,14 @@ class HomeViewModel private constructor(
                         it.syncStatus == SyncStatus.COMPLETED || (it.overallScore != null && it.overallScore > 0)
                     }
                 }
+        }
+
+        progressSyncRepository?.let { progressRepo ->
+            viewModelScope.launch {
+                progressRepo.dailyActivity.collect { activityByDay ->
+                    _dailyActivity.value = activityByDay
+                }
+            }
         }
 
         appPreferences?.let { prefs ->

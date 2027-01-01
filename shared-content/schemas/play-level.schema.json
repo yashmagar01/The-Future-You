@@ -31,6 +31,7 @@
     "emoji": { "type": "string", "minLength": 1 },
     "difficulty": { "type": "integer", "minimum": 1, "maximum": 18 },
     "prompt": { "type": "string", "minLength": 1 },
+    "goal": { "type": "string", "minLength": 1 },
     "task": {
       "type": "object",
       "required": ["type", "durationSec", "title", "instruction"],
@@ -81,6 +82,32 @@
               "id": { "type": "string", "minLength": 1 },
               "label": { "type": "string", "minLength": 1 },
               "hint": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "orderRounds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["prompt", "items"],
+            "additionalProperties": false,
+            "properties": {
+              "prompt": { "type": "string", "minLength": 1 },
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["id", "label", "hint"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1 },
+                    "label": { "type": "string", "minLength": 1 },
+                    "hint": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
             }
           }
         },
@@ -138,6 +165,11 @@
     },
     "unlockAfterScore": { "type": "integer", "minimum": 1, "maximum": 100 },
     "xpReward": { "type": "integer", "minimum": 1 },
-    "badge": { "type": "string", "minLength": 1 }
+    "badge": { "type": "string", "minLength": 1 },
+    "voiceAssetPath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^audio/(play/levels|onboarding)/[A-Za-z0-9_.-]+\\.(wav|mp3|ogg)$"
+    }
   }
 }

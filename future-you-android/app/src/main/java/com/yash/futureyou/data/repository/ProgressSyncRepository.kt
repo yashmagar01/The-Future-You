@@ -6,6 +6,7 @@ import com.yash.futureyou.BuildConfig
 import com.yash.futureyou.data.learn.FlashLessonsData
 import com.yash.futureyou.data.learn.LearnLessonProgress
 import com.yash.futureyou.data.local.dao.ProgressDao
+import com.yash.futureyou.data.local.entity.DailyActivityEntity
 import com.yash.futureyou.data.local.entity.LearnProgressEntity
 import com.yash.futureyou.data.local.entity.PendingPlayScoreEntity
 import com.yash.futureyou.data.local.entity.PlayLevelProgressEntity
@@ -27,6 +28,8 @@ import com.yash.futureyou.data.remote.RemoteLearnProgressDto
 import com.yash.futureyou.data.remote.RemotePlayLevelProgressDto
 import com.yash.futureyou.data.remote.RemotePlayUserStateDto
 import com.yash.futureyou.data.remote.SupabaseProgressApi
+import com.yash.futureyou.domain.util.ActivityCalendar
+import com.yash.futureyou.domain.util.DailyActivity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -151,6 +154,12 @@ class ProgressSyncRepository internal constructor(
         }
     }
 
+    val dailyActivity: Flow<Map<Long, DailyActivity>> = activeScope.flatMapLatest { scope ->
+        progressDao.observeDailyActivity(scope).map { rows ->
+            rows.associate { it.epochDay to it.toDomain() }
+        }
+    }
+
     val pendingScoreCount: Flow<Int> = activeScope.flatMapLatest { scope ->
         progressDao.observePendingScoreCount(scope)
     }
@@ -225,6 +234,7 @@ class ProgressSyncRepository internal constructor(
         val lessonId = FlashLessonsData.canonicalId(rawLessonId)
         val scope = currentScope()
         val existing = progressDao.getLearnProgressOnce(scope).firstOrNull { it.lessonId == lessonId }
+        val wasDone = existing?.done == true
         val now = System.currentTimeMillis()
         val completedAt = existing?.completedAt ?: PlayScoring.isoTimestamp(now)
         progressDao.upsertLearnProgressItem(
@@ -240,6 +250,15 @@ class ProgressSyncRepository internal constructor(
                 pendingSync = scope != LOCAL_SCOPE
             )
         )
+        if (!wasDone) {
+            addDailyActivity(
+                scope = scope,
+                epochDay = ActivityCalendar.todayEpochDay(now),
+                xpEarned = xp.coerceAtLeast(0),
+                practiceSessions = 1,
+                nowMs = now
+            )
+        }
         if (scope != LOCAL_SCOPE) {
             _syncStatus.value = ProgressSyncStatus.PENDING_SYNC
             syncScheduler?.scheduleSync()
@@ -288,6 +307,15 @@ class ProgressSyncRepository internal constructor(
                     userScope = scope,
                     pendingSync = isSignedIn
                 )
+            )
+
+            addDailyActivity(
+                scope = scope,
+                epochDay = ActivityCalendar.todayEpochDay(nowEpochMs),
+                xpEarned = transition.result.xpEarned,
+                levelsCompleted = if (transition.result.cleared) 1 else 0,
+                practiceSessions = 1,
+                nowMs = nowEpochMs
             )
 
             // Queue score upload for the backend leaderboard (idempotent via sessionId PK).
@@ -435,10 +463,85 @@ class ProgressSyncRepository internal constructor(
             progressDao.deletePlayUserStateForScope(LOCAL_SCOPE)
         }
 
+        // Merge real daily activity rows recorded before sign-in, then clear LOCAL_SCOPE rows
+        // so a later account signing in cannot inherit them.
+        val localActivity = progressDao.getDailyActivityOnce(LOCAL_SCOPE)
+        if (localActivity.isNotEmpty()) {
+            val userByDay = progressDao.getDailyActivityOnce(userId)
+                .associateBy { it.epochDay }
+                .toMutableMap()
+            localActivity.forEach { local ->
+                val existing = userByDay[local.epochDay]
+                userByDay[local.epochDay] = if (existing == null) {
+                    local.copy(userScope = userId)
+                } else {
+                    existing.copy(
+                        xpEarned = existing.xpEarned + local.xpEarned,
+                        levelsCompleted = existing.levelsCompleted + local.levelsCompleted,
+                        practiceMinutes = existing.practiceMinutes + local.practiceMinutes,
+                        practiceSessions = existing.practiceSessions + local.practiceSessions,
+                        updatedAtEpochMs = maxOf(existing.updatedAtEpochMs, local.updatedAtEpochMs, now)
+                    )
+                }
+            }
+            progressDao.upsertDailyActivity(userByDay.values.toList())
+            progressDao.deleteDailyActivityForScope(LOCAL_SCOPE)
+        }
+
         // Re-scope pending score submissions created while unsigned-in.
         val localPending = progressDao.getPendingScores(LOCAL_SCOPE)
         for (item in localPending) {
             progressDao.updatePendingScore(item.copy(userScope = userId))
+        }
+    }
+
+    private suspend fun addDailyActivity(
+        scope: String,
+        epochDay: Long,
+        xpEarned: Int = 0,
+        levelsCompleted: Int = 0,
+        practiceMinutes: Int = 0,
+        practiceSessions: Int = 0,
+        nowMs: Long
+    ) {
+        val xpDelta = xpEarned.coerceAtLeast(0)
+        val levelsDelta = levelsCompleted.coerceAtLeast(0)
+        val minutesDelta = practiceMinutes.coerceAtLeast(0)
+        val sessionsDelta = practiceSessions.coerceAtLeast(0)
+        if (xpDelta == 0 && levelsDelta == 0 && minutesDelta == 0 && sessionsDelta == 0) return
+
+        val updated = progressDao.incrementDailyActivity(
+            userScope = scope,
+            epochDay = epochDay,
+            xpDelta = xpDelta,
+            levelsDelta = levelsDelta,
+            minutesDelta = minutesDelta,
+            sessionsDelta = sessionsDelta,
+            updatedAtEpochMs = nowMs
+        )
+        if (updated == 0) {
+            val inserted = progressDao.insertDailyActivityIfAbsent(
+                DailyActivityEntity(
+                    userScope = scope,
+                    epochDay = epochDay,
+                    xpEarned = xpDelta,
+                    levelsCompleted = levelsDelta,
+                    practiceMinutes = minutesDelta,
+                    practiceSessions = sessionsDelta,
+                    updatedAtEpochMs = nowMs
+                )
+            )
+            if (inserted == -1L) {
+                progressDao.incrementDailyActivity(
+                    userScope = scope,
+                    epochDay = epochDay,
+                    xpDelta = xpDelta,
+                    levelsDelta = levelsDelta,
+                    minutesDelta = minutesDelta,
+                    sessionsDelta = sessionsDelta,
+                    updatedAtEpochMs = nowMs
+                )
+            }
         }
     }
 
@@ -847,6 +950,14 @@ class ProgressSyncRepository internal constructor(
         completedAt = completedAt,
         updatedAtEpochMs = updatedAtEpochMs,
         pendingSync = pendingSync
+    )
+
+    private fun DailyActivityEntity.toDomain() = DailyActivity(
+        epochDay = epochDay,
+        xpEarned = xpEarned,
+        levelsCompleted = levelsCompleted,
+        practiceMinutes = practiceMinutes,
+        practiceSessions = practiceSessions
     )
 
     private fun PlayUserStateEntity.toDomain(): PlayUserState {

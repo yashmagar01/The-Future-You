@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.yash.futureyou.data.local.entity.DailyActivityEntity
 import com.yash.futureyou.data.local.entity.LearnProgressEntity
 import com.yash.futureyou.data.local.entity.PendingPlayScoreEntity
 import com.yash.futureyou.data.local.entity.PlayLevelProgressEntity
@@ -85,4 +86,44 @@ interface ProgressDao {
 
     @Query("DELETE FROM pending_play_score_sync WHERE synced = 1 AND createdAtEpochMs < :olderThanMs")
     suspend fun pruneSyncedScores(olderThanMs: Long)
+
+    // Daily activity (real local-calendar day aggregates)
+    @Query("SELECT * FROM daily_activity WHERE userScope = :userScope ORDER BY epochDay ASC")
+    fun observeDailyActivity(userScope: String): Flow<List<DailyActivityEntity>>
+
+    @Query("SELECT * FROM daily_activity WHERE userScope = :userScope ORDER BY epochDay ASC")
+    suspend fun getDailyActivityOnce(userScope: String): List<DailyActivityEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyActivity(rows: List<DailyActivityEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyActivityItem(row: DailyActivityEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDailyActivityIfAbsent(row: DailyActivityEntity): Long
+
+    @Query(
+        """
+        UPDATE daily_activity
+        SET xpEarned = xpEarned + :xpDelta,
+            levelsCompleted = levelsCompleted + :levelsDelta,
+            practiceMinutes = practiceMinutes + :minutesDelta,
+            practiceSessions = practiceSessions + :sessionsDelta,
+            updatedAtEpochMs = :updatedAtEpochMs
+        WHERE userScope = :userScope AND epochDay = :epochDay
+        """
+    )
+    suspend fun incrementDailyActivity(
+        userScope: String,
+        epochDay: Long,
+        xpDelta: Int,
+        levelsDelta: Int,
+        minutesDelta: Int,
+        sessionsDelta: Int,
+        updatedAtEpochMs: Long
+    ): Int
+
+    @Query("DELETE FROM daily_activity WHERE userScope = :userScope")
+    suspend fun deleteDailyActivityForScope(userScope: String)
 }

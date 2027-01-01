@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yash.futureyou.audio.KivoAudioManager
+import com.yash.futureyou.audio.rememberKivoAudioManager
 import com.yash.futureyou.data.remote.GoogleCredentialOutcome
 import com.yash.futureyou.data.remote.GoogleCredentialSignInManager
 import com.yash.futureyou.presentation.auth.GoogleSignInButton
@@ -135,9 +137,9 @@ fun OnboardingScreen(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
-    var voiceMuted by rememberSaveable { mutableStateOf(false) }
     var selectedPainPoints by remember { mutableStateOf(setOf("Stayed silent", "Doubted yourself")) }
-    val voicePlayer = rememberOnboardingVoicePlayer()
+    val audio = rememberKivoAudioManager()
+    val voiceMuted by KivoAudioManager.muted.collectAsStateWithLifecycle()
 
     val sessionState by profileViewModel.sessionState.collectAsStateWithLifecycle()
     val isGoogleSigningIn by profileViewModel.isGoogleSigningIn.collectAsStateWithLifecycle()
@@ -155,7 +157,7 @@ fun OnboardingScreen(
         OnboardingStep.MEET_FUTURE_YOU
     )
 
-    // One beat catalog drives Noor's mood, stage accent and narration for every slide.
+    // One beat catalog drives Kivo's mood, stage accent and narration for every slide.
     val rolePhrase = friendlyRolePhrase(viewModel.role)
     val goalPhrase = friendlyGoalPhrase(viewModel.primaryGoal)
     val beats = remember(rolePhrase, goalPhrase) { onboardingBeats(rolePhrase, goalPhrase) }
@@ -173,7 +175,9 @@ fun OnboardingScreen(
     val scrollState = rememberScrollState()
     LaunchedEffect(currentStep) {
         scrollState.scrollTo(0)
-        voicePlayer.onBeatChanged(activeBeat, muted = voiceMuted)
+        if (!voiceMuted) {
+            activeBeat.voiceAssetPath?.let { audio.playOnboardingVoice(it) }
+        }
     }
 
     val startMandatoryGoogleSignIn: () -> Unit = {
@@ -203,30 +207,20 @@ fun OnboardingScreen(
     }
 
     val toggleVoiceForCurrentStep: () -> Unit = {
-        if (voicePlayer.isSpeaking) {
-            voicePlayer.stop()
+        if (audio.isSpeaking) {
+            audio.stopVoice()
         } else {
             // An explicit tap on the voice pill always opts back in to audio.
-            if (voiceMuted) voiceMuted = false
-            val path = activeBeat.voiceAssetPath
-            val startedAsset = !path.isNullOrBlank() && voicePlayer.playAsset(path)
-            if (!startedAsset) {
-                // Until real clips are dropped into assets/audio/onboarding, read the script on demand.
-                voicePlayer.speakFallback(
-                    text = activeBeat.fallbackSpeech ?: activeBeat.body,
-                    mood = activeBeat.mood
-                )
-            }
+            if (voiceMuted) audio.setMuted(false)
+            activeBeat.voiceAssetPath?.let { audio.playOnboardingVoice(it) }
         }
     }
 
     val toggleMute: () -> Unit = {
         val nextMuted = !voiceMuted
-        voiceMuted = nextMuted
-        if (nextMuted) {
-            voicePlayer.stop()
-        } else {
-            voicePlayer.onBeatChanged(activeBeat, muted = false)
+        audio.setMuted(nextMuted)
+        if (!nextMuted) {
+            activeBeat.voiceAssetPath?.let { audio.playOnboardingVoice(it) }
         }
     }
 
@@ -305,17 +299,17 @@ fun OnboardingScreen(
                 if (activeBeat.hasVoice) {
                     FutureYouIconButton(
                         icon = if (voiceMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = if (voiceMuted) "Unmute Noor's voice" else "Mute Noor's voice",
+                        contentDescription = if (voiceMuted) "Unmute Kivo's voice" else "Mute Kivo's voice",
                         onClick = toggleMute,
                         size = 36.dp
                     )
                 }
             }
 
-            // One shared Noor stage that stays mounted across every onboarding slide.
+            // One shared Kivo stage that stays mounted across every onboarding slide.
             OnboardingCompanionStage(
                 beat = activeBeat,
-                audioLevel = voicePlayer.audioLevel,
+                audioLevel = audio.audioLevel,
                 compact = isCompactCompanion
             )
 
@@ -355,7 +349,7 @@ fun OnboardingScreen(
                         OnboardingStep.REALITY_CHECK -> RealityCheckStep(
                             role = viewModel.role,
                             goal = viewModel.primaryGoal,
-                            isSpeaking = voicePlayer.isSpeaking,
+                            isSpeaking = audio.isSpeaking,
                             voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
@@ -368,23 +362,23 @@ fun OnboardingScreen(
                                     selectedPainPoints + title
                                 }
                             },
-                            isSpeaking = voicePlayer.isSpeaking,
+                            isSpeaking = audio.isSpeaking,
                             voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
                         OnboardingStep.COMFORTING_HOPE -> ComfortingHopeStep(
-                            isSpeaking = voicePlayer.isSpeaking,
+                            isSpeaking = audio.isSpeaking,
                             voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
                         OnboardingStep.EXCITED_PATHWAY -> ExcitedPathwayStep(
                             goal = viewModel.primaryGoal,
-                            isSpeaking = voicePlayer.isSpeaking,
+                            isSpeaking = audio.isSpeaking,
                             voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
                         OnboardingStep.MEET_FUTURE_YOU -> MeetFutureYouStep(
-                            isSpeaking = voicePlayer.isSpeaking,
+                            isSpeaking = audio.isSpeaking,
                             voiceMuted = voiceMuted,
                             onToggleSpeak = toggleVoiceForCurrentStep
                         )
@@ -460,7 +454,7 @@ fun OnboardingScreen(
                             enabled = !isGoogleSigningIn,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                voicePlayer.stop()
+                                audio.stopVoice()
                                 startMandatoryGoogleSignIn()
                             }
                         )
@@ -481,7 +475,7 @@ fun OnboardingScreen(
                             enabled = canAdvance,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                voicePlayer.stop()
+                                audio.stopVoice()
                                 if (currentStep < steps.lastIndex) {
                                     currentStep++
                                 } else if (sessionState.isSignedIn) {
@@ -864,7 +858,7 @@ private fun SummaryLine(label: String, value: String) {
 @Composable
 private fun CoachPromptBubble(text: String) {
     val palette = FutureYouThemeTokens.colors
-    // The shared stage above already shows Noor; this card carries her prompt in text form.
+    // The shared stage above already shows Kivo; this card carries her prompt in text form.
     AnimatedCard(
         shape = AppShapes.SpeechBubble,
         containerColor = palette.selectedCardFill,
@@ -881,7 +875,7 @@ private fun CoachPromptBubble(text: String) {
 }
 
 // =============================================================================
-// SHARED NOOR STAGE — one mounted companion for every onboarding slide
+// SHARED KIVO STAGE — one mounted companion for every onboarding slide
 // =============================================================================
 
 @Composable
@@ -894,12 +888,12 @@ private fun OnboardingCompanionStage(
     val accent by animateColorAsState(
         targetValue = beat.accentTone.resolveColor(palette),
         animationSpec = tween(durationMillis = MotionTokens.cardTransitionMs, easing = MotionTokens.easeEmphasized),
-        label = "noor_stage_accent"
+        label = "kivo_stage_accent"
     )
     val companionSize by animateDpAsState(
         targetValue = if (compact) 64.dp else 112.dp,
         animationSpec = tween(durationMillis = MotionTokens.cardTransitionMs, easing = MotionTokens.easeEmphasized),
-        label = "noor_stage_size"
+        label = "kivo_stage_size"
     )
     Box(
         modifier = Modifier
@@ -930,7 +924,7 @@ private fun OnboardingCompanionStage(
 
 /**
  * Isolates reads of the 30 Hz speaking pulse to this tiny wrapper so the rest of the onboarding
- * screen does not recompose while Noor talks.
+ * screen does not recompose while Kivo talks.
  */
 @Composable
 private fun CompanionCharacterWithAudio(

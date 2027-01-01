@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +26,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +35,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,8 +46,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yash.futureyou.domain.util.ActivityCalendar
+import com.yash.futureyou.domain.util.ActivityIntensity
+import com.yash.futureyou.domain.util.DailyActivity
+import com.yash.futureyou.domain.util.DailyActivityCalculator
+import com.yash.futureyou.domain.util.SevenDayActivitySummary
 import com.yash.futureyou.domain.util.StreakCalculator
 import com.yash.futureyou.presentation.components.AnimatedBackground
 import com.yash.futureyou.presentation.components.AnimatedCard
@@ -51,14 +63,13 @@ import com.yash.futureyou.presentation.components.MetricCard
 import com.yash.futureyou.presentation.components.SectionHeader
 import com.yash.futureyou.presentation.designsystem.AppShapes
 import com.yash.futureyou.presentation.designsystem.AppSpacing
+import com.yash.futureyou.presentation.designsystem.BrandPalette
 import com.yash.futureyou.presentation.designsystem.FutureYouThemeTokens
 import com.yash.futureyou.presentation.designsystem.NumericTextStyles
 import com.yash.futureyou.presentation.home.RecordingSessionCard
 import com.yash.futureyou.presentation.viewmodel.ProgressFilter
 import com.yash.futureyou.presentation.viewmodel.ProgressViewModel
 import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -69,15 +80,19 @@ fun ProgressScreen(
 ) {
     val palette = FutureYouThemeTokens.colors
     val allRecordings by viewModel.allRecordings.collectAsStateWithLifecycle()
+    val dailyActivity by viewModel.dailyActivity.collectAsStateWithLifecycle()
     val streakStats by viewModel.streakStats.collectAsStateWithLifecycle()
-    val lastSevenDays by viewModel.lastSevenDays.collectAsStateWithLifecycle()
     val averageScore by viewModel.averageScore.collectAsStateWithLifecycle()
-    val dailyGoalMinutes by viewModel.dailyGoalMinutes.collectAsStateWithLifecycle()
     val activeFilter by viewModel.filter.collectAsStateWithLifecycle()
 
     val dateFormat = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
-    val dayShortFormat = remember { SimpleDateFormat("EEE", Locale.getDefault()) }
-    val monthFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
+    val todayEpochDay = ActivityCalendar.todayEpochDay()
+    val dailyStreak = remember(dailyActivity, todayEpochDay) {
+        DailyActivityCalculator.streak(dailyActivity.values, todayEpochDay)
+    }
+    val weekSummary = remember(dailyActivity, todayEpochDay) {
+        DailyActivityCalculator.buildSevenDayWindow(dailyActivity.values, todayEpochDay)
+    }
 
     val filtered = remember(allRecordings, activeFilter) {
         allRecordings.filter { activeFilter.matches(it) }
@@ -132,7 +147,7 @@ fun ProgressScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "${streakStats.currentStreak}d",
+                                text = "${dailyStreak.currentStreak}d",
                                 style = NumericTextStyles.Caption.copy(fontWeight = FontWeight.Bold),
                                 color = palette.onWarningContainer
                             )
@@ -147,13 +162,13 @@ fun ProgressScreen(
                     MetricCard(
                         label = "This week",
                         value = StreakCalculator.formatDurationCompact(streakStats.weekDurationSeconds),
-                        subtitle = "Last 7 days",
+                        subtitle = "Recorded time · 7 days",
                         modifier = Modifier.weight(1f)
                     )
                     MetricCard(
                         label = "Best streak",
-                        value = "${streakStats.longestStreak}d",
-                        subtitle = if (streakStats.practicedToday) "Practiced today" else "Practice today to extend",
+                        value = "${dailyStreak.longestStreak}d",
+                        subtitle = if (dailyStreak.activeToday) "Practiced today" else "Practice today to extend",
                         accentColor = palette.warning,
                         modifier = Modifier.weight(1f)
                     )
@@ -179,80 +194,17 @@ fun ProgressScreen(
                 }
             }
 
-            // Weekly Bar Chart Card
+            // 7-day real activity chart (XP / practice sessions)
             item {
-                AnimatedCard(shape = AppShapes.CardHero) {
-                    Column(
-                        modifier = Modifier.padding(AppSpacing.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Last 7 days", style = MaterialTheme.typography.titleLarge)
-                            Text("Goal ${dailyGoalMinutes}m / day", style = MaterialTheme.typography.bodySmall, color = palette.mutedText)
-                        }
-                        val maxSec = maxOf(
-                            lastSevenDays.maxOfOrNull { it.second } ?: 0L,
-                            dailyGoalMinutes * 60L,
-                            60L
-                        ).toFloat()
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(110.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            lastSevenDays.forEach { (dayKey, seconds) ->
-                                val ratio = (seconds / maxSec).coerceIn(0f, 1f)
-                                val label = dayShortFormat.format(Date(dayKey)).take(2)
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Bottom
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(20.dp)
-                                            .height((76f * ratio).dp.coerceAtLeast(if (seconds > 0) 8.dp else 4.dp))
-                                            .clip(AppShapes.Pill)
-                                            .background(
-                                                if (seconds > 0) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.surfaceContainerHighest
-                                            )
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = label,
-                                        style = NumericTextStyles.Caption,
-                                        color = palette.mutedText
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                WeeklyActivityCard(summary = weekSummary)
             }
 
-            // Month Activity Grid (inspired by Regain's clean calendar circle view)
+            // Browsable monthly heatmap calendar (real local dates)
             item {
-                AnimatedCard(shape = AppShapes.CardHero) {
-                    Column(
-                        modifier = Modifier.padding(AppSpacing.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
-                    ) {
-                        Text(
-                            text = monthFormat.format(Date()),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        MonthCalendarGrid(activeDayKeys = streakStats.activeDayKeys)
-                    }
-                }
+                MonthlyActivityCard(
+                    activities = dailyActivity,
+                    todayEpochDay = todayEpochDay
+                )
             }
 
             // Filter chips + History
@@ -294,7 +246,7 @@ fun ProgressScreen(
                     EmptyState(
                         title = if (allRecordings.isEmpty()) "No practice history yet" else "No matching recordings",
                         message = if (allRecordings.isEmpty()) {
-                            "Your calendar and trend bars fill in automatically as you record reflections."
+                            "Your calendar and 7-day activity fill in automatically as you practice."
                         } else {
                             "Try another filter to view your other saved recordings."
                         },
@@ -317,91 +269,386 @@ fun ProgressScreen(
 }
 
 @Composable
-private fun MonthCalendarGrid(activeDayKeys: Set<Long>) {
+private fun WeeklyActivityCard(summary: SevenDayActivitySummary) {
     val palette = FutureYouThemeTokens.colors
-    val todayCal = remember { Calendar.getInstance() }
-    val todayKey = remember { StreakCalculator.dayStartKey(todayCal.time) }
-    val monthStart = remember {
-        Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-    }
-    val daysInMonth = remember { monthStart.getActualMaximum(Calendar.DAY_OF_MONTH) }
-    val leadingBlanks = remember {
-        val dow = monthStart.get(Calendar.DAY_OF_WEEK) // Sun=1..Sat=7
-        (dow + 5) % 7 // Mon-first offset
-    }
-    val dayHeaders = listOf("M", "T", "W", "T", "F", "S", "S")
+    val isDark = palette.isDark
+    val emerald = MaterialTheme.colorScheme.primary
+    val trackColor = if (isDark) BrandPalette.DarkSurfaceLow else BrandPalette.MutedSurface
+    val readoutSurface = if (isDark) BrandPalette.DarkSurfaceLow else Color(0xFFF2F7F4)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            dayHeaders.forEach { d ->
+    var selectedEpochDay by remember { mutableStateOf(summary.days.lastOrNull()?.epochDay) }
+    val selectedDay = summary.days.firstOrNull { it.epochDay == selectedEpochDay }
+        ?: summary.days.lastOrNull()
+
+    AnimatedCard(shape = AppShapes.CardHero) {
+        Column(
+            modifier = Modifier.padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Last 7 days", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = d,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.mutedText,
-                    textAlign = TextAlign.Center,
+                    text = "Real activity",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.mutedText
+                )
+            }
+
+            if (!summary.hasAnyActivity) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Complete Level 1 to light up today!",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Your real XP and practice days will appear here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.mutedText,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                val maxValue = summary.days.maxOfOrNull { dayChartValue(it.activity) }
+                    ?.coerceAtLeast(1) ?: 1
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(116.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    summary.days.forEach { day ->
+                        val value = dayChartValue(day.activity)
+                        val active = day.activity.hasActivity
+                        val ratio = if (active && maxValue > 0) {
+                            (value.toFloat() / maxValue.toFloat()).coerceIn(0.14f, 1f)
+                        } else {
+                            0f
+                        }
+                        val isSelected = day.epochDay == selectedDay?.epochDay
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { selectedEpochDay = day.epochDay },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(22.dp)
+                                    .height(76.dp)
+                                    .clip(AppShapes.Pill)
+                                    .background(trackColor)
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 0.dp,
+                                        color = if (isSelected) emerald else Color.Transparent,
+                                        shape = AppShapes.Pill
+                                    ),
+                                contentAlignment = Alignment.BottomCenter
+                            ) {
+                                if (active) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .fillMaxHeight(ratio)
+                                            .clip(AppShapes.Pill)
+                                            .background(emerald)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = day.weekdayShort,
+                                style = NumericTextStyles.Caption.copy(
+                                    fontWeight = if (day.isToday || isSelected) FontWeight.Bold else FontWeight.Normal
+                                ),
+                                color = if (day.isToday) emerald else palette.mutedText,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            val readoutDay = selectedDay
+            val readoutText = if (readoutDay != null) {
+                DailyActivityCalculator.formatSevenDayReadout(readoutDay)
+            } else {
+                "No activity yet"
+            }
+            Text(
+                text = readoutText,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(AppShapes.Card)
+                    .background(readoutSurface)
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                ActivitySummaryStat(
+                    label = "Total XP",
+                    value = "${summary.totalXp} XP",
+                    modifier = Modifier.weight(1f)
+                )
+                ActivitySummaryStat(
+                    label = "Active days",
+                    value = "${summary.activeDays} / 7 days",
+                    modifier = Modifier.weight(1f)
+                )
+                ActivitySummaryStat(
+                    label = "Current streak",
+                    value = "${summary.currentStreak}d",
                     modifier = Modifier.weight(1f)
                 )
             }
         }
-        val totalCells = leadingBlanks + daysInMonth
-        val rows = (totalCells + 6) / 7
-        for (r in 0 until rows) {
+    }
+}
+
+private fun dayChartValue(activity: DailyActivity): Int = when {
+    activity.xpEarned > 0 -> activity.xpEarned
+    activity.practiceSessions > 0 -> activity.practiceSessions
+    activity.practiceMinutes > 0 -> activity.practiceMinutes
+    else -> 0
+}
+
+@Composable
+private fun ActivitySummaryStat(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val palette = FutureYouThemeTokens.colors
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.mutedText,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun MonthlyActivityCard(
+    activities: Map<Long, DailyActivity>,
+    todayEpochDay: Long
+) {
+    val palette = FutureYouThemeTokens.colors
+    val isDark = palette.isDark
+    val todayYear = ActivityCalendar.year(todayEpochDay)
+    val todayMonth = ActivityCalendar.month(todayEpochDay)
+
+    var displayYear by remember { mutableIntStateOf(todayYear) }
+    var displayMonth by remember { mutableIntStateOf(todayMonth) }
+    var selectedEpochDay by remember { mutableStateOf<Long?>(todayEpochDay) }
+
+    val grid = remember(displayYear, displayMonth, activities, todayEpochDay) {
+        DailyActivityCalculator.buildMonthGrid(
+            year = displayYear,
+            month = displayMonth,
+            activities = activities.values,
+            todayEpochDay = todayEpochDay
+        )
+    }
+    val canGoNext = displayYear < todayYear ||
+        (displayYear == todayYear && displayMonth < todayMonth)
+    val detailSurface = if (isDark) BrandPalette.DarkSurfaceLow else Color(0xFFF2F7F4)
+
+    AnimatedCard(shape = AppShapes.CardHero) {
+        Column(
+            modifier = Modifier.padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                for (c in 0 until 7) {
-                    val cellIdx = r * 7 + c
-                    val dayNum = cellIdx - leadingBlanks + 1
-                    if (dayNum in 1..daysInMonth) {
-                        val cal = Calendar.getInstance().apply {
-                            timeInMillis = monthStart.timeInMillis
-                            set(Calendar.DAY_OF_MONTH, dayNum)
-                        }
-                        val key = StreakCalculator.dayStartKey(cal.time)
-                        val isActive = key in activeDayKeys
-                        val isToday = key == todayKey
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        isActive -> MaterialTheme.colorScheme.primary
-                                        else -> MaterialTheme.colorScheme.surfaceContainerLow
-                                    }
-                                )
-                                .border(
-                                    width = if (isToday) 2.dp else 0.dp,
-                                    color = if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = dayNum.toString(),
-                                style = NumericTextStyles.Caption.copy(
-                                    fontWeight = if (isActive || isToday) FontWeight.Bold else FontWeight.Normal
-                                ),
-                                color = when {
-                                    isActive -> MaterialTheme.colorScheme.onPrimary
-                                    isToday -> MaterialTheme.colorScheme.primary
-                                    else -> palette.mutedText
-                                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            val (year, month) = ActivityCalendar.previousMonth(displayYear, displayMonth)
+                            displayYear = year
+                            displayMonth = month
+                            selectedEpochDay = null
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = "Previous month",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Text(
+                    text = grid.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = canGoNext) {
+                            if (canGoNext) {
+                                val (year, month) = ActivityCalendar.nextMonth(displayYear, displayMonth)
+                                displayYear = year
+                                displayMonth = month
+                                selectedEpochDay = null
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "Next month",
+                        tint = if (canGoNext) MaterialTheme.colorScheme.onSurface else palette.disabledContent
+                    )
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                grid.weekdayHeaders.forEach { header ->
+                    Text(
+                        text = header,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.mutedText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            val leading = grid.leadingBlanks
+            val totalCells = leading + grid.cells.size
+            val rowCount = (totalCells + 6) / 7
+            for (row in 0 until rowCount) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (column in 0 until 7) {
+                        val cellIndex = row * 7 + column
+                        val cell = grid.cells.getOrNull(cellIndex - leading)
+                        if (cell == null) {
+                            Spacer(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
                             )
+                        } else {
+                            val isSelected = selectedEpochDay == cell.epochDay
+                            val strongFill = cell.intensity == ActivityIntensity.MEDIUM ||
+                                cell.intensity == ActivityIntensity.HIGH
+                            val todayBorder = when {
+                                strongFill -> Color.White
+                                isDark -> BrandPalette.DarkPrimary
+                                else -> BrandPalette.InkForeground
+                            }
+                            val borderColor = when {
+                                cell.isToday -> todayBorder
+                                isSelected -> if (strongFill) Color.White else MaterialTheme.colorScheme.primary
+                                else -> Color.Transparent
+                            }
+                            val borderWidth = when {
+                                cell.isToday -> 2.dp
+                                isSelected -> 1.5.dp
+                                else -> 0.dp
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .padding(2.dp)
+                                    .clip(CircleShape)
+                                    .background(monthCellBackground(cell.intensity, isDark))
+                                    .border(borderWidth, borderColor, CircleShape)
+                                    .clickable { selectedEpochDay = cell.epochDay },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = cell.dayOfMonth.toString(),
+                                    style = NumericTextStyles.Caption.copy(
+                                        fontWeight = if (cell.isToday || isSelected || cell.intensity != ActivityIntensity.NONE) {
+                                            FontWeight.Bold
+                                        } else {
+                                            FontWeight.Normal
+                                        }
+                                    ),
+                                    color = monthCellForeground(cell.intensity, isDark)
+                                )
+                            }
                         }
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
+
+            val detailEpochDay = selectedEpochDay
+            val selectedActivity = detailEpochDay?.let { activities[it] }
+            val detailText = if (detailEpochDay != null) {
+                DailyActivityCalculator.formatMonthDayDetail(detailEpochDay, selectedActivity)
+            } else {
+                "Tap a day to see details"
+            }
+            Text(
+                text = detailText,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = if (selectedActivity?.hasActivity == true) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    palette.mutedText
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(AppShapes.Card)
+                    .background(detailSurface)
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+            )
         }
     }
+}
+
+private fun monthCellBackground(intensity: ActivityIntensity, isDark: Boolean): Color = when (intensity) {
+    ActivityIntensity.NONE -> if (isDark) BrandPalette.DarkSurfaceLow else Color(0xFFF2F7F4)
+    ActivityIntensity.LOW -> if (isDark) BrandPalette.DarkPrimaryContainer else BrandPalette.EmeraldLight
+    ActivityIntensity.MEDIUM -> if (isDark) Color(0xFF1C8F77) else BrandPalette.EmeraldPrimary
+    ActivityIntensity.HIGH -> if (isDark) Color(0xFFF4C752) else BrandPalette.EmeraldDark
+}
+
+private fun monthCellForeground(intensity: ActivityIntensity, isDark: Boolean): Color = when (intensity) {
+    ActivityIntensity.NONE -> if (isDark) BrandPalette.DarkMutedForeground else BrandPalette.MutedForeground
+    ActivityIntensity.LOW -> if (isDark) BrandPalette.DarkOnPrimaryContainer else BrandPalette.EmeraldOnSoft
+    ActivityIntensity.MEDIUM -> if (isDark) Color(0xFF0B1915) else Color.White
+    ActivityIntensity.HIGH -> if (isDark) Color(0xFF211A05) else Color.White
 }

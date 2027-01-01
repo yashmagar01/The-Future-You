@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import com.yash.futureyou.data.learn.FlashLessonsData
 import com.yash.futureyou.data.learn.LessonCard
 import com.yash.futureyou.data.local.dao.ProgressDao
+import com.yash.futureyou.data.local.entity.DailyActivityEntity
 import com.yash.futureyou.data.local.entity.LearnProgressEntity
 import com.yash.futureyou.data.local.entity.PendingPlayScoreEntity
 import com.yash.futureyou.data.local.entity.PlayLevelProgressEntity
@@ -298,6 +299,21 @@ class SharedContentAdapterTest {
             override suspend fun updatePendingScore(item: PendingPlayScoreEntity) {}
             override suspend fun markScoreSynced(sessionId: String) {}
             override suspend fun pruneSyncedScores(olderThanMs: Long) {}
+            override fun observeDailyActivity(userScope: String): Flow<List<DailyActivityEntity>> = emptyFlow()
+            override suspend fun getDailyActivityOnce(userScope: String) = emptyList<DailyActivityEntity>()
+            override suspend fun upsertDailyActivity(rows: List<DailyActivityEntity>) {}
+            override suspend fun upsertDailyActivityItem(row: DailyActivityEntity) {}
+            override suspend fun insertDailyActivityIfAbsent(row: DailyActivityEntity): Long = 1L
+            override suspend fun incrementDailyActivity(
+                userScope: String,
+                epochDay: Long,
+                xpDelta: Int,
+                levelsDelta: Int,
+                minutesDelta: Int,
+                sessionsDelta: Int,
+                updatedAtEpochMs: Long
+            ): Int = 0
+            override suspend fun deleteDailyActivityForScope(userScope: String) {}
         }
         val offlineApi = Retrofit.Builder()
             .baseUrl("https://offline.invalid/")

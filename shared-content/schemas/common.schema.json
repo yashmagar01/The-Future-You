@@ -50,7 +50,9 @@
         "listening_quiz",
         "filler_hunt",
         "breathing",
-        "curveball"
+        "curveball",
+        "read_aloud",
+        "spot_mistake"
       ]
     },
     "cameraMode": {

@@ -1,11 +1,14 @@
 package com.yash.futureyou.data.repository
 
 import android.content.Context
+import com.yash.futureyou.data.local.dao.ProgressDao
 import com.yash.futureyou.data.local.dao.RecordingDao
+import com.yash.futureyou.data.local.entity.DailyActivityEntity
 import com.yash.futureyou.data.storage.MediaExportManager
 import com.yash.futureyou.domain.model.PublicExportState
 import com.yash.futureyou.domain.model.Recording as DomainRecording
 import com.yash.futureyou.domain.repository.RecordingRepository
+import com.yash.futureyou.domain.util.ActivityCalendar
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -18,12 +21,52 @@ import javax.inject.Singleton
 @Singleton
 class RecordingRepositoryImpl @Inject constructor(
     private val dao: RecordingDao,
+    private val progressDao: ProgressDao,
     @ApplicationContext private val context: Context,
     private val mediaExportManager: MediaExportManager
 ) : RecordingRepository {
 
     override suspend fun save(recording: DomainRecording) {
+        val existed = dao.getByIdOnce(recording.id) != null
         dao.insert(recording.toEntity())
+        if (!existed) {
+            val epochDay = ActivityCalendar.epochDayFromTimestamp(recording.createdAt.time)
+            val minutes = ((recording.durationSeconds + 59) / 60).coerceAtLeast(0)
+            val now = System.currentTimeMillis()
+            val updated = progressDao.incrementDailyActivity(
+                userScope = recording.userScope,
+                epochDay = epochDay,
+                xpDelta = 0,
+                levelsDelta = 0,
+                minutesDelta = minutes,
+                sessionsDelta = 1,
+                updatedAtEpochMs = now
+            )
+            if (updated == 0) {
+                val inserted = progressDao.insertDailyActivityIfAbsent(
+                    DailyActivityEntity(
+                        userScope = recording.userScope,
+                        epochDay = epochDay,
+                        xpEarned = 0,
+                        levelsCompleted = 0,
+                        practiceMinutes = minutes,
+                        practiceSessions = 1,
+                        updatedAtEpochMs = now
+                    )
+                )
+                if (inserted == -1L) {
+                    progressDao.incrementDailyActivity(
+                        userScope = recording.userScope,
+                        epochDay = epochDay,
+                        xpDelta = 0,
+                        levelsDelta = 0,
+                        minutesDelta = minutes,
+                        sessionsDelta = 1,
+                        updatedAtEpochMs = now
+                    )
+                }
+            }
+        }
     }
 
     override fun getById(id: String): Flow<DomainRecording?> {

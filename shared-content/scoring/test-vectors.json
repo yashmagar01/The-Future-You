@@ -39,19 +39,20 @@
   ],
   "stars": [
     { "levelId": "level-calm-grounded", "score": 0, "expected": 0 },
-    { "levelId": "level-calm-grounded", "score": 59, "expected": 0 },
+    { "levelId": "level-calm-grounded", "score": 44, "expected": 0 },
+    { "levelId": "level-calm-grounded", "score": 45, "expected": 1 },
+    { "levelId": "level-calm-grounded", "score": 52, "expected": 1 },
+    { "levelId": "level-calm-grounded", "score": 53, "expected": 1 },
+    { "levelId": "level-calm-grounded", "score": 59, "expected": 1 },
     { "levelId": "level-calm-grounded", "score": 60, "expected": 1 },
-    { "levelId": "level-calm-grounded", "score": 67, "expected": 1 },
-    { "levelId": "level-calm-grounded", "score": 68, "expected": 2 },
-    { "levelId": "level-calm-grounded", "score": 74, "expected": 2 },
-    { "levelId": "level-calm-grounded", "score": 75, "expected": 3 },
     { "levelId": "level-calm-grounded", "score": 100, "expected": 3 },
     { "levelId": "level-calm-grounded", "score": "NaN", "expected": 0 },
-    { "levelId": "level-full-command", "score": 85, "expected": 0 },
-    { "levelId": "level-full-command", "score": 86, "expected": 1 },
-    { "levelId": "level-full-command", "score": 93, "expected": 1 },
-    { "levelId": "level-full-command", "score": 94, "expected": 2 },
-    { "levelId": "level-full-command", "score": 100, "expected": 2 }
+    { "levelId": "level-full-command", "score": 84, "expected": 0 },
+    { "levelId": "level-full-command", "score": 85, "expected": 3 },
+    { "levelId": "level-full-command", "score": 92, "expected": 3 },
+    { "levelId": "level-full-command", "score": 93, "expected": 3 },
+    { "levelId": "level-full-command", "score": 99, "expected": 3 },
+    { "levelId": "level-full-command", "score": 100, "expected": 3 }
   ],
   "scoreBreakdown": [
     {
@@ -60,26 +61,32 @@
       "seconds": 45,
       "covered": 5,
       "expectedTotal": 100,
-      "expectedPoints": [50, 30, 20],
-      "expectedSpeakingDetail": "45s of 45s"
+      "expectedPoints": [
+        100
+      ],
+      "expectedSpeakingDetail": null
     },
     {
       "levelId": "level-calm-grounded",
       "warmup": 60,
       "seconds": 15,
       "covered": 2,
-      "expectedTotal": 48,
-      "expectedPoints": [30, 10, 8],
-      "expectedSpeakingDetail": "15s of 45s — speak longer"
+      "expectedTotal": 60,
+      "expectedPoints": [
+        60
+      ],
+      "expectedSpeakingDetail": null
     },
     {
-      "levelId": "level-calm-grounded",
+      "levelId": "level-pen-in-mouth",
       "warmup": 80,
       "seconds": 0,
       "covered": 0,
-      "expectedTotal": 40,
-      "expectedPoints": [40, 0, 0],
-      "expectedSpeakingDetail": "0s of 45s — speak longer"
+      "expectedTotal": 80,
+      "expectedPoints": [
+        80
+      ],
+      "expectedSpeakingDetail": null
     },
     {
       "levelId": "level-calm-grounded",
@@ -87,17 +94,21 @@
       "seconds": 999,
       "covered": 99,
       "expectedTotal": 100,
-      "expectedPoints": [50, 30, 20],
-      "expectedSpeakingDetail": "45s of 45s"
+      "expectedPoints": [
+        100
+      ],
+      "expectedSpeakingDetail": null
     },
     {
       "levelId": "level-calm-grounded",
       "warmup": 50,
       "seconds": "NaN",
       "covered": 1,
-      "expectedTotal": 29,
-      "expectedPoints": [25, 0, 4],
-      "expectedSpeakingDetail": "0s of 45s — speak longer"
+      "expectedTotal": 50,
+      "expectedPoints": [
+        50
+      ],
+      "expectedSpeakingDetail": null
     },
     {
       "levelId": "level-build-confidence",
@@ -105,7 +116,9 @@
       "seconds": 0,
       "covered": 0,
       "expectedTotal": 82,
-      "expectedPoints": [82],
+      "expectedPoints": [
+        82
+      ],
       "expectedSpeakingDetail": null
     },
     {
@@ -114,8 +127,10 @@
       "seconds": 0,
       "covered": 0,
       "expectedTotal": 75,
-      "expectedPoints": [75],
-      "expectedDetailContains": "3/4 checkpoints held"
+      "expectedPoints": [
+        75
+      ],
+      "expectedDetailContains": "2/3 checkpoints held"
     }
   ],
   "quizScore": [

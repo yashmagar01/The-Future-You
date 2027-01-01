@@ -3,6 +3,7 @@ package com.yash.futureyou.presentation
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import com.yash.futureyou.BuildConfig
 import com.yash.futureyou.data.notifications.ReflectionNotificationManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.activity.compose.setContent
@@ -174,8 +175,10 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
                     val hasCompletedOnboarding by onboardingViewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
                     val resolvedOnboarding = hasCompletedOnboarding
+                    // Debug builds open Play directly so Play levels can be tested without Google sign-in.
+                    val directPlayStart = BuildConfig.DEBUG
 
-                    if (resolvedOnboarding == null) {
+                    if (resolvedOnboarding == null && !directPlayStart) {
                         AnimatedBackground {
                             Column(
                                 modifier = Modifier
@@ -220,9 +223,10 @@ class MainActivity : ComponentActivity() {
                         var pendingPlayLevelId by remember { mutableStateOf<String?>(null) }
                         val pendingDeepLinkId by pendingDeepLinkRecordingId.collectAsStateWithLifecycle()
 
+                        val onboardingCompleted = resolvedOnboarding == true
                         val permissionOnboardingVersion by appPreferences.permissionOnboardingVersion.collectAsStateWithLifecycle(initialValue = PermissionRegistry.CURRENT_PERMISSION_ONBOARDING_VERSION)
-                        val needsPermOnboarding = remember(resolvedOnboarding, permissionOnboardingVersion) {
-                            if (!resolvedOnboarding) {
+                        val needsPermOnboarding = remember(onboardingCompleted, permissionOnboardingVersion) {
+                            if (!onboardingCompleted) {
                                 false
                             } else {
                                 val snapshot = PermissionRegistry.buildSnapshot(
@@ -296,7 +300,11 @@ class MainActivity : ComponentActivity() {
                         Box(modifier = Modifier.fillMaxSize()) {
                             NavHost(
                                 navController = navController,
-                                startDestination = if (resolvedOnboarding) Routes.HOME else Routes.ONBOARDING,
+                                startDestination = when {
+                                    directPlayStart -> Routes.PLAY
+                                    onboardingCompleted -> Routes.HOME
+                                    else -> Routes.ONBOARDING
+                                },
                                 enterTransition = { fadeIn(tween(MotionTokens.screenTransitionMs, easing = MotionTokens.easeEmphasized)) },
                                 exitTransition = { fadeOut(tween(180)) },
                                 popEnterTransition = { fadeIn(tween(240, easing = MotionTokens.easeEmphasized)) },

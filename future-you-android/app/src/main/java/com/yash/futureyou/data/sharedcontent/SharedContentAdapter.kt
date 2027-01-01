@@ -18,6 +18,7 @@ import com.yash.futureyou.data.play.ChoiceItem
 import com.yash.futureyou.data.play.GameKind
 import com.yash.futureyou.data.play.GamificationBadge
 import com.yash.futureyou.data.play.OrderItem
+import com.yash.futureyou.data.play.OrderRound
 import com.yash.futureyou.data.play.PlayGame
 import com.yash.futureyou.data.play.PlayGuide
 import com.yash.futureyou.data.play.PlayLevel
@@ -292,6 +293,7 @@ private data class PlayGameDto(
     val phrases: List<String>? = null,
     val quiz: List<QuizItem>? = null,
     val order: List<OrderItem>? = null,
+    val orderRounds: List<OrderRound>? = null,
     val choices: List<ChoiceItem>? = null,
     val prompt: String? = null,
     val fillers: String? = null,
@@ -316,7 +318,9 @@ private data class PlayLevelDto(
     val focusMetrics: List<String>? = null,
     val unlockAfterScore: Int = 60,
     val xpReward: Int = 40,
-    val badge: String? = null
+    val badge: String? = null,
+    val goal: String? = null,
+    val voiceAssetPath: String? = null
 )
 
 private data class ProgressionConfigDto(
@@ -813,6 +817,7 @@ object SharedContentCatalog {
                             phrases = gameDto.phrases.orEmpty(),
                             quiz = gameDto.quiz.orEmpty(),
                             order = gameDto.order.orEmpty(),
+                            orderRounds = gameDto.orderRounds.orEmpty(),
                             choices = gameDto.choices.orEmpty(),
                             prompt = gameDto.prompt,
                             fillers = gameDto.fillers,
@@ -828,7 +833,9 @@ object SharedContentCatalog {
                         focusMetrics = dto.focusMetrics.orEmpty(),
                         unlockAfterScore = dto.unlockAfterScore,
                         xpReward = dto.xpReward,
-                        badge = dto.badge.orEmpty()
+                        badge = dto.badge.orEmpty(),
+                        goal = dto.goal.orEmpty(),
+                        voiceAssetPath = dto.voiceAssetPath?.takeIf { it.isNotBlank() }
                     )
                 }
                 .sortedBy { it.level }

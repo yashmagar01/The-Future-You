@@ -3,11 +3,9 @@
 package com.yash.futureyou.presentation.play
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -101,15 +99,11 @@ internal fun MissionReadAloudStage(
     var micScoredSentences by remember(level.id) { mutableIntStateOf(0) }
     var manualSentences by remember(level.id) { mutableIntStateOf(0) }
 
-    val recognizer = remember(level.id) {
-        runCatching {
-            if (SpeechRecognizer.isRecognitionAvailable(context)) {
-                SpeechRecognizer.createSpeechRecognizer(context)
-            } else {
-                null
-            }
-        }.getOrNull()
+    val speechSetup = remember(context, level.id) {
+        createPreferredSpeechRecognizer(context)
     }
+    val recognizer = speechSetup.recognizer
+    val usesCloudFallback = speechSetup.usesCloudFallback
 
     val listener = remember(recognizer) {
         object : RecognitionListener {
@@ -213,8 +207,7 @@ internal fun MissionReadAloudStage(
 
     val beginListening: () -> Unit = {
         val rec = recognizer
-        val available = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
-        if (rec == null || !available) {
+        if (rec == null) {
             resetAttempt()
             speechError = "Speech recognition isn't available on this device. Tap I Read It to continue."
         } else if (!permissionGranted) {
@@ -222,15 +215,7 @@ internal fun MissionReadAloudStage(
         } else {
             resetAttempt()
             runCatching {
-                rec.startListening(
-                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
-                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-                    }
-                )
+                rec.startListening(preferredSpeechIntent(context))
             }.onSuccess {
                 listening = true
             }.onFailure {
@@ -293,19 +278,26 @@ internal fun MissionReadAloudStage(
         latestHeard = null
         manualUsed = true
         resultText = null
-        matchedIndices = targetTokens.indices.toSet()
-        sentenceScore = 100
+        matchedIndices = emptySet()
+        sentenceScore = 0
         hasResult = true
-        onHint("Marked as read — tap NEXT ->")
+        onHint("Self-Check marked — not mic-verified")
     }
 
     val advanceOrFinish: () -> Unit = {
         if (hasResult) {
-            sentenceScores.add(sentenceScore)
-            // Aggregate real word-match counts before resetAttempt() clears the sentence state.
-            totalTargetWords += targetTokens.size
-            totalMatchedWords += matchedIndices.size
-            if (manualUsed) manualSentences += 1 else micScoredSentences += 1
+            val isManual = manualUsed
+            // Only microphone-verified sentences contribute to word accuracy. Manual "I Read It"
+            // completions are tracked separately so they can never inflate the speech score.
+            val updatedMatched = totalMatchedWords + if (isManual) 0 else matchedIndices.size
+            val updatedTarget = totalTargetWords + if (isManual) 0 else targetTokens.size
+            val updatedMicCount = micScoredSentences + if (isManual) 0 else 1
+            val updatedManualCount = manualSentences + if (isManual) 1 else 0
+            totalMatchedWords = updatedMatched
+            totalTargetWords = updatedTarget
+            micScoredSentences = updatedMicCount
+            manualSentences = updatedManualCount
+            sentenceScores.add(if (isManual) 0 else sentenceScore)
             if (safeIndex < sentences.lastIndex) {
                 runCatching { recognizer?.cancel() }
                 resetAttempt()
@@ -313,11 +305,12 @@ internal fun MissionReadAloudStage(
                 pendingStart = false
                 index = safeIndex + 1
             } else {
-                val result = LevelScoring.wordMatch(
-                    matchedWords = totalMatchedWords,
-                    totalWords = totalTargetWords,
-                    completionRatio = 1.0,
-                    micActive = micScoredSentences > 0,
+                val result = LevelScoring.readAloud(
+                    micMatchedWords = updatedMatched,
+                    micTotalWords = updatedTarget,
+                    micVerifiedCount = updatedMicCount,
+                    manualCount = updatedManualCount,
+                    totalSentences = totalSentences,
                     unlockThreshold = level.unlockAfterScore
                 )
                 onFinish(result.score, result.metrics)
@@ -343,7 +336,7 @@ internal fun MissionReadAloudStage(
         PillLabel(
             text = when {
                 listening -> "LISTENING…"
-                hasResult -> if (manualUsed) "MARKED READ" else "CHECKED"
+                hasResult -> if (manualUsed) "SELF-CHECK" else "CHECKED"
                 micReady -> "MIC READY"
                 else -> "MIC OPTIONAL"
             },
@@ -369,19 +362,20 @@ internal fun MissionReadAloudStage(
         ) {
             targetTokens.forEachIndexed { tokenIndex, token ->
                 val isMatched = tokenIndex in matchedIndices
+                val isMicResult = hasResult && !manualUsed
                 val container = when {
-                    hasResult && isMatched -> palette.successContainer
-                    hasResult && !isMatched -> palette.warningContainer
+                    isMicResult && isMatched -> palette.successContainer
+                    isMicResult && !isMatched -> palette.warningContainer
                     else -> MaterialTheme.colorScheme.surfaceContainerLow
                 }
                 val border = when {
-                    hasResult && isMatched -> palette.success
-                    hasResult && !isMatched -> palette.warning
+                    isMicResult && isMatched -> palette.success
+                    isMicResult && !isMatched -> palette.warning
                     else -> MaterialTheme.colorScheme.outlineVariant
                 }
                 val contentColor = when {
-                    hasResult && isMatched -> palette.onSuccessContainer
-                    hasResult && !isMatched -> palette.onWarningContainer
+                    isMicResult && isMatched -> palette.onSuccessContainer
+                    isMicResult && !isMatched -> palette.onWarningContainer
                     else -> MaterialTheme.colorScheme.onSurface
                 }
                 Surface(
@@ -468,13 +462,20 @@ internal fun MissionReadAloudStage(
             ) {
                 Text(
                     text = if (manualUsed) {
-                        "Marked as read — great job continuing."
+                        "Self-Check — marked as read (not mic-verified)."
                     } else {
                         "Matched ${matchedIndices.size} of ${targetTokens.size} words · $sentenceScore%"
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = resultContent
                 )
+                if (manualUsed) {
+                    Text(
+                        text = "Manual completion doesn't count toward mic accuracy and caps this run below 3 stars.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = resultContent.copy(alpha = 0.85f)
+                    )
+                }
                 if (!manualUsed && !resultText.isNullOrBlank()) {
                     Text(
                         text = "Heard: “$resultText”",
@@ -515,6 +516,33 @@ internal fun MissionReadAloudStage(
                 color = palette.mutedText,
                 textAlign = TextAlign.Center
             )
+        }
+    }
+
+    if (usesCloudFallback && recognizer != null) {
+        Surface(
+            shape = AppShapes.OptionRow,
+            color = palette.infoContainer,
+            border = BorderStroke(1.dp, palette.info.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = null,
+                    tint = palette.onInfoContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = CLOUD_SPEECH_PRIVACY_NOTICE,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.onInfoContainer
+                )
+            }
         }
     }
 

@@ -2,6 +2,7 @@
 
 package com.yash.futureyou.presentation.play
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -454,6 +458,11 @@ private fun MissionSpotMistakeStage(
     }
     val found = fixed.count { it }
     var feedback by remember(level.id) { mutableStateOf<String?>(null) }
+    var wrongTaps by remember(level.id) { mutableIntStateOf(0) }
+    var wrongNotice by remember(level.id) { mutableStateOf(false) }
+    var wrongTapTick by remember(level.id) { mutableIntStateOf(0) }
+    val sceneShake = remember(level.id) { Animatable(0f) }
+    val sceneInteraction = remember { MutableInteractionSource() }
 
     ReportStep(found.coerceAtLeast(1), 3, onStep)
 
@@ -465,9 +474,20 @@ private fun MissionSpotMistakeStage(
         if (found == 3) {
             onHint("All 3 fixed — sharp and ready")
             delay(900L)
-            val result = LevelScoring.spotMistake(found, 3, 0)
+            val result = LevelScoring.spotMistake(found, 3, wrongTaps)
             onFinish(result.score, result.metrics)
         }
+    }
+
+    LaunchedEffect(wrongTapTick) {
+        if (wrongTapTick == 0) return@LaunchedEffect
+        sceneShake.snapTo(0f)
+        sceneShake.animateTo(1f, tween(55))
+        sceneShake.animateTo(-1f, tween(55))
+        sceneShake.animateTo(0.3f, tween(55))
+        sceneShake.animateTo(0f, tween(55))
+        delay(1200L)
+        if (wrongTapTick > 0) wrongNotice = false
     }
 
     val tieFix by animateFloatAsState(if (fixed[0]) 1f else 0f, tween(600), label = "tie_fix")
@@ -482,9 +502,21 @@ private fun MissionSpotMistakeStage(
         label = "mistake_pulse_alpha"
     )
 
+    val registerWrongTap: () -> Unit = {
+        if (fixed.count { it } < 3) {
+            wrongTaps += 1
+            wrongTapTick += 1
+            wrongNotice = true
+            feedback = null
+            onAnswer(false)
+            onHint("Not that spot — look closer!")
+        }
+    }
+
     val fixMistake: (Int) -> Unit = { index ->
         if (index in 0..2 && !fixed[index]) {
             fixed[index] = true
+            wrongNotice = false
             onAnswer(true)
             val message = mistakes[index].second
             feedback = message
@@ -498,7 +530,7 @@ private fun MissionSpotMistakeStage(
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatusChip(
-            label = "Found $found of 3",
+            label = "Found $found/3 · $wrongTaps wrong taps",
             containerColor = if (found == 3) palette.successContainer else palette.infoContainer,
             contentColor = if (found == 3) palette.onSuccessContainer else palette.onInfoContainer
         )
@@ -519,8 +551,17 @@ private fun MissionSpotMistakeStage(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.92f)
+            .graphicsLayer {
+                translationX = sceneShake.value * 10.dp.toPx()
+            }
             .clip(sceneShape)
             .background(palette.infoContainer.copy(alpha = 0.35f))
+            // Taps on the character scene outside the three hotspots count as wrong taps.
+            .clickable(
+                interactionSource = sceneInteraction,
+                indication = null,
+                onClick = registerWrongTap
+            )
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -767,10 +808,37 @@ private fun MissionSpotMistakeStage(
         }
     }
 
+    if (wrongNotice) {
+        Surface(
+            shape = AppShapes.OptionRow,
+            color = palette.warningContainer,
+            border = BorderStroke(1.dp, palette.warning.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = palette.onWarningContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Not that spot — look closer!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.onWarningContainer
+                )
+            }
+        }
+    }
+
     FutureYouPrimaryButton(
         text = if (found >= 3) "NEXT ->" else "FIND ALL 3 MISTAKES ($found/3)",
         onClick = {
-            val result = LevelScoring.spotMistake(found, 3, 0)
+            val result = LevelScoring.spotMistake(found, 3, wrongTaps)
             onFinish(result.score, result.metrics)
         },
         enabled = found >= 3,
@@ -790,7 +858,14 @@ private fun MistakeHotspot(
     val palette = FutureYouThemeTokens.colors
     if (fixed) {
         Surface(
-            modifier = modifier.size(size),
+            modifier = modifier
+                .size(size)
+                // Consume taps on an already-fixed hotspot so they are not counted as outside taps.
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
             shape = CircleShape,
             color = palette.successContainer.copy(alpha = 0.92f),
             border = BorderStroke(2.dp, palette.success)

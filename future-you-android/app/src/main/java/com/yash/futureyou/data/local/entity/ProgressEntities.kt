@@ -54,6 +54,20 @@ data class PlayUserStateEntity(
 )
 
 @Entity(
+    tableName = "daily_activity",
+    primaryKeys = ["userScope", "epochDay"]
+)
+data class DailyActivityEntity(
+    val userScope: String,
+    val epochDay: Long,
+    val xpEarned: Int = 0,
+    val levelsCompleted: Int = 0,
+    val practiceMinutes: Int = 0,
+    val practiceSessions: Int = 0,
+    val updatedAtEpochMs: Long = 0L
+)
+
+@Entity(
     tableName = "pending_play_score_sync",
     primaryKeys = ["sessionId"]
 )

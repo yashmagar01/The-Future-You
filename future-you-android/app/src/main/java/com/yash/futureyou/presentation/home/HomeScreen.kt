@@ -77,6 +77,8 @@ import com.yash.futureyou.data.play.PlayLevel
 import com.yash.futureyou.data.play.PlayLevelsData
 import com.yash.futureyou.data.play.PlayScoring
 import com.yash.futureyou.data.play.PlayerRank
+import com.yash.futureyou.domain.util.ActivityCalendar
+import com.yash.futureyou.domain.util.DailyActivityCalculator
 import com.yash.futureyou.domain.util.StreakCalculator
 import com.yash.futureyou.presentation.components.AnimatedBackground
 import com.yash.futureyou.presentation.components.AnimatedCard
@@ -120,6 +122,7 @@ fun HomeScreen(
     val totalRecordings by viewModel.totalRecordings.collectAsStateWithLifecycle()
     val totalDuration by viewModel.totalDuration.collectAsStateWithLifecycle()
     val streakStats by viewModel.streakStats.collectAsStateWithLifecycle()
+    val dailyActivity by viewModel.dailyActivity.collectAsStateWithLifecycle()
     val averageScore by viewModel.averageScore.collectAsStateWithLifecycle()
     val latestAnalyzed by viewModel.latestAnalyzed.collectAsStateWithLifecycle()
     val dailyGoalMinutes by viewModel.dailyGoalMinutes.collectAsStateWithLifecycle()
@@ -136,30 +139,25 @@ fun HomeScreen(
     val dailyGoalSeconds = (dailyGoalMinutes * 60L).coerceAtLeast(60L)
     val todayProgress = (streakStats.todayDurationSeconds.toFloat() / dailyGoalSeconds.toFloat()).coerceIn(0f, 1f)
 
-    // Combined real streak data from reflection practice and Play sessions.
-    val playPracticedToday = playUserState.lastActiveDate == PlayScoring.isoDateToday()
-    val practicedToday = streakStats.practicedToday || playPracticedToday
-    val currentStreak = maxOf(streakStats.currentStreak, playUserState.streak)
-    val longestStreak = maxOf(streakStats.longestStreak, playUserState.longestStreak)
+    // Real streak and 7-day dots from persisted daily activity (recordings, Play, Learn).
+    val todayEpochDay = ActivityCalendar.todayEpochDay()
+    val dailyStreak = remember(dailyActivity, todayEpochDay) {
+        DailyActivityCalculator.streak(dailyActivity.values, todayEpochDay)
+    }
+    val practicedToday = dailyStreak.activeToday
+    val currentStreak = dailyStreak.currentStreak
+    val longestStreak = dailyStreak.longestStreak
 
-    val weekDayDots = remember(streakStats.activeDayKeys, practicedToday) {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        val todayKey = cal.timeInMillis
-        val dayLetters = SimpleDateFormat("EEEEE", Locale.getDefault())
-        (6 downTo 0).map { offset ->
-            val dayCal = Calendar.getInstance()
-            dayCal.timeInMillis = todayKey
-            dayCal.add(Calendar.DAY_OF_YEAR, -offset)
-            WeekDayDot(
-                label = dayLetters.format(dayCal.time),
-                active = streakStats.activeDayKeys.contains(dayCal.timeInMillis) || (offset == 0 && practicedToday),
-                isToday = offset == 0
-            )
-        }
+    val weekDayDots = remember(dailyActivity, todayEpochDay) {
+        DailyActivityCalculator.buildSevenDayWindow(dailyActivity.values, todayEpochDay)
+            .days
+            .map { day ->
+                WeekDayDot(
+                    label = ActivityCalendar.formatWeekdayNarrow(day.epochDay),
+                    active = day.activity.hasActivity,
+                    isToday = day.isToday
+                )
+            }
     }
 
     // Real Play / gamification data for ranks, badges, logs and certificate.
@@ -262,7 +260,7 @@ fun HomeScreen(
         else -> CompanionMood.IDLE
     }
 
-    val companionMessage = remember(recordings, latestAnalyzed, streakStats, hasProcessing, hasNeedsAttention, profile) {
+    val companionMessage = remember(recordings, latestAnalyzed, practicedToday, streakStats, hasProcessing, hasNeedsAttention, profile) {
         when {
             hasProcessing -> "Kivo is working on your latest reflection. You can leave the app anytime."
             hasNeedsAttention -> {
@@ -286,7 +284,7 @@ fun HomeScreen(
                 "Next focus from your last score: ${latestAnalyzed!!.improvements.first()}"
             latestAnalyzed?.wordsPerMinute?.let { it > 0f } == true ->
                 "Last session pace was ${latestAnalyzed!!.wordsPerMinute.toInt()} WPM (target 120–160 WPM)."
-            streakStats.practicedToday ->
+            practicedToday ->
                 "You practiced today (${StreakCalculator.formatDurationCompact(streakStats.todayDurationSeconds)}). Keep that momentum steady."
             recordings.isNotEmpty() ->
                 "Ready for a quick drill? Tap Kivo to jump into Play practice."
@@ -524,6 +522,7 @@ fun HomeScreen(
                     rankInfo = rankTierInfo,
                     currentRank = playerLevelInfo.currentRank,
                     playerLevel = playerLevelInfo.level,
+                    totalXp = playUserState.xp,
                     tierAccents = accents.tiers,
                     accent = accents.xp,
                     onClick = onPlayClick
@@ -551,6 +550,7 @@ fun HomeScreen(
             item(key = "certificate") {
                 CertificateCard(
                     recipientName = displayName,
+                    totalXp = playUserState.xp,
                     completedLevels = completedPlayCount,
                     totalLevels = playLevels.size,
                     earnedBadges = earnedBadges.size,
@@ -1027,6 +1027,7 @@ private fun RankStripCard(
     rankInfo: RankTierInfo,
     currentRank: PlayerRank,
     playerLevel: Int,
+    totalXp: Int,
     tierAccents: List<TierAccent>,
     accent: AccentTriple,
     onClick: () -> Unit
@@ -1087,7 +1088,7 @@ private fun RankStripCard(
                     color = accent.container
                 ) {
                     Text(
-                        text = "${currentRank.minXp}+ XP",
+                        text = "$totalXp XP",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = accent.onContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1548,6 +1549,7 @@ private fun ProgressLogsCard(
 @Composable
 private fun CertificateCard(
     recipientName: String,
+    totalXp: Int,
     completedLevels: Int,
     totalLevels: Int,
     earnedBadges: Int,
@@ -1662,6 +1664,12 @@ private fun CertificateCard(
                         text = "Communication & Speaking Coach",
                         style = MaterialTheme.typography.bodySmall,
                         color = FutureYouThemeTokens.colors.mutedText,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "$totalXp XP · $completedLevels/$totalLevels levels",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = accent.accent,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(2.dp))

@@ -5,6 +5,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.NetworkType
 import androidx.work.ListenableWorker
 import com.yash.futureyou.data.local.dao.ProgressDao
+import com.yash.futureyou.data.local.entity.DailyActivityEntity
 import com.yash.futureyou.data.local.entity.LearnProgressEntity
 import com.yash.futureyou.data.local.entity.PendingPlayScoreEntity
 import com.yash.futureyou.data.local.entity.PlayLevelProgressEntity
@@ -61,6 +62,7 @@ private class FakeProgressDao : ProgressDao {
     private val play = MutableStateFlow<List<PlayLevelProgressEntity>>(emptyList())
     private val userStates = MutableStateFlow<Map<String, PlayUserStateEntity>>(emptyMap())
     private val pending = MutableStateFlow<Map<String, PendingPlayScoreEntity>>(emptyMap())
+    private val daily = MutableStateFlow<Map<Pair<String, Long>, DailyActivityEntity>>(emptyMap())
 
     override fun observeLearnProgress(userScope: String): Flow<List<LearnProgressEntity>> =
         learn.map { list -> list.filter { it.userScope == userScope } }
@@ -171,6 +173,58 @@ private class FakeProgressDao : ProgressDao {
 
     override suspend fun pruneSyncedScores(olderThanMs: Long) {
         pending.value = pending.value.filterValues { !(it.synced && it.createdAtEpochMs < olderThanMs) }
+    }
+
+    override fun observeDailyActivity(userScope: String): Flow<List<DailyActivityEntity>> =
+        daily.map { map ->
+            map.values.filter { it.userScope == userScope }.sortedBy { it.epochDay }
+        }
+
+    override suspend fun getDailyActivityOnce(userScope: String): List<DailyActivityEntity> =
+        daily.value.values.filter { it.userScope == userScope }.sortedBy { it.epochDay }
+
+    override suspend fun upsertDailyActivity(rows: List<DailyActivityEntity>) {
+        val next = daily.value.toMutableMap()
+        rows.forEach { next[it.userScope to it.epochDay] = it }
+        daily.value = next
+    }
+
+    override suspend fun upsertDailyActivityItem(row: DailyActivityEntity) {
+        upsertDailyActivity(listOf(row))
+    }
+
+    override suspend fun insertDailyActivityIfAbsent(row: DailyActivityEntity): Long {
+        val key = row.userScope to row.epochDay
+        if (daily.value.containsKey(key)) return -1L
+        daily.value = daily.value + (key to row)
+        return 1L
+    }
+
+    override suspend fun incrementDailyActivity(
+        userScope: String,
+        epochDay: Long,
+        xpDelta: Int,
+        levelsDelta: Int,
+        minutesDelta: Int,
+        sessionsDelta: Int,
+        updatedAtEpochMs: Long
+    ): Int {
+        val key = userScope to epochDay
+        val existing = daily.value[key] ?: return 0
+        daily.value = daily.value + (
+            key to existing.copy(
+                xpEarned = existing.xpEarned + xpDelta,
+                levelsCompleted = existing.levelsCompleted + levelsDelta,
+                practiceMinutes = existing.practiceMinutes + minutesDelta,
+                practiceSessions = existing.practiceSessions + sessionsDelta,
+                updatedAtEpochMs = updatedAtEpochMs
+            )
+        )
+        return 1
+    }
+
+    override suspend fun deleteDailyActivityForScope(userScope: String) {
+        daily.value = daily.value.filterKeys { it.first != userScope }
     }
 }
 

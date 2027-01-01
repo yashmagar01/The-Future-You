@@ -12,12 +12,14 @@ import com.yash.futureyou.data.local.converter.ListConverter
 import com.yash.futureyou.data.local.dao.ProgressDao
 import com.yash.futureyou.data.local.dao.RecordingDao
 import com.yash.futureyou.data.local.dao.UserProfileDao
+import com.yash.futureyou.data.local.entity.DailyActivityEntity
 import com.yash.futureyou.data.local.entity.LearnProgressEntity
 import com.yash.futureyou.data.local.entity.PendingPlayScoreEntity
 import com.yash.futureyou.data.local.entity.PlayLevelProgressEntity
 import com.yash.futureyou.data.local.entity.PlayUserStateEntity
 import com.yash.futureyou.data.local.entity.Recording
 import com.yash.futureyou.data.local.entity.UserProfile
+import com.yash.futureyou.data.play.PlayLevelsData
 
 @Database(
     entities = [
@@ -26,9 +28,10 @@ import com.yash.futureyou.data.local.entity.UserProfile
         LearnProgressEntity::class,
         PlayLevelProgressEntity::class,
         PlayUserStateEntity::class,
-        PendingPlayScoreEntity::class
+        PendingPlayScoreEntity::class,
+        DailyActivityEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(DateConverter::class, ListConverter::class)
@@ -257,12 +260,98 @@ abstract class FutureYouDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_activity` (
+                        `userScope` TEXT NOT NULL,
+                        `epochDay` INTEGER NOT NULL,
+                        `xpEarned` INTEGER NOT NULL,
+                        `levelsCompleted` INTEGER NOT NULL,
+                        `practiceMinutes` INTEGER NOT NULL,
+                        `practiceSessions` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`userScope`, `epochDay`)
+                    )
+                    """.trimIndent()
+                )
+
+                // Non-destructive backfill from real timestamped rows already stored on device:
+                // recordings (practice minutes/sessions), completed Play levels (canonical base XP +
+                // level completions), and completed Learn lessons (recorded lesson XP/sessions).
+                // Dates are grouped by the device's local calendar day (epochDay = days since 1970-01-01).
+                val levelXpCase = PlayLevelsData.allLevels.joinToString(separator = " ") { level ->
+                    "WHEN '${level.id.replace("'", "''")}' THEN ${level.xpReward}"
+                }.ifBlank { "WHEN '' THEN 0" }
+
+                db.execSQL(
+                    """
+                    INSERT INTO `daily_activity` (
+                        `userScope`, `epochDay`, `xpEarned`, `levelsCompleted`,
+                        `practiceMinutes`, `practiceSessions`, `updatedAtEpochMs`
+                    )
+                    SELECT
+                        userScope,
+                        epochDay,
+                        SUM(xpDelta),
+                        SUM(levelsDelta),
+                        SUM(minutesDelta),
+                        SUM(sessionsDelta),
+                        MAX(updatedAt)
+                    FROM (
+                        SELECT
+                            `userScope` AS userScope,
+                            CAST(julianday(date(`createdAt` / 1000, 'unixepoch', 'localtime')) - julianday('1970-01-01') AS INTEGER) AS epochDay,
+                            0 AS xpDelta,
+                            0 AS levelsDelta,
+                            CAST((`durationSeconds` + 59) / 60 AS INTEGER) AS minutesDelta,
+                            1 AS sessionsDelta,
+                            `updatedAt` AS updatedAt
+                        FROM `recordings`
+                        UNION ALL
+                        SELECT
+                            `userScope`,
+                            CAST(julianday(COALESCE(
+                                date(substr(`completedAt`, 1, 19) || 'Z', 'localtime'),
+                                date(`updatedAtEpochMs` / 1000, 'unixepoch', 'localtime')
+                            )) - julianday('1970-01-01') AS INTEGER),
+                            CASE `levelId` $levelXpCase ELSE 0 END,
+                            1,
+                            0,
+                            1,
+                            `updatedAtEpochMs`
+                        FROM `play_level_progress`
+                        WHERE `status` = 'completed'
+                        UNION ALL
+                        SELECT
+                            `userScope`,
+                            CAST(julianday(COALESCE(
+                                date(substr(`completedAt`, 1, 19) || 'Z', 'localtime'),
+                                date(`updatedAtEpochMs` / 1000, 'unixepoch', 'localtime')
+                            )) - julianday('1970-01-01') AS INTEGER),
+                            CASE WHEN `xp` > 0 THEN `xp` ELSE 0 END,
+                            0,
+                            0,
+                            1,
+                            `updatedAtEpochMs`
+                        FROM `learn_progress`
+                        WHERE `done` = 1
+                    )
+                    GROUP BY userScope, epochDay
+                    HAVING epochDay IS NOT NULL
+                    """.trimIndent()
+                )
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
             MIGRATION_3_4,
             MIGRATION_4_5,
-            MIGRATION_5_6
+            MIGRATION_5_6,
+            MIGRATION_6_7
         )
 
         @Volatile

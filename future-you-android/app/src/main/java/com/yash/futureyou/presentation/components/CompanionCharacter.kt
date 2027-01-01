@@ -675,6 +675,7 @@ private fun KivoVectorBird(
     val rippleStroke = remember { Stroke(width = 5.5f) }
     val mouthStroke = remember { Stroke(width = 7.0f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     val waveStroke = remember { Stroke(width = 5.5f, cap = StrokeCap.Round) }
+    val browStroke = remember { Stroke(width = 3.8f, cap = StrokeCap.Round) }
 
     val semModifier = modifier.semantics {
         this.contentDescription = contentDescription
@@ -825,83 +826,208 @@ private fun KivoVectorBird(
                     )
                 }
 
-                // Redesigned bird body: egg/teardrop, tucked wings, sleek crest tufts, single beak.
-                val bodyPath = Path().apply {
-                    moveTo(128f, 84f)
-                    quadraticBezierTo(152f, 84f, 160f, 122f)
-                    quadraticBezierTo(168f, 176f, 128f, 232f)
-                    quadraticBezierTo(88f, 176f, 96f, 122f)
-                    quadraticBezierTo(104f, 84f, 128f, 84f)
+                // --------------------------------------------------------------------------------
+                // Kivo — exact reference proportions.
+                // Wide plump near-circular ball body · 3 plump leaf tufts · tucked teardrop
+                // wings + lower-right tail · crisp white-mint belly · big close-set round eyes
+                // · compact diamond orange beak · three-toed feet on the soft ground shadow.
+                // Mood is expressed ONLY via lids / brows / gaze / wing angle / beak opening.
+                // --------------------------------------------------------------------------------
+                val beakTop = if (mood == CompanionMood.ERROR) beakColor else Color(0xFFE87E04)
+                val beakLower = if (mood == CompanionMood.ERROR) beakDeep else Color(0xFFC76400)
+
+                // Pose-table rest pose for the wings is (-20, 42) left / (20, 42) right.
+                val wingLOffX = (wingLx + 20f).coerceAtMost(12f)
+                val wingLOffY = (wingLy - 42f).coerceIn(-70f, 10f)
+                val wingROffX = (wingRx - 20f).coerceAtLeast(-12f)
+                val wingROffY = (wingRy - 42f).coerceIn(-70f, 10f)
+
+                // 0 = wide open, 1 = shut. Eyes rest open; only the brief blink and the
+                // explicitly drowsy moods lower the lid. `blink` is an openness factor
+                // (1 = open, 0.08 = mid-blink), so opening the eyes is the resting state.
+                val lidDrop = kivoLidDrop(eyeOpen = eyeOpen, blinkOpenness = blink, mood = mood)
+                val beakGap = (poseBeakOpen + audioEnergy * 0.35f).coerceIn(0f, 1f) * 8f
+                val eyeR = 20f
+                val eyeCY = 122f
+                val pupilDX = (gazeX * 0.9f).coerceIn(-8f, 8f)
+                val pupilDY = (gazeY * 0.8f).coerceIn(-7f, 7f)
+
+                fun drawThreeToedFoot(footX: Float) {
+                    drawLine(beakTop, Offset(footX, 220f), Offset(footX, 232f), strokeWidth = 5.5f, cap = StrokeCap.Round)
+                    drawLine(beakTop, Offset(footX, 232f), Offset(footX - 9f, 240f), strokeWidth = 4.5f, cap = StrokeCap.Round)
+                    drawLine(beakTop, Offset(footX, 232f), Offset(footX, 242f), strokeWidth = 4.5f, cap = StrokeCap.Round)
+                    drawLine(beakTop, Offset(footX, 232f), Offset(footX + 9f, 240f), strokeWidth = 4.5f, cap = StrokeCap.Round)
+                }
+
+                fun drawKivoEye(eyeCX: Float) {
+                    val sclera = Path().apply {
+                        addArc(Rect(eyeCX - eyeR, eyeCY - eyeR, eyeCX + eyeR, eyeCY + eyeR), 0f, 360f)
+                    }
+                    drawCircle(color = scleraColor, radius = eyeR, center = Offset(eyeCX, eyeCY))
+
+                    val pcx = eyeCX + pupilDX
+                    val pcy = eyeCY + 2f + pupilDY
+                    if (mood == CompanionMood.CELEBRATING && eyeSmile > 0.55f) {
+                        // Happy crescent eye (^ ^) reserved for CELEBRATING.
+                        val happy = Path().apply {
+                            moveTo(pcx - 12f, pcy + 10f)
+                            quadraticBezierTo(pcx, pcy - 2f, pcx + 12f, pcy + 10f)
+                        }
+                        drawPath(path = happy, color = pupilColor, style = mouthStroke)
+                    } else {
+                        drawCircle(color = pupilColor, radius = 10.5f, center = Offset(pcx, pcy))
+                        drawCircle(color = glintColor, radius = 3.4f, center = Offset(pcx - 3.6f, pcy - 4.2f))
+                        drawCircle(color = glintColor, radius = 1.6f, center = Offset(pcx + 3.4f, pcy + 3.6f))
+                    }
+
+                    // Smooth upper lid, clipped to the eyeball, with a softly bulging lower edge.
+                    clipPath(path = sclera) {
+                        val lidBottom = eyeCY - eyeR + 2f * eyeR * lidDrop
+                        val lid = Path().apply {
+                            moveTo(eyeCX - eyeR - 4f, eyeCY - eyeR - 4f)
+                            lineTo(eyeCX + eyeR + 4f, eyeCY - eyeR - 4f)
+                            lineTo(eyeCX + eyeR + 4f, lidBottom)
+                            quadraticBezierTo(eyeCX, lidBottom + 7f * lidDrop, eyeCX - eyeR - 4f, lidBottom)
+                            close()
+                        }
+                        drawPath(path = lid, color = bodyPrimary)
+                    }
+                }
+
+                // 1. Three-toed feet — tucked under the belly, planted on the ground shadow.
+                drawThreeToedFoot(111f)
+                drawThreeToedFoot(145f)
+
+                // 2. Small feather tail peeking out from the lower-right, behind the body.
+                val tailPath = Path().apply {
+                    moveTo(188f, 176f)
+                    quadraticBezierTo(226f, 188f, 242f, 216f)
+                    quadraticBezierTo(214f, 216f, 184f, 204f)
                     close()
                 }
-                drawPath(path = bodyPath, color = bodyPrimary)
+                drawPath(path = tailPath, color = bodyDeep)
 
-                // Soft belly patch
+                // 3. Wide, plump, near-circular ball body (168 x 150 ≈ 1.08 x 0.96) + emerald shade.
+                val bodyPath = Path().apply {
+                    moveTo(128f, 77f)
+                    quadraticBezierTo(198f, 80f, 212f, 150f)
+                    quadraticBezierTo(213f, 220f, 128f, 227f)
+                    quadraticBezierTo(43f, 220f, 44f, 150f)
+                    quadraticBezierTo(46f, 80f, 128f, 77f)
+                    close()
+                }
+                drawPath(path = bodyPath, brush = bodyShadeBrush)
+
+                // 4. Crisp white-mint belly patch, centred in the lower half of the ball.
                 drawOval(
                     color = bellyColor,
-                    topLeft = Offset(92f, 150f),
-                    size = Size(72f, 56f),
+                    topLeft = Offset(72f, 146f),
+                    size = Size(112f, 80f),
                     alpha = bellyAlpha
                 )
 
-                // Tucked wings along the lower-left and lower-right curve of the body.
-                val leftWingPath = Path().apply {
-                    moveTo(72f, 150f)
-                    quadraticBezierTo(94f, 185f, 110f, 210f)
-                    lineTo(110f, 210f)
-                    close()
-                }
-                drawPath(path = leftWingPath, color = bodyDeep, style = waveStroke)
-                val rightWingPath = Path().apply {
-                    moveTo(184f, 150f)
-                    quadraticBezierTo(164f, 185f, 146f, 210f)
-                    lineTo(146f, 210f)
-                    close()
-                }
-                drawPath(path = rightWingPath, color = bodyDeep, style = waveStroke)
-
-                // Sleek swept-back crest tufts on top (two small, subtle)
-                translate(left = 108f, top = 66f) {
-                    rotate(degrees = -18f, pivot = Offset.Zero) {
-                        drawOval(color = bodyDeep, topLeft = Offset(0f, -6f), size = Size(14f, 16f))
+                // 5. Two compact teardrop wings tucked against the lower-left / lower-right curve.
+                translate(left = wingLOffX, top = wingLOffY) {
+                    val wingL = Path().apply {
+                        moveTo(76f, 158f)
+                        quadraticBezierTo(48f, 174f, 50f, 206f)
+                        quadraticBezierTo(68f, 202f, 80f, 176f)
+                        close()
                     }
+                    drawPath(path = wingL, color = bodyDeep, alpha = 0.92f)
                 }
-                translate(left = 138f, top = 66f) {
-                    rotate(degrees = 18f, pivot = Offset.Zero) {
-                        drawOval(color = bodyDeep, topLeft = Offset(0f, -6f), size = Size(14f, 16f))
+                translate(left = wingROffX, top = wingROffY) {
+                    val wingR = Path().apply {
+                        moveTo(180f, 158f)
+                        quadraticBezierTo(208f, 174f, 206f, 206f)
+                        quadraticBezierTo(188f, 202f, 176f, 176f)
+                        close()
                     }
+                    drawPath(path = wingR, color = bodyDeep, alpha = 0.92f)
                 }
 
-                // Single rounded triangular beak pointing slightly down-forward
-                val beakPath = Path().apply {
-                    moveTo(116f, 146f)
-                    quadraticBezierTo(128f, 134f, 140f, 146f)
-                    lineTo(128f, 162f)
+                // 6. Three plump leaf tufts — centre taller & brighter, sides angled ~29° & darker.
+                val tuftLeft = Path().apply {
+                    moveTo(120f, 90f)
+                    quadraticBezierTo(99f, 74f, 74f, 60f)
+                    quadraticBezierTo(76f, 100f, 112f, 101f)
                     close()
                 }
-                drawPath(path = beakPath, color = beakColor)
-                drawOval(color = highlightColor, topLeft = Offset(120f, 138f), size = Size(13f, 5f), alpha = 0.5f)
+                drawPath(path = tuftLeft, color = bodyDeep)
+                val tuftRight = Path().apply {
+                    moveTo(136f, 90f)
+                    quadraticBezierTo(157f, 74f, 182f, 60f)
+                    quadraticBezierTo(180f, 100f, 144f, 101f)
+                    close()
+                }
+                drawPath(path = tuftRight, color = bodyDeep)
+                val tuftCenter = Path().apply {
+                    moveTo(128f, 90f)
+                    quadraticBezierTo(108f, 58f, 126f, 28f)
+                    quadraticBezierTo(146f, 58f, 128f, 90f)
+                    close()
+                }
+                drawPath(path = tuftCenter, color = bodyPrimary)
 
-                // Eyes (two ovals with pupils and glints)
-                drawOval(color = scleraColor, topLeft = Offset(96f, 150f), size = Size(16f, 24f))
-                drawOval(color = scleraColor, topLeft = Offset(144f, 150f), size = Size(16f, 24f))
-                drawCircle(color = pupilColor, radius = 5f, center = Offset(104f, 150f))
-                drawCircle(color = pupilColor, radius = 5f, center = Offset(152f, 150f))
-                drawCircle(color = glintColor, radius = 1.8f, center = Offset(101f, 147f))
-                drawCircle(color = glintColor, radius = 1.8f, center = Offset(149f, 147f))
+                // 7. Big round eyes, close together, framing the top of the beak.
+                drawKivoEye(107f)
+                drawKivoEye(149f)
 
-                // Brows (short lines above eyes)
-                drawLine(lineColor, Offset(94f, 136f), Offset(112f, 140f), strokeWidth = 3f, cap = StrokeCap.Round)
-                drawLine(lineColor, Offset(146f, 136f), Offset(164f, 140f), strokeWidth = 3f, cap = StrokeCap.Round)
+                // 8. Tiny corner lash ticks on the calm / caring / neutral moods.
+                val lashMood = mood == CompanionMood.IDLE || mood == CompanionMood.WELCOMING ||
+                    mood == CompanionMood.LISTENING || mood == CompanionMood.THINKING ||
+                    mood == CompanionMood.EMPATHETIC || mood == CompanionMood.DISAPPOINTED
+                if (lashMood) {
+                    drawLine(lineColor, Offset(86f, 116f), Offset(77f, 111f), strokeWidth = 3f, cap = StrokeCap.Round)
+                    drawLine(lineColor, Offset(86f, 123f), Offset(76f, 122f), strokeWidth = 3f, cap = StrokeCap.Round)
+                    drawLine(lineColor, Offset(170f, 116f), Offset(179f, 111f), strokeWidth = 3f, cap = StrokeCap.Round)
+                    drawLine(lineColor, Offset(170f, 123f), Offset(180f, 122f), strokeWidth = 3f, cap = StrokeCap.Round)
+                }
 
-                // Blush ovals
-                drawOval(color = cheekColor, topLeft = Offset(106f, 178f), size = Size(8f, 5f), alpha = cheek * 0.5f)
-                drawOval(color = cheekColor, topLeft = Offset(146f, 178f), size = Size(8f, 5f), alpha = cheek * 0.5f)
+                // 9. Gentle expressive curved brows — slant carries the emotion, lift the surprise.
+                val browY = 96f - browLift
+                val slant = browSlant * 7f
+                val leftBrow = Path().apply {
+                    moveTo(84f, browY + slant)
+                    quadraticBezierTo(104f, browY - 7f, 124f, browY - slant * 0.6f)
+                }
+                drawPath(path = leftBrow, color = lineColor, style = browStroke)
+                val rightBrow = Path().apply {
+                    moveTo(172f, browY + slant)
+                    quadraticBezierTo(152f, browY - 7f, 132f, browY - slant * 0.6f)
+                }
+                drawPath(path = rightBrow, color = lineColor, style = browStroke)
 
-                // Compact orange-amber feet on the shadow
-                drawOval(color = beakColor, topLeft = Offset(104f, 222f), size = Size(10f, 8f))
-                drawOval(color = beakColor, topLeft = Offset(142f, 222f), size = Size(10f, 8f))
-                // 12. Cheap vector mood props, faded in only while their mood is active.
+                // 10. Compact diamond beak resting on the top centre edge of the belly.
+                if (beakGap > 0.6f) {
+                    drawOval(
+                        color = darken(beakLower, 0.45f),
+                        topLeft = Offset(111f, 149f),
+                        size = Size(34f, beakGap + 3f)
+                    )
+                }
+                val beakUpperPath = Path().apply {
+                    moveTo(128f, 130f)
+                    lineTo(110f, 151f)
+                    lineTo(146f, 151f)
+                    close()
+                }
+                drawPath(path = beakUpperPath, color = beakTop)
+                translate(left = 0f, top = beakGap) {
+                    val beakLowerPath = Path().apply {
+                        moveTo(110f, 151f)
+                        lineTo(146f, 151f)
+                        lineTo(128f, 171f)
+                        close()
+                    }
+                    drawPath(path = beakLowerPath, color = beakLower)
+                }
+                drawOval(color = highlightColor, topLeft = Offset(123f, 137f), size = Size(9f, 3.5f), alpha = 0.5f)
+
+                // 11. Rosy cheeks on the bare body beside the belly.
+                drawOval(color = cheekColor, topLeft = Offset(56f, 146f), size = Size(20f, 12f), alpha = cheek * 0.65f)
+                drawOval(color = cheekColor, topLeft = Offset(180f, 146f), size = Size(20f, 12f), alpha = cheek * 0.65f)
+                                // 12. Cheap vector mood props, faded in only while their mood is active.
                 if (propAlpha > 0.02f) {
                     drawKivoProps(
                         mood = mood,

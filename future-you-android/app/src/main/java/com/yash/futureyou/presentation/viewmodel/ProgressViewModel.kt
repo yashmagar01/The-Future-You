@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yash.futureyou.data.preferences.AppPreferences
 import com.yash.futureyou.data.remote.AuthSessionProvider
+import com.yash.futureyou.data.repository.ProgressSyncRepository
 import com.yash.futureyou.data.repository.RecordingSyncRepository
 import com.yash.futureyou.domain.model.Recording
 import com.yash.futureyou.domain.model.ReflectionDisplayState
 import com.yash.futureyou.domain.model.SyncStatus
 import com.yash.futureyou.domain.model.toDisplayState
 import com.yash.futureyou.domain.repository.RecordingRepository
+import com.yash.futureyou.domain.util.DailyActivity
 import com.yash.futureyou.domain.util.StreakCalculator
 import com.yash.futureyou.domain.util.StreakStats
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -54,6 +56,7 @@ enum class ProgressFilter(val label: String) {
 @HiltViewModel
 class ProgressViewModel @Inject constructor(
     private val recordingRepository: RecordingRepository,
+    private val progressSyncRepository: ProgressSyncRepository,
     private val appPreferences: AppPreferences,
     private val authSessionProvider: AuthSessionProvider,
     private val recordingSyncRepository: RecordingSyncRepository
@@ -61,6 +64,9 @@ class ProgressViewModel @Inject constructor(
 
     private val _allRecordings = MutableStateFlow<List<Recording>>(emptyList())
     val allRecordings: StateFlow<List<Recording>> = _allRecordings
+
+    private val _dailyActivity = MutableStateFlow<Map<Long, DailyActivity>>(emptyMap())
+    val dailyActivity: StateFlow<Map<Long, DailyActivity>> = _dailyActivity
 
     private val _streakStats = MutableStateFlow(StreakStats())
     val streakStats: StateFlow<StreakStats> = _streakStats
@@ -94,6 +100,11 @@ class ProgressViewModel @Inject constructor(
                     }
                     _averageScore.value = if (scored.isNotEmpty()) scored.average().toInt() else null
                 }
+        }
+        viewModelScope.launch {
+            progressSyncRepository.dailyActivity.collect { activityByDay ->
+                _dailyActivity.value = activityByDay
+            }
         }
         viewModelScope.launch {
             appPreferences.dailyGoalMinutes.collect { mins ->

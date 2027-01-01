@@ -526,7 +526,7 @@ private fun MissionFinishContent(
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center,
-                                    maxLines = 2
+                                    maxLines = 4
                                 )
                             }
                         }

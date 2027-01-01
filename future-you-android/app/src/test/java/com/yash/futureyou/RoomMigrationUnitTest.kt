@@ -11,8 +11,7 @@ import java.lang.reflect.Proxy
 
 /**
  * Local JVM Room SQLite migration verification executing the actual SQL emitted by
- * [FutureYouDatabase.MIGRATION_1_2], [FutureYouDatabase.MIGRATION_2_3],
- * [FutureYouDatabase.MIGRATION_3_4], and [FutureYouDatabase.MIGRATION_4_5]
+ * [FutureYouDatabase.MIGRATION_1_2] through [FutureYouDatabase.MIGRATION_6_7]
  * against a real SQLite 3.x database fixture.
  */
 class RoomMigrationUnitTest {
@@ -45,12 +44,13 @@ class RoomMigrationUnitTest {
     }
 
     @Test
-    fun v1ThroughV6MigratesInRealSqlitePreservingRowsPromotingLegacyAndCreatingIndices() {
+    fun v1ThroughV7MigratesInRealSqlitePreservingRowsPromotingLegacyAndBackfillingDailyActivity() {
         val m12Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_1_2.migrate(it) }
         val m23Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_2_3.migrate(it) }
         val m34Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_3_4.migrate(it) }
         val m45Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_4_5.migrate(it) }
         val m56Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_5_6.migrate(it) }
+        val m67Sql = captureMigrationSql { FutureYouDatabase.MIGRATION_6_7.migrate(it) }
 
         assertTrue(m34Sql.any { it.contains("ADD COLUMN `syncState` TEXT NOT NULL DEFAULT 'PENDING'") })
         assertTrue(m34Sql.any { it.contains("SET `syncState` = 'SYNCED' WHERE `synced` = 1") })
@@ -60,6 +60,10 @@ class RoomMigrationUnitTest {
         assertTrue(m45Sql.any { it.contains("index_recordings_publicExportState") })
         assertTrue(m56Sql.any { it.contains("ADD COLUMN `importSource`") })
         assertTrue(m56Sql.any { it.contains("ADD COLUMN `audioSignalStatus`") })
+        assertTrue(m67Sql.any { it.contains("CREATE TABLE IF NOT EXISTS `daily_activity`") })
+        assertTrue(m67Sql.any { it.contains("PRIMARY KEY(`userScope`, `epochDay`)") })
+        assertTrue(m67Sql.any { it.contains("INSERT INTO `daily_activity`") })
+        assertTrue(m67Sql.any { it.contains("GROUP BY userScope, epochDay") })
 
         val script = buildString {
             appendLine("import json, sqlite3")
@@ -87,6 +91,29 @@ class RoomMigrationUnitTest {
             appendLine("    cur.execute(stmt)")
             appendLine("for stmt in m56_sql:")
             appendLine("    cur.execute(stmt)")
+            appendLine("for stmt in m67_sql:")
+            appendLine("    cur.execute(stmt)")
+            appendLine("import datetime as _dt")
+            appendLine("def _epoch_day(d):")
+            appendLine("    return (d - _dt.date(1970, 1, 1)).days")
+            appendLine("def _ed_ts(ts_sec):")
+            appendLine("    return _epoch_day(_dt.datetime.fromtimestamp(ts_sec).date())")
+            appendLine("def _ed_iso_z(s):")
+            appendLine("    return _epoch_day(_dt.datetime.strptime(s, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=_dt.timezone.utc).astimezone().date())")
+            appendLine("expected = {}")
+            appendLine("def _add(scope, ed, xp, lv, mins, sess, upd):")
+            appendLine("    k = (scope, ed)")
+            appendLine("    old = expected.get(k, [0, 0, 0, 0, 0])")
+            appendLine("    expected[k] = [old[0] + xp, old[1] + lv, old[2] + mins, old[3] + sess, max(old[4], upd)]")
+            appendLine("_add('local', _ed_ts(1700000000), 0, 0, 1, 1, 1700000000000)")
+            appendLine("_add('local', _ed_ts(1700000001), 0, 0, 1, 1, 1700000001000)")
+            appendLine("_add('user-a', _ed_iso_z('2026-12-18T10:05:00Z'), 40, 1, 0, 1, 1735689601000)")
+            appendLine("_add('user-a', _ed_iso_z('2026-12-18T10:00:00Z'), 25, 0, 0, 1, 1735689600000)")
+            appendLine("daily_info = [r for r in cur.execute('PRAGMA table_info(daily_activity)').fetchall()]")
+            appendLine("daily_cols = [(r[1], r[2], r[3], r[5]) for r in daily_info]")
+            appendLine("daily_rows = cur.execute('SELECT userScope, epochDay, xpEarned, levelsCompleted, practiceMinutes, practiceSessions, updatedAtEpochMs FROM daily_activity ORDER BY userScope, epochDay').fetchall()")
+            appendLine("actual = {(r[0], r[1]): [r[2], r[3], r[4], r[5], r[6]] for r in daily_rows}")
+            appendLine("daily = {'daily_ok': actual == expected, 'daily_row_count': len(daily_rows), 'daily_total_xp': sum(r[2] for r in daily_rows), 'daily_total_levels': sum(r[3] for r in daily_rows), 'daily_total_minutes': sum(r[4] for r in daily_rows), 'daily_total_sessions': sum(r[5] for r in daily_rows), 'daily_cols': daily_cols, 'daily_actual': sorted([list(k) + v for k, v in actual.items()]), 'daily_expected': sorted([list(k) + v for k, v in expected.items()])}")
             appendLine("rec_cols = [r[1] for r in cur.execute('PRAGMA table_info(recordings)').fetchall()]")
             appendLine("rec_col_map = {r[1]: {'type': r[2], 'notnull': r[3], 'dflt': r[4]} for r in cur.execute('PRAGMA table_info(recordings)').fetchall()}")
             appendLine("rec_indices = sorted([r[1] for r in cur.execute('PRAGMA index_list(recordings)').fetchall()])")
@@ -100,7 +127,7 @@ class RoomMigrationUnitTest {
             appendLine("pending_b = [r[0] for r in cur.execute(\"SELECT sessionId FROM pending_play_score_sync WHERE userScope = 'user-b' AND synced = 0 AND syncState = 'PENDING'\").fetchall()]")
             appendLine("conflict_b = [r[0] for r in cur.execute(\"SELECT sessionId FROM pending_play_score_sync WHERE userScope = 'user-b' AND synced = 0 AND syncState = 'CONFLICT_FAILED'\").fetchall()]")
             appendLine("counts = {'rec': cur.execute('SELECT COUNT(*) FROM recordings').fetchone()[0], 'prof': cur.execute('SELECT COUNT(*) FROM user_profiles').fetchone()[0], 'learn': cur.execute('SELECT COUNT(*) FROM learn_progress').fetchone()[0], 'play': cur.execute('SELECT COUNT(*) FROM play_level_progress').fetchone()[0], 'state': cur.execute('SELECT COUNT(*) FROM play_user_state').fetchone()[0]}")
-            appendLine("print(json.dumps({'rec_col_count': len(rec_cols), 'rec_col_map': rec_col_map, 'rec_indices': rec_indices, 'recs': {'rec-v1': {'syncStatus': recs['rec-v1']['syncStatus'], 'processingState': recs['rec-v1']['processingState'], 'userScope': recs['rec-v1']['userScope'], 'mimeType': recs['rec-v1']['mimeType'], 'hasAudioTrack': recs['rec-v1']['hasAudioTrack'], 'isVideo': recs['rec-v1']['isVideo'], 'publicExportState': recs['rec-v1']['publicExportState'], 'mediaValidationState': recs['rec-v1']['mediaValidationState']}, 'rec-unanalyzed': {'syncStatus': recs['rec-unanalyzed']['syncStatus'], 'processingState': recs['rec-unanalyzed']['processingState']}}, 'cols': cols, 'rows': rows, 'pending_a': pending_a, 'conflict_a': conflict_a, 'pending_b': pending_b, 'conflict_b': conflict_b, 'counts': counts}))")
+            appendLine("print(json.dumps({'rec_col_count': len(rec_cols), 'rec_col_map': rec_col_map, 'rec_indices': rec_indices, 'recs': {'rec-v1': {'syncStatus': recs['rec-v1']['syncStatus'], 'processingState': recs['rec-v1']['processingState'], 'userScope': recs['rec-v1']['userScope'], 'mimeType': recs['rec-v1']['mimeType'], 'hasAudioTrack': recs['rec-v1']['hasAudioTrack'], 'isVideo': recs['rec-v1']['isVideo'], 'publicExportState': recs['rec-v1']['publicExportState'], 'mediaValidationState': recs['rec-v1']['mediaValidationState']}, 'rec-unanalyzed': {'syncStatus': recs['rec-unanalyzed']['syncStatus'], 'processingState': recs['rec-unanalyzed']['processingState']}}, 'cols': cols, 'rows': rows, 'pending_a': pending_a, 'conflict_a': conflict_a, 'pending_b': pending_b, 'conflict_b': conflict_b, 'counts': counts, 'daily': daily, 'daily_cols': daily_cols}))")
         }
 
         val payloadJson = buildString {
@@ -114,6 +141,7 @@ class RoomMigrationUnitTest {
             appendLine("m34_sql = ${quoteList(m34Sql)}")
             appendLine("m45_sql = ${quoteList(m45Sql)}")
             appendLine("m56_sql = ${quoteList(m56Sql)}")
+            appendLine("m67_sql = ${quoteList(m67Sql)}")
             append(script)
         }
 
@@ -151,6 +179,19 @@ class RoomMigrationUnitTest {
             assertTrue(out.contains("\"sess-pending-b\": {\"userScope\": \"user-b\", \"synced\": 0, \"syncState\": \"PENDING\", \"attempts\": 0, \"score\": 75}"))
             assertTrue(out.contains("\"pending_a\": [], \"conflict_a\": [\"sess-pending-a\"], \"pending_b\": [\"sess-pending-b\"], \"conflict_b\": []"))
             assertTrue(out.contains("\"counts\": {\"rec\": 2, \"prof\": 1, \"learn\": 1, \"play\": 1, \"state\": 1}"))
+            // Migration 6->7 backfills real daily activity grouped by local calendar date.
+            assertTrue("Expected daily_activity backfill to match expected rows: $out", out.contains("\"daily_ok\": true"))
+            assertTrue("Expected 2 daily_activity rows: $out", out.contains("\"daily_row_count\": 2"))
+            assertTrue("Expected 65 backfilled XP (40 play + 25 learn): $out", out.contains("\"daily_total_xp\": 65"))
+            assertTrue("Expected 1 backfilled completed level: $out", out.contains("\"daily_total_levels\": 1"))
+            assertTrue("Expected 2 backfilled practice minutes: $out", out.contains("\"daily_total_minutes\": 2"))
+            assertTrue("Expected 4 backfilled sessions: $out", out.contains("\"daily_total_sessions\": 4"))
+            assertTrue(
+                "Expected daily_activity columns and PK order: $out",
+                out.contains(
+                    "\"daily_cols\": [[\"userScope\", \"TEXT\", 1, 1], [\"epochDay\", \"INTEGER\", 1, 2], [\"xpEarned\", \"INTEGER\", 1, 0], [\"levelsCompleted\", \"INTEGER\", 1, 0], [\"practiceMinutes\", \"INTEGER\", 1, 0], [\"practiceSessions\", \"INTEGER\", 1, 0], [\"updatedAtEpochMs\", \"INTEGER\", 1, 0]]"
+                )
+            )
         } finally {
             tmpPy.delete()
         }
@@ -159,7 +200,7 @@ class RoomMigrationUnitTest {
     @Test
     fun productionBuilderRegistersCompleteMigrationChainAndDisablesDestructiveFallback() {
         assertEquals(
-            listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6),
+            listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7),
             FutureYouDatabase.ALL_MIGRATIONS.map { it.startVersion to it.endVersion }
         )
 
@@ -171,7 +212,8 @@ class RoomMigrationUnitTest {
             dbText.contains("fallbackToDestructiveMigration")
         )
         assertTrue(dbText.contains(".addMigrations(*ALL_MIGRATIONS)"))
-        assertTrue(dbText.contains("version = 6"))
+        assertTrue(dbText.contains("version = 7"))
+        assertTrue(dbText.contains("DailyActivityEntity::class"))
 
         val moduleSource = File("src/main/java/com/yash/futureyou/di/DatabaseModule.kt")
         assertTrue("Expected DatabaseModule.kt at ${moduleSource.absolutePath}", moduleSource.exists())

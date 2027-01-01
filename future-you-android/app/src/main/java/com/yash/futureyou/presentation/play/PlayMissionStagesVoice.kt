@@ -4,6 +4,10 @@ package com.yash.futureyou.presentation.play
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.SystemClock
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -26,17 +30,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,7 +74,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /* ------------------------------------------------------------------ */
-/* 9. Eye Contact & Body Language (posture_hold)                      */
+/* 9. Eye Contact & Body Language (posture_hold — guided self-check)  */
 /* ------------------------------------------------------------------ */
 
 @Composable
@@ -140,29 +148,25 @@ internal fun MissionPostureHoldStage(
 
     LaunchedEffect(completed) {
         if (completed) {
-            onHint("20 seconds! Strong, steady presence")
+            onHint("Completed 20s posture self-check")
             delay(700L)
             val result = LevelScoring.postureHold(elapsed, totalSeconds)
             onFinish(result.score, result.metrics)
         }
     }
 
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         PillLabel(
-            text = "20-SECOND HOLD",
+            text = "GUIDED POSTURE & GAZE TIMER",
             containerColor = palette.infoContainer,
             contentColor = palette.onInfoContainer
         )
         StatusChip(
-            label = when {
-                completed -> "Complete!"
-                running -> "Holding"
-                else -> "Ready"
-            },
+            label = if (completed) "SELF-CHECK COMPLETE" else "SELF-CHECK MODE",
             containerColor = if (completed) palette.successContainer else if (running) palette.warningContainer else palette.brandPrimarySoft,
             contentColor = if (completed) palette.onSuccessContainer else if (running) palette.onWarningContainer else palette.brandPrimary
         )
@@ -206,6 +210,18 @@ internal fun MissionPostureHoldStage(
             }
         }
     }
+
+    Text(
+        text = if (completed) {
+            "Completed 20s posture self-check"
+        } else {
+            "Guided Posture & Gaze Timer · Self-Check Mode — no automated posture or gaze tracking."
+        },
+        modifier = Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (completed) FontWeight.SemiBold else FontWeight.Normal),
+        color = if (completed) palette.success else palette.mutedText,
+        textAlign = TextAlign.Center
+    )
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -301,7 +317,7 @@ internal fun MissionPostureHoldStage(
     )
 
     FutureYouSecondaryButton(
-        text = if (showCamera && cameraGranted) "CAMERA CHECK ON" else "CHECK WITH CAMERA (OPTIONAL)",
+        text = if (showCamera && cameraGranted) "CAMERA MIRROR ON" else "CAMERA MIRROR (OPTIONAL)",
         leadingIcon = Icons.Rounded.Videocam,
         onClick = {
             if (showCamera) {
@@ -316,7 +332,7 @@ internal fun MissionPostureHoldStage(
         modifier = Modifier.fillMaxWidth()
     )
     Text(
-        text = "Camera is optional — the guided timer works on its own.",
+        text = "Camera is optional — it's just a mirror for your self-check; no tracking. The guided timer works on its own.",
         modifier = Modifier.fillMaxWidth(),
         style = MaterialTheme.typography.bodySmall,
         color = palette.mutedText,
@@ -459,21 +475,127 @@ private fun MissionSteadyPaceStage(
     onFinish: MissionFinish
 ) {
     val palette = FutureYouThemeTokens.colors
+    val context = LocalContext.current
     val paragraph = remember(level.id) {
         level.game.prompt?.takeIf { it.isNotBlank() } ?: level.prompt
     }
+    val paragraphWordCount = remember(paragraph) { LevelScoring.wordCount(paragraph) }
     val maxSeconds = 30.0
     var started by remember(level.id) { mutableStateOf(false) }
     var running by remember(level.id) { mutableStateOf(false) }
     var elapsed by remember(level.id) { mutableStateOf(0.0) }
     var finishedLocal by remember(level.id) { mutableStateOf(false) }
+    var activeSpeechSeconds by remember(level.id) { mutableStateOf(0.0) }
+    var recognizedWordsFinal by remember(level.id) { mutableIntStateOf(0) }
+    var partialTranscript by remember(level.id) { mutableStateOf("") }
+    var speechUnavailable by remember(level.id) { mutableStateOf(false) }
+    var speechUsed by remember(level.id) { mutableStateOf(false) }
+    var speechListening by remember(level.id) { mutableStateOf(false) }
+    var speechError by remember(level.id) { mutableStateOf<String?>(null) }
+    var lastVoiceAtMs by remember(level.id) { mutableLongStateOf(0L) }
+    var rmsActive by remember(level.id) { mutableStateOf(false) }
+    var permissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val speechSetup = remember(context, level.id) {
+        createPreferredSpeechRecognizer(context)
+    }
+    val recognizer = speechSetup.recognizer
+    val usesCloudFallback = speechSetup.usesCloudFallback
 
-    val scoreFor: (Double) -> Int = { seconds ->
-        when {
-            seconds >= 15.0 && seconds <= 20.0 -> 100
-            (seconds >= 12.0 && seconds < 15.0) || (seconds > 20.0 && seconds <= 24.0) -> 90
-            (seconds >= 8.0 && seconds < 12.0) || (seconds > 24.0 && seconds <= 30.0) -> 82
-            else -> 78
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionGranted = granted
+        if (!granted) {
+            speechError = "Microphone permission is off — this run uses Self-Assessment (Timer Guide)."
+        }
+    }
+
+    val listener = remember(recognizer) {
+        object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                speechError = null
+                speechUsed = true
+            }
+
+            override fun onBeginningOfSpeech() = Unit
+
+            override fun onRmsChanged(rmsdB: Float) {
+                val active = rmsdB > 1f
+                rmsActive = active
+                if (active) lastVoiceAtMs = SystemClock.elapsedRealtime()
+            }
+
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+            override fun onEndOfSpeech() {
+                rmsActive = false
+            }
+
+            override fun onError(error: Int) {
+                speechListening = false
+                rmsActive = false
+                when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH,
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                        val pending = LevelScoring.wordCount(partialTranscript)
+                        if (pending > 0) recognizedWordsFinal += pending
+                        partialTranscript = ""
+                    }
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                        speechUnavailable = true
+                        speechError = "Microphone permission is off — this run uses Self-Assessment (Timer Guide)."
+                    }
+                    else -> {
+                        speechUnavailable = true
+                        speechError = "Speech check unavailable — this run uses Self-Assessment (Timer Guide)."
+                    }
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+                speechListening = false
+                rmsActive = false
+                val heard = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+                val finalWords = LevelScoring.wordCount(heard)
+                if (finalWords > 0) {
+                    recognizedWordsFinal += finalWords
+                    speechUsed = true
+                } else if (partialTranscript.isNotBlank()) {
+                    recognizedWordsFinal += LevelScoring.wordCount(partialTranscript)
+                }
+                partialTranscript = ""
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+                if (partial.isNotBlank()) {
+                    partialTranscript = partial
+                    speechUsed = true
+                }
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        }
+    }
+
+    DisposableEffect(recognizer) {
+        if (recognizer != null) {
+            runCatching { recognizer.setRecognitionListener(listener) }
+        }
+        onDispose {
+            runCatching { recognizer?.cancel() }
+            runCatching { recognizer?.destroy() }
         }
     }
 
@@ -481,7 +603,18 @@ private fun MissionSteadyPaceStage(
         if (!finishedLocal) {
             finishedLocal = true
             running = false
-            val result = LevelScoring.steadyPace(LevelScoring.wordCount(paragraph), seconds)
+            speechListening = false
+            val recognized = recognizedWordsFinal + LevelScoring.wordCount(partialTranscript)
+            val verified = speechUsed && !speechUnavailable
+            val result = LevelScoring.steadyPace(
+                paragraphWords = paragraphWordCount,
+                elapsedSeconds = seconds,
+                recognizedWords = if (verified) recognized else null,
+                activeSpeechSeconds = if (verified) activeSpeechSeconds else null,
+                micVerified = verified,
+                unlockThreshold = level.unlockAfterScore
+            )
+            runCatching { recognizer?.cancel() }
             onFinish(result.score, result.metrics)
         }
     }
@@ -492,15 +625,51 @@ private fun MissionSteadyPaceStage(
         onHint("Read clearly and aim for the green zone")
     }
 
+    LaunchedEffect(running, speechListening, speechUnavailable, permissionGranted, recognizer) {
+        if (!running || finishedLocal || recognizer == null || !permissionGranted || speechUnavailable) {
+            return@LaunchedEffect
+        }
+        if (speechListening) return@LaunchedEffect
+        delay(350L)
+        if (!running || finishedLocal || !permissionGranted || speechUnavailable || speechListening) {
+            return@LaunchedEffect
+        }
+        val startedListening = runCatching {
+            recognizer.startListening(preferredSpeechIntent(context))
+        }.isSuccess
+        if (startedListening) {
+            speechListening = true
+            speechUsed = true
+            speechError = null
+        } else {
+            speechUnavailable = true
+            speechError = "Speech check couldn't start — this run uses Self-Assessment (Timer Guide)."
+        }
+    }
+
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
         while (running && elapsed < maxSeconds) {
             delay(100L)
             elapsed = (elapsed + 0.1).coerceAtMost(maxSeconds)
+            val voiceRecently = rmsActive &&
+                (SystemClock.elapsedRealtime() - lastVoiceAtMs) < 450L
+            if (voiceRecently) {
+                activeSpeechSeconds = (activeSpeechSeconds + 0.1).coerceAtMost(elapsed)
+            }
         }
         if (running && elapsed >= maxSeconds) {
             finishPace(elapsed)
         }
+    }
+
+    val recognizedNow = recognizedWordsFinal + LevelScoring.wordCount(partialTranscript)
+    val modeText = when {
+        speechUnavailable -> "Self-Assessment (Timer Guide) · speech check unavailable"
+        recognizer == null -> "Self-Assessment (Timer Guide) · no speech recognizer on this device"
+        !permissionGranted -> "Self-Assessment (Timer Guide) · mic permission off"
+        running -> "Mic-verified mode · $recognizedNow/$paragraphWordCount words · ${elapsedTenths(activeSpeechSeconds)}s active speech"
+        else -> "Mic-verified mode ready · $paragraphWordCount words · target 15–20s"
     }
 
     Row(
@@ -590,6 +759,14 @@ private fun MissionSteadyPaceStage(
         }
     }
 
+    Text(
+        text = modeText,
+        modifier = Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.labelSmall,
+        color = if (speechUnavailable || recognizer == null || !permissionGranted) palette.mutedText else palette.brandPrimary,
+        textAlign = TextAlign.Center
+    )
+
     if (started) {
         Text(
             text = "Target: 15–20 seconds — your time: ${elapsedTenths(elapsed)}s",
@@ -598,6 +775,60 @@ private fun MissionSteadyPaceStage(
             color = if (elapsed >= 15.0 && elapsed <= 20.0) palette.success else palette.mutedText,
             textAlign = TextAlign.Center
         )
+    }
+
+    speechError?.let { message ->
+        Surface(
+            shape = AppShapes.OptionRow,
+            color = palette.warningContainer,
+            border = BorderStroke(1.dp, palette.warning.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = palette.onWarningContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.onWarningContainer
+                )
+            }
+        }
+    }
+
+    if (usesCloudFallback && recognizer != null) {
+        Surface(
+            shape = AppShapes.OptionRow,
+            color = palette.infoContainer,
+            border = BorderStroke(1.dp, palette.info.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = null,
+                    tint = palette.onInfoContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = CLOUD_SPEECH_PRIVACY_NOTICE,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.onInfoContainer
+                )
+            }
+        }
     }
 
     if (running) {
@@ -612,7 +843,19 @@ private fun MissionSteadyPaceStage(
             onClick = {
                 started = true
                 elapsed = 0.0
+                activeSpeechSeconds = 0.0
+                recognizedWordsFinal = 0
+                partialTranscript = ""
+                speechUsed = false
+                speechUnavailable = false
+                speechListening = false
+                speechError = null
+                rmsActive = false
+                finishedLocal = false
                 running = true
+                if (recognizer != null && !permissionGranted) {
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
                 onHint("Keep steady — aim for the green zone")
             },
             modifier = Modifier.fillMaxWidth()
@@ -629,7 +872,10 @@ private fun elapsedTenths(seconds: Double): String {
 /* 17. Calm Under Conflict & Pressure (curveball)                     */
 /* ------------------------------------------------------------------ */
 
-private enum class CurveballPhase { BREATH, QUESTION, ANSWERING }
+private enum class CurveballPhase { BREATH, QUESTION, ANSWERING, SILENT_RETRY }
+
+private const val CURVEBALL_SILENT_PROMPT =
+    "We didn't hear a spoken answer — try speaking into the mic!"
 
 @Composable
 internal fun MissionCurveballStage(
@@ -645,15 +891,69 @@ internal fun MissionCurveballStage(
     val starterHint = remember(level.id) {
         level.game.prompt?.takeIf { it.isNotBlank() } ?: "Start with: I see your point..."
     }
+    val context = LocalContext.current
     var phase by remember(level.id) { mutableStateOf(CurveballPhase.BREATH) }
     var breathLeft by remember(level.id) { mutableIntStateOf(3) }
     var answerLeft by remember(level.id) { mutableStateOf(20.0) }
     var finishedLocal by remember(level.id) { mutableStateOf(false) }
+    var activeSpeechSeconds by remember(level.id) { mutableStateOf(0.0) }
+    var micError by remember(level.id) { mutableStateOf<String?>(null) }
+    var permissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val meter = remember(level.id) { MicActivityMeter() }
+
+    val beginAnswer: () -> Unit = {
+        finishedLocal = false
+        answerLeft = 20.0
+        activeSpeechSeconds = 0.0
+        micError = null
+        phase = CurveballPhase.ANSWERING
+        onHint(starterHint)
+    }
+
+    val finishAnswer: (Boolean) -> Unit = { withinTime ->
+        if (!finishedLocal) {
+            finishedLocal = true
+            val elapsedAnswer = if (withinTime) (20.0 - answerLeft).coerceAtLeast(0.0) else 20.0
+            if (!LevelScoring.isSpokenAnswerVerified(0, activeSpeechSeconds)) {
+                // Silent run: never submit a zero-score finish from the retry UI.
+                phase = CurveballPhase.SILENT_RETRY
+                onHint(CURVEBALL_SILENT_PROMPT)
+            } else {
+                val result = LevelScoring.curveball(
+                    breathCompleted = true,
+                    answeredWithinTime = withinTime,
+                    answerSeconds = elapsedAnswer,
+                    recognizedWords = 0,
+                    activeSpeechSeconds = activeSpeechSeconds
+                )
+                onFinish(result.score, result.metrics)
+            }
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionGranted = granted
+        if (granted) {
+            micError = null
+            if (phase == CurveballPhase.QUESTION || phase == CurveballPhase.SILENT_RETRY) {
+                beginAnswer()
+            }
+        } else {
+            micError = "Microphone permission is needed to verify your spoken answer. Tap TRY AGAIN to allow it."
+        }
+    }
 
     val step = when (phase) {
         CurveballPhase.BREATH -> 1
         CurveballPhase.QUESTION -> 2
-        CurveballPhase.ANSWERING -> 3
+        CurveballPhase.ANSWERING, CurveballPhase.SILENT_RETRY -> 3
     }
     ReportStep(step, 3, onStep)
 
@@ -668,20 +968,35 @@ internal fun MissionCurveballStage(
         onHint("Now answer calmly — use the starter hint")
     }
 
+    DisposableEffect(level.id) {
+        onDispose { meter.stop() }
+    }
+
+    LaunchedEffect(phase, permissionGranted) {
+        if (phase != CurveballPhase.ANSWERING || !permissionGranted) return@LaunchedEffect
+        if (!meter.start()) {
+            micError = "Microphone couldn't start — check mic permission and try again."
+        }
+        try {
+            while (phase == CurveballPhase.ANSWERING) {
+                if (meter.isVoiceActive) {
+                    activeSpeechSeconds = (activeSpeechSeconds + 0.1).coerceAtMost(20.0)
+                }
+                delay(100L)
+            }
+        } finally {
+            meter.stop()
+        }
+    }
+
     LaunchedEffect(phase) {
         if (phase != CurveballPhase.ANSWERING) return@LaunchedEffect
-        while (answerLeft > 0.0 && !finishedLocal) {
+        while (answerLeft > 0.0 && phase == CurveballPhase.ANSWERING) {
             delay(100L)
             answerLeft = (answerLeft - 0.1).coerceAtLeast(0.0)
         }
-        if (!finishedLocal && answerLeft <= 0.0) {
-            finishedLocal = true
-            val result = LevelScoring.curveball(
-                breathCompleted = true,
-                answeredWithinTime = false,
-                answerSeconds = 20.0
-            )
-            onFinish(result.score, result.metrics)
+        if (phase == CurveballPhase.ANSWERING && answerLeft <= 0.0) {
+            finishAnswer(false)
         }
     }
 
@@ -741,9 +1056,13 @@ internal fun MissionCurveballStage(
                 contentColor = palette.onWarningContainer
             )
             StatusChip(
-                label = if (phase == CurveballPhase.ANSWERING) "Answering…" else "Your turn",
-                containerColor = palette.brandPrimarySoft,
-                contentColor = palette.brandPrimary
+                label = when (phase) {
+                    CurveballPhase.ANSWERING -> "Answering…"
+                    CurveballPhase.SILENT_RETRY -> "No speech heard"
+                    else -> "Your turn"
+                },
+                containerColor = if (phase == CurveballPhase.SILENT_RETRY) palette.warningContainer else palette.brandPrimarySoft,
+                contentColor = if (phase == CurveballPhase.SILENT_RETRY) palette.onWarningContainer else palette.brandPrimary
             )
         }
 
@@ -783,59 +1102,149 @@ internal fun MissionCurveballStage(
             }
         }
 
-        if (phase == CurveballPhase.ANSWERING) {
-            val secondsLeft = ceil(answerLeft).toInt().coerceIn(0, 20)
-            val elapsedFraction = ((20.0 - answerLeft) / 20.0).toFloat().coerceIn(0f, 1f)
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center
+        micError?.let { message ->
+            Surface(
+                shape = AppShapes.OptionRow,
+                color = palette.warningContainer,
+                border = BorderStroke(1.dp, palette.warning.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                CircularProgressRing(
-                    progress = elapsedFraction,
-                    size = 132.dp,
-                    strokeWidth = 11.dp,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    progressColor = if (secondsLeft <= 5) palette.destructive else palette.brandPrimary
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${secondsLeft}s",
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = palette.onWarningContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.onWarningContainer
+                    )
+                }
+            }
+        }
+
+        when (phase) {
+            CurveballPhase.ANSWERING -> {
+                val secondsLeft = ceil(answerLeft).toInt().coerceIn(0, 20)
+                val elapsedFraction = ((20.0 - answerLeft) / 20.0).toFloat().coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressRing(
+                        progress = elapsedFraction,
+                        size = 132.dp,
+                        strokeWidth = 11.dp,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        progressColor = if (secondsLeft <= 5) palette.destructive else palette.brandPrimary
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "${secondsLeft}s",
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "left",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.mutedText
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = AppShapes.OptionRow,
+                    color = palette.infoContainer,
+                    border = BorderStroke(1.dp, palette.info.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = null,
+                            tint = palette.onInfoContainer,
+                            modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "left",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.mutedText
+                            text = "Speak your answer aloud — on-device voice check; no audio is recorded or uploaded.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.onInfoContainer
                         )
                     }
                 }
+                FutureYouPrimaryButton(
+                    text = "I'M DONE",
+                    onClick = { finishAnswer(true) },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-            FutureYouPrimaryButton(
-                text = "I'M DONE",
-                onClick = {
-                    if (!finishedLocal) {
-                        finishedLocal = true
-                        val result = LevelScoring.curveball(
-                            breathCompleted = true,
-                            answeredWithinTime = true,
-                            answerSeconds = (20.0 - answerLeft).coerceAtLeast(0.0)
+            CurveballPhase.SILENT_RETRY -> {
+                Surface(
+                    shape = AppShapes.OptionRow,
+                    color = palette.warningContainer,
+                    border = BorderStroke(1.dp, palette.warning.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = palette.onWarningContainer,
+                            modifier = Modifier.size(22.dp)
                         )
-                        onFinish(result.score, result.metrics)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = CURVEBALL_SILENT_PROMPT,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.onWarningContainer
+                            )
+                            Text(
+                                text = "No answer was scored yet. Tap TRY AGAIN and speak your answer aloud.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.onWarningContainer
+                            )
+                        }
                     }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
-            FutureYouPrimaryButton(
-                text = "TAP TO ANSWER",
-                onClick = {
-                    phase = CurveballPhase.ANSWERING
-                    answerLeft = 20.0
-                    onHint(starterHint)
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+                }
+                FutureYouPrimaryButton(
+                    text = "TRY AGAIN",
+                    onClick = {
+                        if (permissionGranted) {
+                            beginAnswer()
+                        } else {
+                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            else -> {
+                FutureYouPrimaryButton(
+                    text = "TAP TO ANSWER",
+                    onClick = {
+                        if (permissionGranted) {
+                            beginAnswer()
+                        } else {
+                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

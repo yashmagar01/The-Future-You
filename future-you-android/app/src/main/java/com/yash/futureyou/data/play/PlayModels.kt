@@ -24,7 +24,7 @@ enum class GameKind(val key: String, val label: String) {
     KARAOKE("karaoke", "Karaoke reading"),
     SWIPE_QUIZ("swipe_quiz", "Swipe quiz"),
     PITCH_BUILDER("pitch_builder", "Pick & say"),
-    POSTURE_HOLD("posture_hold", "Live posture hold"),
+    POSTURE_HOLD("posture_hold", "Guided posture & gaze timer"),
     SAY_THREE_WAYS("say_three_ways", "Voice play"),
     DRAG_ORDER("drag_order", "Tap-to-order puzzle"),
     LISTENING_QUIZ("listening_quiz", "Listening quiz"),

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.yash.futureyou.audio.KivoAudioManager
 import com.yash.futureyou.data.play.PlayLevel
 import com.yash.futureyou.presentation.components.FutureYouPrimaryButton
 import com.yash.futureyou.presentation.components.FutureYouSecondaryButton
@@ -62,7 +63,8 @@ internal fun MissionReadAloudStage(
     level: PlayLevel,
     onStep: (Int, Int) -> Unit,
     onHint: (String) -> Unit,
-    onFinish: MissionFinish
+    onFinish: MissionFinish,
+    audio: KivoAudioManager? = null
 ) {
     val palette = FutureYouThemeTokens.colors
     val context = LocalContext.current
@@ -127,19 +129,7 @@ internal fun MissionReadAloudStage(
                 if (!listening) return
                 listening = false
                 rmsLevel = 0f
-                speechError = when (error) {
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                        "Microphone permission is needed for speech. Tap RETRY to allow it, or I Read It to continue."
-                    SpeechRecognizer.ERROR_NETWORK,
-                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
-                    SpeechRecognizer.ERROR_SERVER ->
-                        "Speech service is offline right now. Tap RETRY, or I Read It to continue."
-                    SpeechRecognizer.ERROR_NO_MATCH,
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                        "Didn't catch that clearly. Tap RETRY, or I Read It to continue."
-                    else ->
-                        "Speech recognition isn't available right now. Tap RETRY, or I Read It to continue."
-                }
+                speechError = speechErrorMessage(error)
             }
 
             override fun onResults(results: Bundle?) {
@@ -213,6 +203,8 @@ internal fun MissionReadAloudStage(
         } else if (!permissionGranted) {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         } else {
+            // Never let Kivo's own narration play into the microphone while the user reads.
+            audio?.stopVoice()
             resetAttempt()
             runCatching {
                 rec.startListening(preferredSpeechIntent(context))

@@ -101,17 +101,17 @@ internal fun PlayMissionStage(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.smPlus)) {
         when (game.kind) {
             GameKind.BREATHING -> MissionBreathingStage(level, onStep, safeHint, onFinish)
-            GameKind.KARAOKE -> MissionKaraokeStage(level, onStep, safeHint, onFinish, onAnswer)
-            GameKind.READ_ALOUD -> MissionReadAloudStage(level, onStep, safeHint, onFinish)
+            GameKind.KARAOKE -> MissionKaraokeStage(level, onStep, safeHint, onFinish, onAnswer, audio)
+            GameKind.READ_ALOUD -> MissionReadAloudStage(level, onStep, safeHint, onFinish, audio)
             GameKind.SPOT_MISTAKE -> MissionSpotMistakeStage(level, onStep, safeHint, onFinish, onAnswer)
             GameKind.SWIPE_QUIZ -> MissionSwipeQuizStage(level, onStep, safeHint, onFinish, onAnswer)
             GameKind.PITCH_BUILDER -> MissionPitchBuilderStage(level, onStep, safeHint, onFinish, onAnswer)
             GameKind.POSTURE_HOLD -> MissionPostureHoldStage(level, onStep, safeHint, onFinish)
-            GameKind.SAY_THREE_WAYS -> MissionSayThreeWaysStage(level, onStep, safeHint, onFinish)
+            GameKind.SAY_THREE_WAYS -> MissionSayThreeWaysStage(level, onStep, safeHint, onFinish, audio)
             GameKind.DRAG_ORDER -> MissionDragOrderStage(level, onStep, safeHint, onFinish, onAnswer)
             GameKind.LISTENING_QUIZ -> MissionListeningQuizStage(level, onStep, safeHint, onFinish, onAnswer, audio)
             GameKind.FILLER_HUNT -> MissionFillerHuntStage(level, onStep, safeHint, onFinish, onAnswer)
-            GameKind.CURVEBALL -> MissionCurveballStage(level, onStep, safeHint, onFinish)
+            GameKind.CURVEBALL -> MissionCurveballStage(level, onStep, safeHint, onFinish, audio)
             GameKind.UNSUPPORTED -> MissionUnsupportedStage(level, onFinish)
         }
     }
@@ -307,7 +307,8 @@ private fun MissionKaraokeStage(
     onStep: (Int, Int) -> Unit,
     onHint: (String) -> Unit,
     onFinish: MissionFinish,
-    onAnswer: (Boolean) -> Unit = {}
+    onAnswer: (Boolean) -> Unit = {},
+    audio: KivoAudioManager? = null
 ) {
     val palette = FutureYouThemeTokens.colors
     val game = level.game
@@ -423,6 +424,8 @@ private fun MissionKaraokeStage(
         else -> FutureYouPrimaryButton(
             text = "TAP TO SPEAK",
             onClick = {
+                // Stop Kivo's level narration so it never talks over the user's practice.
+                audio?.stopVoice()
                 scope.launch {
                     speaking = true
                 }

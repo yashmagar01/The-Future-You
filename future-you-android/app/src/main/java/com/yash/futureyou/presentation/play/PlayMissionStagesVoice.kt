@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.yash.futureyou.audio.KivoAudioManager
 import com.yash.futureyou.data.play.PlayLevel
 import com.yash.futureyou.data.play.PlayScoring
 import com.yash.futureyou.presentation.components.CircularProgressRing
@@ -349,15 +350,16 @@ internal fun MissionSayThreeWaysStage(
     level: PlayLevel,
     onStep: (Int, Int) -> Unit,
     onHint: (String) -> Unit,
-    onFinish: MissionFinish
+    onFinish: MissionFinish,
+    audio: KivoAudioManager? = null
 ) {
     val paceMode = remember(level.id) {
         level.game.emotions.getOrNull(1)?.contains("GOOD", ignoreCase = true) == true
     }
     if (paceMode) {
-        MissionSteadyPaceStage(level, onStep, onHint, onFinish)
+        MissionSteadyPaceStage(level, onStep, onHint, onFinish, audio)
     } else {
-        MissionVoiceStylesStage(level, onStep, onHint, onFinish)
+        MissionVoiceStylesStage(level, onStep, onHint, onFinish, audio)
     }
 }
 
@@ -366,7 +368,8 @@ private fun MissionVoiceStylesStage(
     level: PlayLevel,
     onStep: (Int, Int) -> Unit,
     onHint: (String) -> Unit,
-    onFinish: MissionFinish
+    onFinish: MissionFinish,
+    audio: KivoAudioManager? = null
 ) {
     val palette = FutureYouThemeTokens.colors
     val styles = remember(level.id) {
@@ -461,7 +464,10 @@ private fun MissionVoiceStylesStage(
         )
         else -> FutureYouPrimaryButton(
             text = "TAP TO SPEAK",
-            onClick = { speaking = true },
+            onClick = {
+                audio?.stopVoice()
+                speaking = true
+            },
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -472,7 +478,8 @@ private fun MissionSteadyPaceStage(
     level: PlayLevel,
     onStep: (Int, Int) -> Unit,
     onHint: (String) -> Unit,
-    onFinish: MissionFinish
+    onFinish: MissionFinish,
+    audio: KivoAudioManager? = null
 ) {
     val palette = FutureYouThemeTokens.colors
     val context = LocalContext.current
@@ -634,6 +641,8 @@ private fun MissionSteadyPaceStage(
         if (!running || finishedLocal || !permissionGranted || speechUnavailable || speechListening) {
             return@LaunchedEffect
         }
+        // Keep Kivo's narration from being captured while the user reads the paragraph.
+        audio?.stopVoice()
         val startedListening = runCatching {
             recognizer.startListening(preferredSpeechIntent(context))
         }.isSuccess
@@ -882,7 +891,8 @@ internal fun MissionCurveballStage(
     level: PlayLevel,
     onStep: (Int, Int) -> Unit,
     onHint: (String) -> Unit,
-    onFinish: MissionFinish
+    onFinish: MissionFinish,
+    audio: KivoAudioManager? = null
 ) {
     val palette = FutureYouThemeTokens.colors
     val question = remember(level.id) {
@@ -911,6 +921,8 @@ internal fun MissionCurveballStage(
         answerLeft = 20.0
         activeSpeechSeconds = 0.0
         micError = null
+        // Stop the level narration before the voice-activity meter opens the microphone.
+        audio?.stopVoice()
         phase = CurveballPhase.ANSWERING
         onHint(starterHint)
     }

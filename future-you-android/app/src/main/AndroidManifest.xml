@@ -17,11 +17,13 @@
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Android 11+ package visibility for optional on-device speech recognition (read-aloud stage). -->
+    <!-- Android 11+ package visibility for speech recognition (read-aloud / voice stages). -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Explicit fallback engine on GMS devices. -->
+        <package android:name="com.google.android.googlequicksearchbox" />
     </queries>
 
     <application

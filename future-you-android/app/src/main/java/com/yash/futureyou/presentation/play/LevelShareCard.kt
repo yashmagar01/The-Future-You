@@ -17,6 +17,7 @@ import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +54,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -77,26 +80,40 @@ data class LevelShareData(
     val stars: Int,
     val score: Int,
     val xpEarned: Int,
-    val streak: Int
-)
+    val streak: Int,
+    val recipientName: String? = null,
+    val issuedDateLabel: String = "",
+    val certificateId: String = ""
+) {
+    /** Name always shown on the certificate; falls back to the app's standard member label. */
+    val recipientDisplayName: String
+        get() = recipientName?.trim()?.takeIf { it.isNotEmpty() } ?: "Future You Member"
+}
 
 private val ShareCardShape = RoundedCornerShape(28.dp)
 private val ShareQuote = "One step closer to your Future You."
 
 /**
- * Vertical Wrapped-inspired certificate shown on the mission finish screen.
- * Emerald/deep-pine gradient, brand mark, large Kivo, level pill, title, badge, stars, score, XP,
- * streak, and the signature quote. The matching offscreen PNG is produced by [LevelShareRenderer].
+ * Certificate shown on the mission finish screen.
+ *
+ * Premium diploma treatment over the emerald/deep-pine gradient: double gold frame,
+ * "Certificate of Completion" eyebrow with rules, celebrating Kivo, level seal pill, title,
+ * badge, stars, score/XP/streak chips, recipient line, issue date + certificate ID, and the
+ * signature quote. The matching high-resolution PNG is produced by [LevelShareRenderer].
  */
 @Composable
 fun LevelShareCard(
     data: LevelShareData,
     modifier: Modifier = Modifier
 ) {
+    val gold = Color(0xFFF4D47C)
+    val goldDeep = Color(0xFFC9962E)
+    val goldFrameBrush = Brush.linearGradient(listOf(gold, Color(0xFFE9BD57), goldDeep, gold))
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(0.8f)
+            .aspectRatio(0.66f)
             .clip(ShareCardShape)
             .background(
                 Brush.verticalGradient(
@@ -107,39 +124,67 @@ fun LevelShareCard(
                     )
                 )
             )
+            .border(BorderStroke(1.6.dp, goldFrameBrush), ShareCardShape)
     ) {
+        // Inner hairline frame for the engraved-certificate look.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(7.dp)
+                .border(BorderStroke(1.dp, gold.copy(alpha = 0.45f)), RoundedCornerShape(22.dp))
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 22.dp, vertical = 18.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_brand_mark_dark),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(26.dp)
                 )
                 Text(
                     text = "THE FUTURE YOU",
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.6.sp
+                        letterSpacing = 1.4.sp
                     )
                 )
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    shape = AppShapes.Pill,
+                    color = gold.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, gold.copy(alpha = 0.75f))
+                ) {
+                    Text(
+                        text = "LVL ${data.levelNumber}",
+                        color = gold,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp
+                        ),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
 
-            Spacer(Modifier.weight(0.28f))
+            Spacer(Modifier.height(7.dp))
+            CertificateEyebrow(text = "CERTIFICATE OF COMPLETION", gold = gold)
+            Spacer(Modifier.height(2.dp))
 
-            Box(modifier = Modifier.size(138.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
                 CompanionCharacter(
                     mood = CompanionMood.CELEBRATING,
-                    size = 134.dp,
+                    size = 92.dp,
                     contentDescription = "Kivo celebrating level ${data.levelNumber}"
                 )
             }
@@ -156,29 +201,31 @@ fun LevelShareCard(
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.2.sp
                     ),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                 )
             }
 
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.height(3.dp))
 
             Text(
                 text = data.levelTitle,
                 color = Color.White,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 20.sp
+                ),
                 textAlign = TextAlign.Center,
-                maxLines = 2,
-                lineHeight = 26.sp
+                maxLines = 2
             )
             Text(
                 text = data.badgeName,
                 color = BrandPalette.EmeraldLight,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 textAlign = TextAlign.Center,
                 maxLines = 1
             )
 
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.height(5.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(3) { index ->
@@ -186,12 +233,12 @@ fun LevelShareCard(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = if (index < data.stars) "Star earned" else "Star empty",
                         tint = if (index < data.stars) BrandPalette.DarkWarning else Color.White.copy(alpha = 0.24f),
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
 
-            Spacer(Modifier.size(10.dp))
+            Spacer(Modifier.height(7.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -202,18 +249,91 @@ fun LevelShareCard(
                 ShareStatChip("${data.streak}", "day streak", Modifier.weight(1f))
             }
 
-            Spacer(Modifier.weight(0.55f))
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                text = "THIS CERTIFIES THAT",
+                color = gold,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.8.sp
+                ),
+                maxLines = 1
+            )
+            Text(
+                text = data.recipientDisplayName,
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "has completed every mission requirement",
+                color = Color.White.copy(alpha = 0.78f),
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+
+            Spacer(Modifier.weight(1f))
+
+            if (data.issuedDateLabel.isNotBlank() || data.certificateId.isNotBlank()) {
+                Text(
+                    text = listOf(data.issuedDateLabel, data.certificateId)
+                        .filter { it.isNotBlank() }
+                        .joinToString("   ·   "),
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.4.sp),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(4.dp))
+            }
 
             Text(
                 text = "“$ShareQuote”",
                 color = Color.White.copy(alpha = 0.94f),
-                style = MaterialTheme.typography.bodyMedium.copy(
+                style = MaterialTheme.typography.bodySmall.copy(
                     fontWeight = FontWeight.Medium,
                     fontStyle = FontStyle.Italic
                 ),
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+@Composable
+private fun CertificateEyebrow(text: String, gold: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(gold.copy(alpha = 0.55f))
+        )
+        Text(
+            text = text,
+            color = gold,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 2.sp
+            ),
+            maxLines = 1
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(gold.copy(alpha = 0.55f))
+        )
     }
 }
 
@@ -365,11 +485,11 @@ object LevelShareRenderer {
 
         // 3. Very faint radial golden-mint spotlight glow centered behind the hero badge/Kivo.
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(24, 214, 239, 231)
+            color = android.graphics.Color.argb(16, 214, 239, 231)
         }
         canvas.drawCircle(540f, 900f, 430f, glowPaint)
         val glowCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(30, 214, 239, 231)
+            color = android.graphics.Color.argb(20, 214, 239, 231)
         }
         canvas.drawCircle(540f, 900f, 120f, glowCorePaint)
 
@@ -381,7 +501,8 @@ object LevelShareRenderer {
             color = android.graphics.Color.WHITE
             textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            letterSpacing = 5f
+            // Paint.letterSpacing is in EM units (fraction of text size), not pixels.
+            letterSpacing = 0.14f
         }
         val brandText = "THE FUTURE YOU"
         val brandTextWidth = brandPaint.measureText(brandText)
@@ -398,29 +519,46 @@ object LevelShareRenderer {
         }
         canvas.drawText(brandText, brandStart + 86f, 119f, brandPaint)
         val levelPillText = "LVL ${data.levelNumber}"
+        val pillGold = android.graphics.Color.parseColor("#F4D47C")
         val levelPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(60, 255, 255, 255)
+            color = pillGold
+            textSize = 26f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.08f
+        }
+        val levelPillWidth = levelPillPaint.measureText(levelPillText)
+        val levelPillRect = RectF(w - (levelPillWidth + 56f), 66f, w - 56f, 66f + 46f)
+        val levelPillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(42, 244, 212, 124)
+        }
+        canvas.drawRoundRect(levelPillRect, 23f, 23f, levelPillFill)
+        val levelPillStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(150, 244, 212, 124)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        }
+        canvas.drawRoundRect(levelPillRect, 23f, 23f, levelPillStroke)
+        canvas.drawText(levelPillText, levelPillRect.centerX(), 96f, levelPillPaint)
+
+        // 5. Hero: gold certificate eyebrow with flanking rules, Kivo ring, stars.
+        val goldLight = android.graphics.Color.parseColor("#F4D47C")
+        val eyebrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = goldLight
             textSize = 28f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
+            letterSpacing = 0.22f
         }
-        val levelPillWidth = levelPillPaint.measureText(levelPillText)
-        val levelPillRect = RectF(w - (levelPillWidth + 64f), 66f, w - 64f, 66f + 44f)
-        val levelPillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(40, 255, 255, 255)
+        val eyebrowText = "CERTIFICATE OF COMPLETION"
+        canvas.drawText(eyebrowText, w / 2f, 208f, eyebrowPaint)
+        val eyebrowWidth = eyebrowPaint.measureText(eyebrowText)
+        val eyebrowRulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(170, 244, 212, 124)
+            strokeWidth = 2f
         }
-        canvas.drawRoundRect(levelPillRect, 22f, 22f, levelPillFill)
-        canvas.drawText(levelPillText, w - 64f + levelPillWidth / 2f, 92f, levelPillPaint)
-
-        // 5. Hero: eyebrow "BADGE UNLOCKED", Kivo inside a glowing ring, stars in an arc.
-        val eyebrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#D6EFE7")
-            textSize = 30f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-            letterSpacing = 4f
-        }
-        canvas.drawText("BADGE UNLOCKED", w / 2f, 300f, eyebrowPaint)
+        canvas.drawLine(w / 2f - eyebrowWidth / 2f - 130f, 198f, w / 2f - eyebrowWidth / 2f - 30f, 198f, eyebrowRulePaint)
+        canvas.drawLine(w / 2f + eyebrowWidth / 2f + 30f, 198f, w / 2f + eyebrowWidth / 2f + 130f, 198f, eyebrowRulePaint)
 
         // Ring around the Kivo hero.
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -436,43 +574,46 @@ object LevelShareRenderer {
         canvas.drawCircle(540f, 700f, 240f, ringPaint)
         canvas.drawCircle(540f, 700f, 244f, ringPaint2)
 
-        // Stars nestled in an arc around the ring.
-        for ((cx, cy) in listOf(270f to 540f, 810f to 540f, 540f to 520f, 540f to 880f)) {
-            val star = starPath(cx, cy, 22f, 9f)
+        // Stars nestled around Kivo and the ring (kept clear of the badge pill).
+        val heroStars = listOf(
+            Triple(300f, 330f, 20f),
+            Triple(780f, 330f, 16f),
+            Triple(262f, 585f, 22f),
+            Triple(818f, 585f, 22f)
+        )
+        heroStars.forEachIndexed { index, (cx, cy, outer) ->
+            val star = starPath(cx, cy, outer, outer * 0.42f)
             canvas.drawPath(star, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.parseColor("#F6A823")
+                color = if (index == 1) android.graphics.Color.parseColor("#D6EFE7")
+                else android.graphics.Color.parseColor("#F6A823")
                 style = Paint.Style.FILL
             })
         }
 
         drawKivoHero(canvas)
 
-        // 6. Headline = level title.
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-            letterSpacing = 3f
-        }
-        val titleSize = fitTextSize(titlePaint, clampTitle(data.levelTitle), w - 120f, 64f, 36f)
-        titlePaint.textSize = titleSize
-        canvas.drawText(clampTitle(data.levelTitle), w / 2f, 850f, titlePaint)
-
-        // Badge pill: badge name in a golden-tinted pill.
+        // 6. Badge pill: earned badge name in a frosted mint pill with a gold hairline.
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#D6EFE7")
-            textSize = 30f
+            color = android.graphics.Color.parseColor("#EAFBF6")
+            textSize = 28f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
+            letterSpacing = 0.06f
         }
         val badgeText = data.badgeName.uppercase()
         val badgeWidth = badgePaint.measureText(badgeText)
-        val badgeRect = RectF((w - badgeWidth) / 2f, 900f, (w + badgeWidth) / 2f, 900f + 48f)
+        val badgeRect = RectF((w - badgeWidth) / 2f - 34f, 812f, (w + badgeWidth) / 2f + 34f, 862f)
         val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(50, 214, 239, 231)
+            color = android.graphics.Color.argb(78, 214, 239, 231)
         }
-        canvas.drawRoundRect(badgeRect, 24f, 24f, badgeFill)
-        canvas.drawText(badgeText, w / 2f, 922f, badgePaint)
+        canvas.drawRoundRect(badgeRect, 25f, 25f, badgeFill)
+        val badgeStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(150, 244, 212, 124)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        }
+        canvas.drawRoundRect(badgeRect, 25f, 25f, badgeStroke)
+        canvas.drawText(badgeText, w / 2f, 846f, badgePaint)
 
         // 7. Stats strip: one frameless frosted glass pill bar with 3 columns.
         val stats = listOf(
@@ -521,27 +662,164 @@ object LevelShareRenderer {
             canvas.drawText(label, colCenter, statsTop + 100f, statLabelPaint)
         }
 
+        // 7b. Certificate body: ornamental divider, recipient, completion line, level title,
+        // signature + gold seal, and the issue date / certificate ID.
+        val certGold = android.graphics.Color.parseColor("#F4D47C")
+
+        val dividerY = 1252f
+        val bodyDividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(120, 244, 212, 124)
+            strokeWidth = 2f
+        }
+        canvas.drawLine(180f, dividerY, 492f, dividerY, bodyDividerPaint)
+        canvas.drawLine(588f, dividerY, 900f, dividerY, bodyDividerPaint)
+        val dividerDiamond = Path().apply {
+            moveTo(540f, dividerY - 11f)
+            lineTo(551f, dividerY)
+            lineTo(540f, dividerY + 11f)
+            lineTo(529f, dividerY)
+            close()
+        }
+        canvas.drawPath(
+            dividerDiamond,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = certGold }
+        )
+
+        val certLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = certGold
+            textSize = 24f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.22f
+        }
+        canvas.drawText("THIS CERTIFIES THAT", w / 2f, 1316f, certLabelPaint)
+
+        val recipientName = data.recipientName?.trim()?.takeIf { it.isNotEmpty() } ?: "Future You Member"
+        val recipientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 58f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val recipientSize = fitTextSize(recipientPaint, recipientName, 860f, 58f, 32f)
+        recipientPaint.textSize = recipientSize
+        canvas.drawText(recipientName, w / 2f, 1388f, recipientPaint)
+
+        val completedLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#D6EFE7")
+            textSize = 29f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("has successfully completed every mission requirement", w / 2f, 1438f, completedLinePaint)
+
+        val certTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 46f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.03f
+        }
+        val certTitle = clampTitle(data.levelTitle)
+        val certTitleSize = fitTextSize(certTitlePaint, certTitle, 880f, 46f, 28f)
+        certTitlePaint.textSize = certTitleSize
+        canvas.drawText(certTitle, w / 2f, 1498f, certTitlePaint)
+
+        // Signature block (left).
+        val signaturePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 42f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+        }
+        canvas.drawText("The Future You", 120f, 1628f, signaturePaint)
+        val signatureLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(190, 244, 212, 124)
+            strokeWidth = 2.5f
+        }
+        canvas.drawLine(120f, 1646f, 520f, 1646f, signatureLinePaint)
+        val signatureLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#9FD8C8")
+            textSize = 22f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText("Kivo · Your AI Speaking Coach", 120f, 1680f, signatureLabelPaint)
+
+        // Gold seal medallion (right).
+        val sealCx = 866f
+        val sealCy = 1624f
+        val sealR = 74f
+        val sealOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                sealCx - sealR, sealCy - sealR, sealCx + sealR, sealCy + sealR,
+                intArrayOf(
+                    android.graphics.Color.parseColor("#F8E08E"),
+                    android.graphics.Color.parseColor("#D9A93F"),
+                    android.graphics.Color.parseColor("#B9821C")
+                ),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawCircle(sealCx, sealCy, sealR, sealOuterPaint)
+        val sealInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#0B2B24")
+        }
+        canvas.drawCircle(sealCx, sealCy, sealR - 10f, sealInnerPaint)
+        val sealRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = certGold
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f
+        }
+        canvas.drawCircle(sealCx, sealCy, sealR - 18f, sealRingPaint)
+        canvas.drawPath(
+            starPath(sealCx, sealCy - 12f, 24f, 10f),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = certGold }
+        )
+        val sealTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = certGold
+            textSize = 17f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.1f
+        }
+        canvas.drawText("LVL ${data.levelNumber}", sealCx, sealCy + 32f, sealTextPaint)
+
+        // Issue date + certificate ID.
+        val dateIdText = listOf(data.issuedDateLabel, data.certificateId)
+            .filter { it.isNotBlank() }
+            .joinToString("   ·   ")
+        if (dateIdText.isNotBlank()) {
+            val dateIdPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.argb(220, 214, 239, 231)
+                textSize = 24f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+                letterSpacing = 0.04f
+            }
+            canvas.drawText(dateIdText, w / 2f, 1732f, dateIdPaint)
+        }
+
         // 8. Bottom footer: subtle divider, punchy italic quote in soft muted mint, brand stamp.
         val footerDividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.argb(50, 255, 255, 255)
             style = Paint.Style.STROKE
             strokeWidth = 1.5f
         }
-        canvas.drawLine(0f, 1782f, w, 1782f, footerDividerPaint)
+        canvas.drawLine(0f, 1762f, w, 1762f, footerDividerPaint)
         val quotePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.argb(210, 214, 239, 231)
             textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("\"Calm mind. Clear voice.\"", w / 2f, 1830f, quotePaint)
+        canvas.drawText("\"Calm mind. Clear voice.\"", w / 2f, 1812f, quotePaint)
         val stampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.parseColor("#D6EFE7")
             textSize = 28f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("Confidence built daily · The Future You", w / 2f, 1895f, stampPaint)
+        canvas.drawText("Confidence built daily · The Future You", w / 2f, 1866f, stampPaint)
 
         // 9. Subtle tiny geometric sparkle/grain dots, tasteful.
         val sparklePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -553,6 +831,29 @@ object LevelShareRenderer {
         ).forEach { (x, y) ->
             canvas.drawCircle(x, y, 2f, sparklePaint)
         }
+
+        // 10. Gold double frame — the final certificate border, drawn on top of all artwork.
+        val frameOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+            shader = LinearGradient(
+                0f, 26f, w, h - 26f,
+                intArrayOf(
+                    android.graphics.Color.parseColor("#F4D47C"),
+                    android.graphics.Color.parseColor("#C9962E"),
+                    android.graphics.Color.parseColor("#F4D47C")
+                ),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(RectF(26f, 26f, w - 26f, h - 26f), 34f, 34f, frameOuterPaint)
+        val frameInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+            color = android.graphics.Color.argb(150, 244, 212, 124)
+        }
+        canvas.drawRoundRect(RectF(42f, 42f, w - 42f, h - 42f), 24f, 24f, frameInnerPaint)
 
         return bitmap
     }

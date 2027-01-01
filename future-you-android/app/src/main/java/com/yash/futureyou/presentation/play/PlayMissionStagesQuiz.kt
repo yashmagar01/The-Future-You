@@ -518,7 +518,7 @@ internal fun MissionListeningQuizStage(
 
     LaunchedEffect(safeIndex) {
         onHint("Listen for what the speaker really needs")
-        audio?.playLevelVoice(level.level)
+        audio?.playLevelVoice(level.voiceAssetPath, level.level)
     }
 
     val choose: (Int) -> Unit = { optionIndex ->
@@ -595,7 +595,7 @@ internal fun MissionListeningQuizStage(
                 if (isSpeaking) {
                     audio?.stopVoice()
                 } else {
-                    audio?.playLevelVoice(level.level)
+                    audio?.playLevelVoice(level.voiceAssetPath, level.level)
                 }
             },
             height = 48.dp,

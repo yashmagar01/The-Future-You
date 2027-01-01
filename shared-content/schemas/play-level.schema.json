@@ -165,6 +165,11 @@
     },
     "unlockAfterScore": { "type": "integer", "minimum": 1, "maximum": 100 },
     "xpReward": { "type": "integer", "minimum": 1 },
-    "badge": { "type": "string", "minLength": 1 }
+    "badge": { "type": "string", "minLength": 1 },
+    "voiceAssetPath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^audio/(play/levels|onboarding)/[A-Za-z0-9_.-]+\\.(wav|mp3|ogg)$"
+    }
   }
 }

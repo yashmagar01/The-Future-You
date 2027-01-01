@@ -46,8 +46,8 @@ object KivoAudioPaths {
     const val SFX_DIR = "audio/sfx"
 
     const val ONBOARDING_WELCOME = "$ONBOARDING_DIR/welcome.mp3"
-    const val ONBOARDING_REALITY_CHECK = "$ONBOARDING_DIR/reality_check.mp3"
-    const val ONBOARDING_DISAPPOINTED = "$ONBOARDING_DIR/disappointed.mp3"
+    const val ONBOARDING_REALITY_CHECK = "$ONBOARDING_DIR/kivo_onboarding_reality_check.wav"
+    const val ONBOARDING_DISAPPOINTED = "$ONBOARDING_DIR/kivo_onboarding_disappointed.wav"
     const val ONBOARDING_EMPATHY = "$ONBOARDING_DIR/empathy.mp3"
     const val ONBOARDING_EXCITED = "$ONBOARDING_DIR/excited.mp3"
     const val ONBOARDING_COMMIT = "$ONBOARDING_DIR/commit.mp3"
@@ -56,7 +56,74 @@ object KivoAudioPaths {
     const val FEEDBACK_TRY_AGAIN = "$PLAY_FEEDBACK_DIR/try_again.mp3"
     const val FEEDBACK_LEVEL_COMPLETE = "$PLAY_FEEDBACK_DIR/level_complete.mp3"
 
-    fun level(levelNumber: Int): String = "$PLAY_LEVELS_DIR/level$levelNumber.mp3"
+    /**
+     * Canonical semantic narration clip for a level number:
+     * `audio/play/levels/kivo_level_01.wav` … `kivo_level_18.wav`.
+     *
+     * This is a *naming convention only* — playback always prefers the explicit
+     * `voiceAssetPath` shipped in `levels.json` and never falls back to the old positional
+     * `levelN.mp3` files (whose topics belonged to the previous catalog order).
+     */
+    fun semanticLevel(levelNumber: Int, extension: String = "wav"): String {
+        val padded = levelNumber.coerceIn(1, 99).toString().padStart(2, '0')
+        val ext = extension.lowercase().removePrefix(".")
+        return "$PLAY_LEVELS_DIR/kivo_level_$padded.$ext"
+    }
+}
+
+/**
+ * Pure path resolution for level narration clips (no Android dependencies, unit-testable).
+ *
+ * Resolution order:
+ * 1. The catalog's explicit `voiceAssetPath` wins. Its extension may differ on disk —
+ *    `.wav`, `.mp3`, and `.ogg` siblings are all accepted.
+ * 2. If the catalog path is blank/missing on disk, the semantic `kivo_level_NN` clip is tried
+ *    in `.wav` → `.mp3` → `.ogg` order.
+ * 3. Legacy positional clips (`audio/play/levels/level3.mp3`, … from the old level order) are
+ *    ALWAYS rejected — even when explicitly configured — so a stale mapping can never make one
+ *    level play another level's voice.
+ * 4. Returns null when no real bundled clip exists. The caller stays silent; the app never
+ *    falls back to robotic text-to-speech.
+ */
+object LevelVoiceResolver {
+
+    val SUPPORTED_EXTENSIONS: List<String> = listOf("wav", "mp3", "ogg")
+
+    /** Old positional naming from the pre-18-level re-order catalog, e.g. `level7.mp3`. */
+    private val LEGACY_POSITIONAL =
+        Regex("(^|/)level\\d+\\.(mp3|wav|ogg)$", RegexOption.IGNORE_CASE)
+
+    /** True for stale positional clips that must never be played again. */
+    fun isLegacyPositional(path: String?): Boolean =
+        !path.isNullOrBlank() && LEGACY_POSITIONAL.containsMatchIn(path)
+
+    fun resolve(
+        configuredPath: String?,
+        levelNumber: Int,
+        assetExists: (String) -> Boolean
+    ): String? {
+        val candidates = linkedSetOf<String>()
+
+        fun addWithExtensionVariants(path: String?) {
+            if (path.isNullOrBlank()) return
+            // Hard block: a stale JSON value must not resurrect a mismatched legacy clip.
+            if (isLegacyPositional(path)) return
+            candidates += path
+            val dot = path.lastIndexOf('.')
+            if (dot > 0) {
+                val base = path.substring(0, dot)
+                SUPPORTED_EXTENSIONS.forEach { ext -> candidates += "$base.$ext" }
+            }
+        }
+
+        addWithExtensionVariants(configuredPath)
+        addWithExtensionVariants(KivoAudioPaths.semanticLevel(levelNumber, "wav"))
+
+        return candidates.firstOrNull { candidate ->
+            !isLegacyPositional(candidate) &&
+                runCatching { assetExists(candidate) }.getOrDefault(false)
+        }
+    }
 }
 
 /** Tiny zero-lag sound effects loaded through [SoundPool]. */
@@ -195,9 +262,21 @@ class KivoAudioManager(context: Context) {
     fun playOnboardingVoice(assetPath: String?): Boolean =
         if (assetPath.isNullOrBlank()) false else playVoice(assetPath)
 
-    /** Plays the level task-explanation clip (`audio/play/levels/levelN.mp3`). */
-    fun playLevelVoice(levelNumber: Int): Boolean =
-        playVoice(KivoAudioPaths.level(levelNumber))
+    /**
+     * Plays the level's explicit narration clip ([configuredPath] from `levels.json`).
+     * Resolves extension variants and the semantic `kivo_level_NN` default, hard-blocks legacy
+     * positional clips, and stays silent when no clip is bundled. Never uses text-to-speech.
+     */
+    fun playLevelVoice(configuredPath: String?, levelNumber: Int): Boolean {
+        val resolved = LevelVoiceResolver.resolve(configuredPath, levelNumber) { path ->
+            hasAsset(path)
+        }
+        if (resolved == null) {
+            stopVoice()
+            return false
+        }
+        return playVoice(resolved)
+    }
 
     /** Plays a short feedback voice clip from `audio/play/feedback/`. */
     fun playFeedbackVoice(feedbackAssetPath: String): Boolean = playVoice(feedbackAssetPath)

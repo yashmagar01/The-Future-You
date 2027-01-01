@@ -4,18 +4,23 @@ This is the authoritative catalog of every bundled Kivo voice clip and sound eff
 Android app (`future-you-android/app/src/main/assets/audio/`).
 
 Kivo never uses on-device speech synthesis at runtime. Every spoken line plays from a bundled
-mono MP3 through one reused Media3 `ExoPlayer`; every sound effect plays from a bundled mono
-Ogg Vorbis file through `SoundPool`. A missing asset is a silent no-op (no crash, no toast, no
-synthetic fallback). Voice and SFX respect the shared Mute/Unmute state.
+mono clip (WAV, MP3, or Ogg) through one reused Media3 `ExoPlayer`; every sound effect plays
+from a bundled mono Ogg Vorbis file through `SoundPool`. A missing asset is a silent no-op
+(no crash, no toast, no synthetic fallback). Voice and SFX respect the shared Mute/Unmute state.
 
 ## Audio conventions
 
-- **Voice:** mono, 44.1 kHz, 64 kbps MP3, loudness normalized to −16 LUFS.
+- **Voice:** mono, 44.1 kHz; WAV/MP3/Ogg all supported by the resolver. MP3 narration is
+  typically 64 kbps, loudness normalized to −16 LUFS.
 - **SFX:** mono, 44.1 kHz, Ogg Vorbis (quality 6).
-- **Target length:** 1–5 seconds for new voice clips. The six onboarding clips and three
-  feedback clips meet this target. The 18 level task clips are reused from the existing web
-  clips (`frontend/public/audio/levels/`) and run 8–13 seconds, so the task stays audible long
-  enough to read along.
+- **Target length:** 1–5 seconds for new voice clips. The onboarding and feedback clips meet
+  this target; level task briefs may run longer so the task stays audible while reading along.
+- **Level clips are mapped explicitly:** each level's `voiceAssetPath` in
+  `shared-content/play/levels.json` points at its own semantic file
+  (`audio/play/levels/kivo_level_NN.wav`). The app never derives a clip from the level number
+  positionally and never plays the legacy `levelN.mp3` files (their topics belonged to the
+  pre-reorder catalog — e.g. old `level4.mp3` was the 7 Cs brief). Missing semantic clips
+  stay silent until the matching `kivo_level_NN` file is dropped into `assets/audio/play/levels/`.
 - **Timing columns:** "Target" is the authoring target; "Actual" is the measured duration of
   the file currently bundled in the APK.
 
@@ -32,8 +37,8 @@ shared mute state. The `excited.mp3` clip is shared by two consecutive beats.
 | File | Beat(s) | Target | Actual | Exact spoken line | Emotional tone direction |
 | --- | --- | --- | --- | --- | --- |
 | `welcome.mp3` | `welcome` | 1–5 s | 4.42 s | "Welcome to The Future You. Your ideas deserve a voice people remember." | Warm, open, inviting; a friendly greeting that makes the listener feel expected and valued. |
-| `reality_check.mp3` | `reality_check` | 1–5 s | 4.99 s | "Can I ask you something honest? Knowing the answer isn't enough when hesitation takes the mic." | Calm, serious, honest; a gentle but direct wake-up call with no mockery. |
-| `disappointed.mp3` | `missed_opportunities` | 1–5 s | 4.90 s | "Think about it. How many times did you stay silent while an opportunity slipped past?" | Disappointed but caring; reflective, a little lower and slower, inviting honest self-recognition rather than shame. |
+| `kivo_onboarding_reality_check.wav` | `reality_check` | 1–5 s | — | "Can I ask you something honest? Knowing the answer isn't enough when hesitation takes the mic." | Calm, serious, honest; a gentle but direct wake-up call with no mockery. |
+| `kivo_onboarding_disappointed.wav` | `missed_opportunities` | 1–5 s | — | "Think about it. How many times did you stay silent while an opportunity slipped past?" | Disappointed but caring; reflective, a little lower and slower, inviting honest self-recognition rather than shame. |
 | `empathy.mp3` | `comforting_hope` | 1–5 s | 4.80 s | "Hey, it's not your fault. Nobody ever taught us how to practice speaking." | Soft, empathetic, reassuring; a warm exhale that removes blame and offers relief. |
 | `excited.mp3` | `excited_pathway`, `meet_future_you` | 1–5 s | 4.78 s | "Now imagine stepping up, calm and clear. Your voice can open doors." | Bright, upbeat, motivating; growing energy and a sense of possibility. |
 | `commit.mp3` | `completion` | 1–5 s | 4.49 s | "Your plan is ready. Let's begin, one brave step at a time." | Encouraging and committed; steady, confident, celebratory without being loud. |
@@ -44,33 +49,46 @@ shared mute state. The `excited.mp3` clip is shared by two consecutive beats.
 
 Folder: `assets/audio/play/levels/`
 
-`levelN.mp3` plays automatically when a Play session opens, can be replayed or stopped with the
-speaker button next to the level goal, and is reused as the listening prompt in the
-`listening_quiz` mission. These are the existing bundled clips (originally authored for the web
-Play levels); the spoken lines below are the exact lines baked into the current files and match
-`frontend/public/audio/levels/README.md`. They are longer than the 1–5 s target for new voice
-clips by design: each clip carries the full task brief.
+Each level's clip is declared explicitly by `voiceAssetPath` in
+`shared-content/play/levels.json` (synced to the Android assets copy). It plays automatically
+when a Play session opens, can be replayed or stopped with the speaker button next to the level
+goal, and is reused as the listening prompt in the `listening_quiz` mission.
 
-| File | Level | Target | Actual | Exact spoken line | Emotional tone direction |
-| --- | --- | --- | --- | --- | --- |
-| `level1.mp3` | L1 · Square Breathing | 1–5 s (reused clip) | 10.11 s | "Camera on. Breathe in for 4, out for 6. Follow the live posture tips and say one calm line out loud." | Grounded, unhurried, soothing; like a breathing coach keeping the room calm. |
-| `level2.mp3` | L2 · Pen-in-Mouth Drill | 1–5 s (reused clip) | 9.33 s | "Play the myth-buster: decide fast — power move or trap? Keep your streak and protect your 3 hearts." | Playful and quick; light game-show energy with a friendly challenge. |
-| `level3.mp3` | L3 · Read Out Loud | 1–5 s (reused clip) | 13.17 s | "Say at least five tongue twisters out loud — slow first, then faster. The words stay on screen." | Cheerful and encouraging; clear diction, a smile in the voice, slightly brisker on "then faster". |
-| `level4.mp3` | L4 · Fix the Interview Outfit | 1–5 s (reused clip) | 9.95 s | "Judge each line by the 7 Cs: clear, complete, concrete, correct, concise, considerate, courteous." | Crisp, precise, instructional; each "C" lands clearly with a confident rhythm. |
-| `level5.mp3` | L5 · Tongue Twisters | 1–5 s (reused clip) | 10.76 s | "Start a conversation with a real opener and keep it warm for 60 seconds. No boring small talk." | Friendly and sociable; warm invitation with an encouraging nudge on "real opener". |
-| `level6.mp3` | L6 · Build Your Confidence | 1–5 s (reused clip) | 12.75 s | "Hold each posture cue for 8 seconds — tall spine, shoulders down, chin level, feet planted." | Steady and centered; calm, upright delivery with a small pause between each cue. |
-| `level7.mp3` | L7 · The 7 Cs of Communication | 1–5 s (reused clip) | 9.87 s | "Use the 3 Ps for 60 seconds: vary pitch, keep a steady pace, and pause before important words." | Expressive and musical; the voice itself demonstrates pitch variety, pace, and pause. |
-| `level8.mp3` | L8 · Starting a Conversation | 1–5 s (reused clip) | 9.80 s | "Answer with PREP: Point, Reason, Example, Point. About 60 seconds." | Clear, structured, confident; deliberate beat on each PREP element. |
-| `level9.mp3` | L9 · Eye Contact & Body Language | 1–5 s (reused clip) | 10.19 s | "Retell a recent conversation, echo a key phrase, and show you understood the feeling. 60 seconds." | Warm and attentive; listening, empathetic tone on "understood the feeling". |
-| `level10.mp3` | L10 · Voice 3P — Pitch, Pace, Pause | 1–5 s (reused clip) | 8.52 s | "Name one habit you are dropping and the replacement behaviour you will use. 60 seconds, honest and direct." | Honest and direct; sincere, no-nonsense, supportive rather than stern. |
-| `level11.mp3` | L11 · PREP — Structure Your Answer | 1–5 s (reused clip) | 7.97 s | "Explain something clearly with as few fillers as you can. Replace fillers with pauses." | Clean, brisk, and clear; an intentional calm pause after "pauses". |
-| `level12.mp3` | L12 · Listen Like a Pro | 1–5 s (reused clip) | 9.87 s | "Explain something at an even pace. Pause on key points. No rushing." | Measured, even, unhurried; the pacing models the instruction. |
-| `level13.mp3` | L13 · Five Habits to Stop | 1–5 s (reused clip) | 9.95 s | "Tell a personal story with a clear Conflict, the Action you took, and the Result. 90 seconds." | Engaging and narrative; warm, curious, leaning into the story arc. |
-| `level14.mp3` | L14 · Clean Speech | 1–5 s (reused clip) | 11.23 s | "Tell a short story and land one light, relatable funny line. Warm, never mean. 60 seconds." | Light and playful; a warm smile in the voice, amused but kind on "never mean". |
-| `level15.mp3` | L15 · Steady Pace | 1–5 s (reused clip) | 11.39 s | "Camera on. Breathe, follow the live coach tips, then deliver one clear boundary. 90 seconds." | Calm, firm, composed; steady breath and an assured finish on "clear boundary". |
-| `level16.mp3` | L16 · Storytelling & Warm Humor | 1–5 s (reused clip) | 8.05 s | "Take a 3-second pause, then speak on the spot using the 3-2-1 rule. Stay calm and keep one solid point." | Reassuring and focused; a visible pause before "then speak", then steady encouragement. |
-| `level17.mp3` | L17 · Calm Under Conflict & Pressure | 1–5 s (reused clip) | 8.20 s | "Deliver a short pitch in under a minute: Who, What, Why, Ask." | Crisp and upbeat; punchy, confident, businesslike with a lift on each element. |
-| `level18.mp3` | L18 · Pitch & Full Command | 1–5 s (reused clip) | 11.15 s | "Give a full interview-style answer: strong opening, structured middle, confident close. 90 seconds." | Assured and polished; composed, proud, and encouraging — the send-off before the final level. |
+**Do not reintroduce positional `levelN.mp3` files.** Those clips were authored for the previous
+web catalog order; after the 18-level re-order their topics no longer line up with level numbers
+(for example the old `level3.mp3` was a tongue-twister brief and the old `level4.mp3` was the
+7 Cs brief). The old files were removed from the Android assets and `LevelVoiceResolver`
+hard-blocks any path matching `level<digits>.(mp3|wav|ogg)`.
+
+Naming convention for new clips: `kivo_level_NN.wav` (two-digit level number). The resolver
+also accepts `.mp3`/`.ogg` siblings and tries extension variants of the catalog path. If the
+file is not bundled yet, the level stays silent — it never borrows another level's clip and
+never falls back to text-to-speech.
+
+| Level | Title | Explicit clip (`voiceAssetPath`) | Status |
+| --- | --- | --- | --- |
+| 1 | Square Breathing | `audio/play/levels/kivo_level_01.wav` | Bundled |
+| 2 | Pen-in-Mouth Drill | `audio/play/levels/kivo_level_02.wav` | Bundled |
+| 3 | Read Out Loud | `audio/play/levels/kivo_level_03.wav` | Bundled |
+| 4 | Fix the Interview Outfit | `audio/play/levels/kivo_level_04.wav` | Bundled |
+| 5 | Tongue Twisters | `audio/play/levels/kivo_level_05.wav` | Pending — silent until dropped in |
+| 6 | Build Your Confidence | `audio/play/levels/kivo_level_06.wav` | Pending — silent until dropped in |
+| 7 | The 7 Cs of Communication | `audio/play/levels/kivo_level_07.wav` | Pending — silent until dropped in |
+| 8 | Starting a Conversation | `audio/play/levels/kivo_level_08.wav` | Pending — silent until dropped in |
+| 9 | Eye Contact & Body Language | `audio/play/levels/kivo_level_09.wav` | Pending — silent until dropped in |
+| 10 | Voice 3P — Pitch, Pace, Pause | `audio/play/levels/kivo_level_10.wav` | Pending — silent until dropped in |
+| 11 | PREP — Structure Your Answer | `audio/play/levels/kivo_level_11.wav` | Pending — silent until dropped in |
+| 12 | Listen Like a Pro | `audio/play/levels/kivo_level_12.wav` | Pending — silent until dropped in |
+| 13 | Five Habits to Stop | `audio/play/levels/kivo_level_13.wav` | Pending — silent until dropped in |
+| 14 | Clean Speech | `audio/play/levels/kivo_level_14.wav` | Pending — silent until dropped in |
+| 15 | Steady Pace | `audio/play/levels/kivo_level_15.wav` | Pending — silent until dropped in |
+| 16 | Storytelling & Warm Humor | `audio/play/levels/kivo_level_16.wav` | Pending — silent until dropped in |
+| 17 | Calm Under Conflict & Pressure | `audio/play/levels/kivo_level_17.wav` | Pending — silent until dropped in |
+| 18 | Pitch & Full Command | `audio/play/levels/kivo_level_18.wav` | Pending — silent until dropped in |
+
+When a new clip is recorded, drop it at the matching path above; no code or JSON change is
+needed as long as the filename matches the level number. Spoken scripts should be rewritten for
+the current level title/task rather than recovered from the legacy web clips.
 
 ---
 

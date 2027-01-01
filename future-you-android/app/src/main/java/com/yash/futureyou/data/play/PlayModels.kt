@@ -141,7 +141,13 @@ data class PlayLevel(
     val unlockAfterScore: Int,
     val xpReward: Int,
     val badge: String,
-    val goal: String = ""
+    val goal: String = "",
+    /**
+     * Explicit bundled narration clip for this level (e.g.
+     * `audio/play/levels/kivo_level_03.wav`). Never derived positionally from the level number,
+     * so a re-ordered catalog can never play another level's audio. Null/blank means silent.
+     */
+    val voiceAssetPath: String? = null
 )
 
 enum class LevelStatus {

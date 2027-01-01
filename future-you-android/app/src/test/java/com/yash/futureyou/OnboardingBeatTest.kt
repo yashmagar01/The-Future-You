@@ -65,7 +65,10 @@ class OnboardingBeatTest {
         voiceBeats.forEach { beat ->
             val path = beat.voiceAssetPath!!
             assertTrue("$path must live under $ONBOARDING_AUDIO_DIR/", path.startsWith("$ONBOARDING_AUDIO_DIR/"))
-            assertTrue("$path must be a compressed clip", path.endsWith(".ogg") || path.endsWith(".mp3"))
+            assertTrue(
+                "$path must be a bundled voice clip (.wav/.mp3/.ogg)",
+                path.endsWith(".wav") || path.endsWith(".ogg") || path.endsWith(".mp3")
+            )
         }
         // Form steps stay voice-free so Kivo never talks over a choice the user is making.
         OnboardingStep.entries

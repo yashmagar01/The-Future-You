@@ -52,6 +52,7 @@
     {
       "id": "level-calm-grounded",
       "level": 1,
+      "voiceAssetPath": "audio/play/levels/kivo_level_01.wav",
       "title": "Square Breathing",
       "tagline": "Breathe in a steady square and settle your nerves",
       "category": "Easy - Calm",
@@ -103,6 +104,7 @@
     {
       "id": "level-pen-in-mouth",
       "level": 2,
+      "voiceAssetPath": "audio/play/levels/kivo_level_02.wav",
       "title": "Pen-in-Mouth Drill",
       "tagline": "Warm up your lips, tongue, and jaw",
       "category": "Easy - Articulation",
@@ -160,6 +162,7 @@
     {
       "id": "level-read-out-loud",
       "level": 3,
+      "voiceAssetPath": "audio/play/levels/kivo_level_03.wav",
       "title": "Read Out Loud",
       "tagline": "Read three sentences out loud with confidence",
       "category": "Easy - Reading",
@@ -211,6 +214,7 @@
     {
       "id": "level-interview-outfit",
       "level": 4,
+      "voiceAssetPath": "audio/play/levels/kivo_level_04.wav",
       "title": "Fix the Interview Outfit",
       "tagline": "Spot three quick fixes before a big interview",
       "category": "Easy - Presence",
@@ -262,6 +266,7 @@
     {
       "id": "level-1",
       "level": 5,
+      "voiceAssetPath": "audio/play/levels/kivo_level_05.wav",
       "title": "Tongue Twisters",
       "tagline": "Warm up tricky sounds slowly, then pick up speed",
       "category": "Medium - Articulation",
@@ -316,6 +321,7 @@
     {
       "id": "level-build-confidence",
       "level": 6,
+      "voiceAssetPath": "audio/play/levels/kivo_level_06.wav",
       "title": "Build Your Confidence",
       "tagline": "Separate confidence myths from confidence facts",
       "category": "Medium - Mindset",
@@ -389,6 +395,7 @@
     {
       "id": "level-2",
       "level": 7,
+      "voiceAssetPath": "audio/play/levels/kivo_level_07.wav",
       "title": "The 7 Cs of Communication",
       "tagline": "Spot unclear messages with the 7 Cs",
       "category": "Medium - Clarity",
@@ -462,6 +469,7 @@
     {
       "id": "level-3",
       "level": 8,
+      "voiceAssetPath": "audio/play/levels/kivo_level_08.wav",
       "title": "Starting a Conversation",
       "tagline": "Open conversations with warmth and curiosity",
       "category": "Medium - Conversation",
@@ -550,6 +558,7 @@
     {
       "id": "level-4",
       "level": 9,
+      "voiceAssetPath": "audio/play/levels/kivo_level_09.wav",
       "title": "Eye Contact & Body Language",
       "tagline": "Hold steady posture and calm eye contact for 20 seconds",
       "category": "Medium - Presence",
@@ -601,6 +610,7 @@
     {
       "id": "level-5",
       "level": 10,
+      "voiceAssetPath": "audio/play/levels/kivo_level_10.wav",
       "title": "Voice 3P — Pitch, Pace, Pause",
       "tagline": "Pitch, pace, and pause — three ways with one line",
       "category": "Medium - Voice",
@@ -652,6 +662,7 @@
     {
       "id": "level-6",
       "level": 11,
+      "voiceAssetPath": "audio/play/levels/kivo_level_11.wav",
       "title": "PREP — Structure Your Answer",
       "tagline": "Organize any answer with PREP",
       "category": "Medium - Structure",
@@ -749,6 +760,7 @@
     {
       "id": "level-7",
       "level": 12,
+      "voiceAssetPath": "audio/play/levels/kivo_level_12.wav",
       "title": "Listen Like a Pro",
       "tagline": "Hear what people really need before replying",
       "category": "Medium - Listening",
@@ -825,6 +837,7 @@
     {
       "id": "level-8",
       "level": 13,
+      "voiceAssetPath": "audio/play/levels/kivo_level_13.wav",
       "title": "Five Habits to Stop",
       "tagline": "Catch filler words before they sneak into your speech",
       "category": "Hard - Habits",
@@ -872,6 +885,7 @@
     {
       "id": "level-clean-speech",
       "level": 14,
+      "voiceAssetPath": "audio/play/levels/kivo_level_14.wav",
       "title": "Clean Speech",
       "tagline": "Read smoothly and pause instead of saying um",
       "category": "Hard - Clarity",
@@ -925,6 +939,7 @@
     {
       "id": "level-steady-pace",
       "level": 15,
+      "voiceAssetPath": "audio/play/levels/kivo_level_15.wav",
       "title": "Steady Pace",
       "tagline": "Find the steady pace that keeps listeners with you",
       "category": "Hard - Voice",
@@ -976,6 +991,7 @@
     {
       "id": "level-story-humor",
       "level": 16,
+      "voiceAssetPath": "audio/play/levels/kivo_level_16.wav",
       "title": "Storytelling & Warm Humor",
       "tagline": "Tell a simple story and land a warm laugh",
       "category": "Hard - Storytelling",
@@ -1058,6 +1074,7 @@
     {
       "id": "level-calm-pressure",
       "level": 17,
+      "voiceAssetPath": "audio/play/levels/kivo_level_17.wav",
       "title": "Calm Under Conflict & Pressure",
       "tagline": "Stay calm when a question catches you off guard",
       "category": "Hard - Composure",
@@ -1107,6 +1124,7 @@
     {
       "id": "level-full-command",
       "level": 18,
+      "voiceAssetPath": "audio/play/levels/kivo_level_18.wav",
       "title": "Pitch & Full Command",
       "tagline": "Build and deliver your confident interview intro",
       "category": "Hard - Mastery",

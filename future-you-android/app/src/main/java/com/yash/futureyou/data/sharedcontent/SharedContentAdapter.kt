@@ -319,7 +319,8 @@ private data class PlayLevelDto(
     val unlockAfterScore: Int = 60,
     val xpReward: Int = 40,
     val badge: String? = null,
-    val goal: String? = null
+    val goal: String? = null,
+    val voiceAssetPath: String? = null
 )
 
 private data class ProgressionConfigDto(
@@ -833,7 +834,8 @@ object SharedContentCatalog {
                         unlockAfterScore = dto.unlockAfterScore,
                         xpReward = dto.xpReward,
                         badge = dto.badge.orEmpty(),
-                        goal = dto.goal.orEmpty()
+                        goal = dto.goal.orEmpty(),
+                        voiceAssetPath = dto.voiceAssetPath?.takeIf { it.isNotBlank() }
                     )
                 }
                 .sortedBy { it.level }

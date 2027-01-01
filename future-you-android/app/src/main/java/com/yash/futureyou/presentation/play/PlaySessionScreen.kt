@@ -132,7 +132,7 @@ fun PlaySessionScreen(
 
     // Auto-play the bundled level task clip on entry and on each replay.
     LaunchedEffect(level.id, attempt) {
-        audio.playLevelVoice(level.level)
+        audio.playLevelVoice(level.voiceAssetPath, level.level)
     }
 
     // Finish celebration audio: win fanfare + sparkle + bundled completion voice.
@@ -288,7 +288,7 @@ fun PlaySessionScreen(
                     onClick = {
                         val nextMuted = !voiceMuted
                         audio.setMuted(nextMuted)
-                        if (!nextMuted) audio.playLevelVoice(level.level)
+                        if (!nextMuted) audio.playLevelVoice(level.voiceAssetPath, level.level)
                     },
                     size = 40.dp
                 )
@@ -314,6 +314,7 @@ fun PlaySessionScreen(
                         null
                     },
                     metrics = finishMetrics,
+                    recipientName = sessionState.displayName,
                     onNext = goNext,
                     onReplay = replay,
                     onBackToPlay = goBack
@@ -342,7 +343,7 @@ fun PlaySessionScreen(
                             icon = if (audio.isSpeaking) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
                             contentDescription = if (audio.isSpeaking) "Stop level audio" else "Replay level audio",
                             onClick = {
-                                if (audio.isSpeaking) audio.stopVoice() else audio.playLevelVoice(level.level)
+                                if (audio.isSpeaking) audio.stopVoice() else audio.playLevelVoice(level.voiceAssetPath, level.level)
                             },
                             containerColor = if (audio.isSpeaking) palette.brandPrimarySoft else MaterialTheme.colorScheme.surface,
                             contentColor = if (audio.isSpeaking) palette.brandPrimary else MaterialTheme.colorScheme.primary,
@@ -401,6 +402,7 @@ private fun MissionFinishContent(
     scoreSynced: Boolean,
     leaderboardRank: Pair<Int, Int>?,
     metrics: List<ScorePart>,
+    recipientName: String?,
     onNext: () -> Unit,
     onReplay: () -> Unit,
     onBackToPlay: () -> Unit
@@ -422,7 +424,17 @@ private fun MissionFinishContent(
         else -> palette.onWarningContainer
     }
     val badgeName = remember(level.badge) { PlayScoring.findBadge(level.badge)?.title ?: level.badge }
-    val shareData = remember(level.level, level.title, badgeName, stars, score, xpEarned, streak) {
+    val certificateDateLabel = remember {
+        java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+    }
+    val certificateId = remember(level.level) {
+        val dayStamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        "TFY-L%02d-%s".format(level.level, dayStamp)
+    }
+    val shareData = remember(
+        level.level, level.title, badgeName, stars, score, xpEarned, streak,
+        recipientName, certificateDateLabel, certificateId
+    ) {
         LevelShareData(
             levelNumber = level.level,
             levelTitle = level.title,
@@ -430,7 +442,10 @@ private fun MissionFinishContent(
             stars = stars,
             score = score,
             xpEarned = xpEarned,
-            streak = streak
+            streak = streak,
+            recipientName = recipientName,
+            issuedDateLabel = certificateDateLabel,
+            certificateId = certificateId
         )
     }
 

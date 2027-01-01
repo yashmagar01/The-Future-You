@@ -31,9 +31,12 @@ backend/local-processor/models/
 *.wav
 *.mp3
 *.m4a
-# Saarthi mascot level voice clips (canonical per-level audio assets)
+# Kivo/Saarthi mascot voice clips (canonical per-level + onboarding audio assets)
 !frontend/public/audio/levels/*.mp3
-!future-you-android/app/src/main/assets/audio/levels/*.mp3
+!future-you-android/app/src/main/assets/audio/play/levels/*.mp3
+!future-you-android/app/src/main/assets/audio/play/levels/*.wav
+!future-you-android/app/src/main/assets/audio/play/levels/*.ogg
+!future-you-android/app/src/main/assets/audio/onboarding/kivo_*.wav
 
 # Cypress
 cypress/videos
